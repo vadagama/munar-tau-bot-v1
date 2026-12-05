@@ -1136,12 +1136,13 @@ Deno.test("регистрация жителя доступна до профи�
   const sub = "00000000-0000-4000-8000-000000000001";
   const sessionId = "00000000-0000-4000-8000-000000000002";
   let activeIdentity = true;
+  let telegramId: string | null = "123";
   let withdrawnAt: string | null = null;
   deps.residentRegistrationTerms = { version: "test-v1", ru: "Тестовый текст", kk: "Сынақ мәтіні" };
   deps.db = new class extends MemoryDb {
     override query<T>(sql: string): Promise<T[]> {
-      if (sql.includes("join auth.identities")) return Promise.resolve(activeIdentity ? [{
-        telegram_id: "123", started_at: NOW_ISO(), expires_at: null, revoked_before: withdrawnAt,
+      if (sql.includes("from auth.identities")) return Promise.resolve(activeIdentity ? [{
+        telegram_id: telegramId, started_at: NOW_ISO(), expires_at: null, revoked_before: withdrawnAt,
       }] as T[] : []);
       if (sql.includes("returning started_at")) return Promise.resolve([{
         started_at: NOW_ISO(), last_activity_at: NOW_ISO(), revoked_at: null,
@@ -1172,6 +1173,11 @@ Deno.test("регистрация жителя доступна до профи�
   const revoked = await call(deps, path, { token: jwt });
   assertEquals(revoked.status, 401);
   assertEquals((await revoked.json()).error.code, "SESSION_EXPIRED");
+  withdrawnAt = null;
+  telegramId = null;
+  const missingClaim = await call(deps, path, { token: jwt });
+  assertEquals(missingClaim.status, 403);
+  assertEquals((await missingClaim.json()).error.code, "TELEGRAM_ID_UNAVAILABLE");
   activeIdentity = false;
   assertEquals((await call(deps, path, { token: jwt })).status, 401);
 });

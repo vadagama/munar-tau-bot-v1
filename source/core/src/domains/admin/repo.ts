@@ -7,6 +7,7 @@ import type { DbExecutor } from "../../db/client.ts";
 import type { AssignmentRow } from "../../pdp/actor.ts";
 import type { StaffRole } from "../../pdp/types.ts";
 import type { AccessSessionRecord } from "../../auth/session.ts";
+import { VERIFIED_TELEGRAM_IDENTITY } from "../../auth/telegram-identity.ts";
 import {
   type AccessSessionListItem,
   type AccessSessionListFilter,
@@ -181,16 +182,14 @@ export class SqlAdminRepo implements AdminRepo {
     return (await exec.query("select id from profile where person_id=$1 and archived_at is null", [personId])).length > 0;
   }
 
-  /** Только provider_id из закрытой auth.identities; metadata пользователя не используется. */
+  /** Числовой claim Telegram из закрытой auth.identities для первичной привязки. */
   public async linkProfileFromVerifiedIdentity(exec:DbExecutor,supabaseUserId:string):Promise<ProfileRecord|null> {
     const rows=await exec.query<ProfileRow>(`
-      with linked as (
-        update profile p set supabase_user_id=$1
-        from auth.identities i
-        where i.user_id=$1 and i.provider='custom:telegram'
-          and i.provider_id=p.telegram_user_id::text
+      with verified_identity as (${VERIFIED_TELEGRAM_IDENTITY}), linked as (
+        update profile p set supabase_user_id=i.user_id
+        from verified_identity i
+        where i.telegram_id=p.telegram_user_id
           and p.archived_at is null and p.supabase_user_id is null
-          and not exists(select 1 from auth.identities other where other.user_id=i.user_id and other.id<>i.id)
         returning p.*
       ), logged as (
         insert into audit_log(actor_person_id,actor_profile_id,action,entity_type,entity_id,after)

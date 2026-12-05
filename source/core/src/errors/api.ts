@@ -6,6 +6,7 @@
 export type ApiErrorCode =
   | "UNAUTHENTICATED"
   | "NO_PROFILE"
+  | "TELEGRAM_ID_UNAVAILABLE"
   | "SESSION_EXPIRED"
   | "FORBIDDEN"
   | "PRIVILEGED_REQUIRED"
@@ -22,6 +23,7 @@ export type ApiErrorCode =
 const STATUS_BY_CODE: Readonly<Record<ApiErrorCode, number>> = {
   UNAUTHENTICATED: 401,
   NO_PROFILE: 401,
+  TELEGRAM_ID_UNAVAILABLE: 403,
   SESSION_EXPIRED: 401,
   FORBIDDEN: 403,
   PRIVILEGED_REQUIRED: 403,
@@ -86,6 +88,7 @@ export class ApiError extends Error {
 const MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
   UNAUTHENTICATED: "Требуется аутентификация",
   NO_PROFILE: "Профиль не найден для аутентифицированного пользователя",
+  TELEGRAM_ID_UNAVAILABLE: "В сеансе нет проверенного числового идентификатора Telegram",
   SESSION_EXPIRED: "Сеанс истёк",
   FORBIDDEN: "Недостаточно полномочий",
   PRIVILEGED_REQUIRED: "Действие доступно только через кабинет с подтверждением",

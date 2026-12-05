@@ -1,4 +1,5 @@
 import { checkSessionLimits } from "../../core/src/auth/session.ts";
+import { VERIFIED_TELEGRAM_IDENTITY } from "../../core/src/auth/telegram-identity.ts";
 import type { DbExecutor } from "../../core/src/db/client.ts";
 import {
   buildActorForProfile,
@@ -25,22 +26,27 @@ export async function verifiedResidentIdentity(
   if (!UUID.test(sub) || !UUID.test(sessionId)) {
     throw new ApiError("UNAUTHENTICATED");
   }
-  const [identity] = await exec.query<Identity>(
-    `select i.provider_id as telegram_id, s.created_at as started_at, s.not_after as expires_at,
-            (select l.revoked_before from resident_registration_limit l
-              where l.telegram_user_id =
-                case when i.provider_id ~ '^[1-9][0-9]{0,15}$' then i.provider_id::bigint end) as revoked_before
-       from auth.sessions s join auth.identities i on i.user_id = s.user_id
-      where s.id = $1 and s.user_id = $2 and i.provider = 'custom:telegram'
-        and not exists (select 1 from auth.identities other where other.user_id = i.user_id and other.id <> i.id)
-        and not exists (select 1 from profile p where p.telegram_user_id =
-          case when i.provider_id ~ '^[1-9][0-9]{0,15}$' then i.provider_id::bigint end
-          and p.archived_at is null and p.supabase_user_id <> s.user_id)`,
-    [sessionId, sub],
+  const [identity] = await exec.query<
+    Omit<Identity, "telegram_id"> & { telegram_id: string | null }
+  >(
+    `with verified_identity as (${VERIFIED_TELEGRAM_IDENTITY}), session_owner as (
+       select s.user_id, coalesce(i.telegram_id, linked.telegram_user_id) as telegram_id,
+              s.created_at as started_at, s.not_after as expires_at
+         from auth.sessions s join verified_identity i on i.user_id = s.user_id
+         left join profile linked on linked.supabase_user_id = s.user_id and linked.archived_at is null
+        where s.user_id = $1 and s.id = $2
+          and (i.telegram_id is null or linked.id is null or linked.telegram_user_id = i.telegram_id)
+     )
+     select o.telegram_id::text, o.started_at, o.expires_at, l.revoked_before
+       from session_owner o
+       left join resident_registration_limit l on l.telegram_user_id = o.telegram_id
+      where not exists (
+        select 1 from profile p where p.telegram_user_id = o.telegram_id
+          and p.archived_at is null and p.supabase_user_id <> o.user_id
+      )`,
+    [sub, sessionId],
   );
-  if (!identity || !/^[1-9][0-9]{0,15}$/.test(identity.telegram_id)) {
-    throw new ApiError("UNAUTHENTICATED");
-  }
+  if (!identity) throw new ApiError("UNAUTHENTICATED");
   if (
     (identity.expires_at &&
       new Date(identity.expires_at).getTime() <= Date.now()) ||
@@ -49,7 +55,10 @@ export async function verifiedResidentIdentity(
   ) {
     throw new ApiError("SESSION_EXPIRED");
   }
-  return identity;
+  if (identity.telegram_id === null) {
+    throw new ApiError("TELEGRAM_ID_UNAVAILABLE");
+  }
+  return { ...identity, telegram_id: identity.telegram_id };
 }
 
 export async function limitResidentRegistration(
