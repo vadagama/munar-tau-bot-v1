@@ -1,0 +1,5 @@
+:root { font: 18px/1.5 system-ui, sans-serif; color: #183c37; background: #f5f8f7; }
+main { max-width: 26rem; margin: 15vh auto; padding: 1.5rem; }
+h1 { line-height: 1.2; }
+a { display: inline-block; background: #20574e; color: white; border-radius: .6rem; padding: .8rem 1.2rem; text-decoration: none; }
+[hidden] { display: none; }

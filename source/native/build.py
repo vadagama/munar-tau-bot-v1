@@ -19,7 +19,7 @@ def run(*args, cwd=ROOT, env=None):
     subprocess.run(args, cwd=cwd, env=env, check=True)
 
 
-def frontend(product, scheme):
+def frontend(product, scheme, platform):
     env = os.environ.copy()
     public_env = SOURCE / "admin/.env.local"
     if public_env.exists():
@@ -34,6 +34,8 @@ def frontend(product, scheme):
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.path or url.query or url.fragment or not env.get("VITE_SUPABASE_PUBLISHABLE_KEY"):
         raise ValueError("Укажите облачный HTTPS origin и публичный ключ в source/admin/.env.local")
     env.update(VITE_NATIVE_SCHEME=scheme, VITE_SUPABASE_URL=origin)
+    env["VITE_ANDROID_RETURN_URL"] = ("https://android-return.osi-admin.pages.dev/" + product
+                                      if platform == "android" else "")
     workspace = "admin" if product == "staff" else "resident"
     run("npm", "run", "build", "-w", workspace, "--", "--outDir",
         ROOT / product / "dist", "--emptyOutDir", cwd=SOURCE, env=env)
@@ -160,6 +162,6 @@ if __name__ == "__main__":
     output.mkdir(exist_ok=True)
     with (output / (args.product + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        origin = frontend(args.product, scheme)
+        origin = frontend(args.product, scheme, args.platform)
         build_app = android if args.platform == "android" else macos
         build_app(args.product, scheme, "-s -w -X munartau.local/client/shell.AuthOrigin=" + origin)

@@ -8,11 +8,12 @@ export async function signInWithTelegram(
   supabase: SupabaseClient,
 ): Promise<{ ok: boolean; error?: string }> {
   const scheme = import.meta.env.VITE_NATIVE_SCHEME as string | undefined;
+  const nativeReturn = import.meta.env.VITE_ANDROID_RETURN_URL || (scheme + "://auth/callback");
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "custom:telegram",
     options: {
       // Возврат в кабинет после аутентификации (Cloudflare Pages, ADR-002).
-      redirectTo: scheme ? scheme + "://auth/callback" : window.location.origin,
+      redirectTo: scheme ? nativeReturn : window.location.origin,
       skipBrowserRedirect: Boolean(scheme),
     },
   });

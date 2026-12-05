@@ -38,6 +38,14 @@ adb install -r source/native/bin/staff.apk
 
 Callback, зарегистрированный у провайдера, — https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback. В Supabase Auth → URL Configuration разрешены оба локальных веб-адреса и точные нативные адреса kz.munartau.resident://auth/callback и kz.munartau.staff://auth/callback. После подтверждения Telegram возвращает пользователя через Supabase в исходное приложение.
 
+На Android Supabase возвращает Chrome на отдельную HTTPS-страницу. Адреса https://android-return.osi-admin.pages.dev/resident и https://android-return.osi-admin.pages.dev/staff разрешены по отдельности в URL Configuration. Нажатие кнопки запускает соответствующий пакет Android и передаёт одноразовый PKCE-код. После одобрения на телефоне продолжайте в Chrome эмулятора. При просроченном или повторном callback Supabase может вернуть браузер на Site URL проекта (кабинет ОСИ). Новую попытку начинайте из исходного приложения.
+
+Страница возврата находится в source/native/android-return. Публикация на постоянный адрес ветки Pages выполняется из корня репозитория:
+
+```sh
+npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
+```
+
 В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS.
 
 [Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
