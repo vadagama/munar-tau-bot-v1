@@ -133,18 +133,11 @@ def android(product, scheme, flags):
     application.set(ns + "usesCleartextTraffic", "false")
     activity = application.find("activity")
     activity.set(ns + "name", "com.wails.app.ClientActivity")
-    callback_links = [({}, {ns + "scheme": scheme, ns + "host": "auth", ns + "path": "/callback"})]
-    if product == "resident":
-        callback_links.append((
-            {ns + "autoVerify": "true"},
-            {ns + "scheme": "https", ns + "host": "android-return.osi-admin.pages.dev", ns + "path": "/resident"},
-        ))
-    for options, data in callback_links:
-        link = ET.SubElement(activity, "intent-filter", options)
-        ET.SubElement(link, "action", {ns + "name": "android.intent.action.VIEW"})
-        for category in ("DEFAULT", "BROWSABLE"):
-            ET.SubElement(link, "category", {ns + "name": "android.intent.category." + category})
-        ET.SubElement(link, "data", data)
+    link = ET.SubElement(activity, "intent-filter")
+    ET.SubElement(link, "action", {ns + "name": "android.intent.action.VIEW"})
+    for category in ("DEFAULT", "BROWSABLE"):
+        ET.SubElement(link, "category", {ns + "name": "android.intent.category." + category})
+    ET.SubElement(link, "data", {ns + "scheme": scheme, ns + "host": "auth", ns + "path": "/callback"})
     doc.write(manifest, encoding="utf-8", xml_declaration=True)
     (main / "res/values/strings.xml").write_text(
         '<resources><string name="app_name">' + NAMES[product] + '</string></resources>')
