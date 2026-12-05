@@ -25,6 +25,7 @@ import type { AssistantDeps } from "../../core/src/domains/assistant/service.ts"
 export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   rateLimit?: (profileId:string)=>Promise<void>;
   storage?: FileStorage;
+  residentRegistrationTerms?: { version: string; ru: string; kk: string };
   /** Ключи проверки подписи JWT из JWKS (Supabase Auth; SUPABASE_JWKS инжектируется платформой). */
   jwtKeys: readonly JwtVerifyKey[];
   /** Разрешённый origin кабинета; undefined — разрешён localhost (dev). */
@@ -60,7 +61,11 @@ function sharedDbClient(connectionString: string): DbClient {
 
 /** Зависимости из env. Отсутствие обязательных — ConfigError (500 INTERNAL). */
 export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
+  const version = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_VERSION");
+  const ru = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_RU");
+  const kk = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_KK");
   return {
+    residentRegistrationTerms: version && ru && kk ? { version, ru, kk } : undefined,
     // SUPABASE_JWKS и SUPABASE_DB_URL инжектируются платформой (документация
     // Supabase, Default secrets); CABINET_ORIGIN — наш секрет функции.
     jwtKeys: await buildJwtKeys(requireEnv(env, "SUPABASE_JWKS")),

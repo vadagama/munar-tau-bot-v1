@@ -29,6 +29,7 @@ export class ApiClientError extends Error {
 
 export interface ApiRequest {
   idempotencyKey?: string;
+  redirectOnUnauthorized?: boolean;
   file?: File;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
@@ -84,7 +85,7 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     body: request.file ?? (request.body === undefined ? undefined : JSON.stringify(request.body)),
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && request.redirectOnUnauthorized !== false) {
     await signOutAndRedirect();
     throw new ApiClientError("UNAUTHENTICATED", "Сеанс истёк, выполните вход заново", 401);
   }

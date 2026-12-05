@@ -29,6 +29,8 @@ import {
 } from "./http.ts";
 import { matchRoute, type RouteContext } from "./handlers.ts";
 
+import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "./resident-registration.ts";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
 /** Ответ health-check: без персональных данных (LLD-03 §3.1, OPS-02). */
@@ -106,6 +108,10 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
     const claims = await verifyJwt(token, deps.jwtKeys);
     if (claims.sessionId === null) {
       throw new ApiError("UNAUTHENTICATED", "В токене нет идентификатора сеанса");
+    }
+
+    if (path === RESIDENT_REGISTRATION && RESIDENT_REGISTRATION_METHODS.includes(request.method)) {
+      return await handleResidentRegistration(request, cabinetOrigin, deps, claims.sub, claims.sessionId);
     }
 
     // ── Профиль (вход не выдаёт роль) и сеанс (AUTH-06) ─────────────────────
