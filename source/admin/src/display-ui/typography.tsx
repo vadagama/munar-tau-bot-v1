@@ -10,10 +10,10 @@ interface TextProps extends ComponentPropsWithoutRef<"span"> {
 
 function textStyle(type: TextStyle | undefined, strong: boolean | undefined, ellipsis: TextProps["ellipsis"]): CSSProperties {
   const colors = {
-    secondary: "var(--color-muted-foreground)",
-    success: "var(--cabinet-success)",
-    warning: "var(--cabinet-warning)",
-    danger: "var(--color-destructive)",
+    secondary: "var(--muted-foreground)",
+    success: "var(--success)",
+    warning: "var(--warning)",
+    danger: "var(--destructive)",
   };
   return {
     color: type && colors[type],

@@ -14,15 +14,15 @@
   gap: .4rem;
   min-height: 2.25rem;
   padding: .25rem 2rem .25rem .75rem;
-  border: 1px solid var(--color-input);
+  border: 1px solid var(--input);
   border-radius: var(--radius-md);
-  background: var(--color-card);
-  color: var(--color-foreground);
+  background: var(--card);
+  color: var(--foreground);
   cursor: pointer;
 }
 .field-select-focused .field-select-selector {
-  border-color: var(--color-ring);
-  outline: 3px solid color-mix(in srgb, var(--color-ring) 30%, transparent);
+  border-color: var(--ring);
+  outline: 3px solid color-mix(in srgb, var(--ring) 30%, transparent);
 }
 .field-select-disabled .field-select-selector { opacity: .5; cursor: not-allowed; }
 .field-select-selection-wrap { position: relative; width: 100%; min-width: 0; }
@@ -34,12 +34,12 @@
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.5em;
   line-height: 1.5; pointer-events: none;
 }
-.field-select-selection-placeholder { color: var(--color-muted-foreground); }
+.field-select-selection-placeholder { color: var(--muted-foreground); }
 .field-select-multiple .field-select-selection-placeholder { position: absolute; inset-inline-start: 0; top: 0; }
 .field-select-multiple .field-select-selection-overflow { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .field-select-multiple .field-select-selection-item {
   display: inline-flex; gap: .25rem; align-items: center; max-width: 100%; padding: 0 .4rem; border-radius: .3rem;
-  background: var(--color-secondary); color: var(--color-secondary-foreground);
+  background: var(--secondary); color: var(--secondary-foreground);
 }
 .field-select-selection-overflow-item { max-width: 100%; }
 .field-select-selection-search { display: inline-block; min-width: .5rem; position: relative; }
@@ -48,20 +48,20 @@
 .field-select-arrow, .field-select-clear {
   position: absolute; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center;
 }
-.field-select-arrow { right: .75rem; pointer-events: none; color: var(--color-muted-foreground); }
-.field-select-clear { right: 1.75rem; cursor: pointer; background: var(--color-card); }
+.field-select-arrow { right: .75rem; pointer-events: none; color: var(--muted-foreground); }
+.field-select-clear { right: 1.75rem; cursor: pointer; background: var(--card); }
 .field-select-allow-clear .field-select-selector { padding-right: 3rem; }
 .field-select-dropdown {
-  box-sizing: border-box; position: absolute; z-index: 1200; background: var(--color-card); color: var(--color-foreground);
-  border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: .25rem;
+  box-sizing: border-box; position: absolute; z-index: 1200; background: var(--card); color: var(--foreground);
+  border: 1px solid var(--border); border-radius: var(--radius-md); padding: .25rem;
   box-shadow: 0 4px 12px rgb(16 24 40 / 10%); font-size: .875rem;
 }
 .field-select-dropdown-hidden { display: none; }
 .field-select-item { padding: .4rem .5rem; border-radius: .25rem; }
 .field-select-item-option { display: flex; justify-content: space-between; align-items: center; gap: .5rem; cursor: pointer; }
 .field-select-item-option-content { min-width: 0; overflow-wrap: anywhere; }
-.field-select-item-option-active { background: var(--color-accent); color: var(--color-accent-foreground); }
+.field-select-item-option-active { background: var(--accent); color: var(--accent-foreground); }
 .field-select-item-option-selected { font-weight: 600; }
 .field-select-item-option-disabled { opacity: .5; cursor: not-allowed; }
-.field-select-item-empty, .field-select-item-group { color: var(--color-muted-foreground); }
+.field-select-item-empty, .field-select-item-group { color: var(--muted-foreground); }
 @media (max-width: 767px) { .field-select-selector { min-height: 44px; } }

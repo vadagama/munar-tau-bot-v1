@@ -1,4 +1,4 @@
-import { useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode } from "react";
+import { useState, type ComponentProps, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode } from "react";
 import {
   Alert as Notice, AlertTitle, AlertDescription, Badge as Pill, Button,
   Skeleton as Placeholder,
@@ -28,7 +28,7 @@ const noticeIcons = { info: "ⓘ", success: "✓", warning: "⚠", error: "!" };
 export function Alert({ type = "info", message, description, action, showIcon, closable, onClose, className = "", ...props }: AlertProps) {
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) return null;
-  return <Notice variant={type === "error" ? "destructive" : "default"} data-tone={type} className={`cabinet-notice ${className}`} {...props}>
+  return <Notice variant={type === "error" ? "destructive" : type} data-tone={type} className={`cabinet-notice ${className}`} {...props}>
     {showIcon && <span aria-hidden="true" className="cabinet-notice-icon">{noticeIcons[type]}</span>}
     <div className="cabinet-notice-content">
       <AlertTitle className="block tracking-normal">{message}</AlertTitle>
@@ -48,10 +48,17 @@ interface TagProps extends Omit<ComponentPropsWithoutRef<"span">, "onClose"> {
   closable?: boolean;
   onClose?: (event: MouseEvent<HTMLButtonElement>) => void;
 }
+const tagVariants = new Map<string, NonNullable<ComponentProps<typeof Pill>["variant"]>>([
+  ["error", "destructive-light"], ["red", "destructive-light"],
+  ["success", "success-light"], ["green", "success-light"],
+  ["orange", "warning-light"], ["blue", "info-light"],
+]);
+
 export function Tag({ color, children, closable, onClose, ...props }: TagProps) {
   const [removed, setRemoved] = useState(false);
   if (removed) return null;
-  return <Pill variant="outline" data-ui="tag" data-color={color} {...props}>
+  const variant = (color && tagVariants.get(color)) || "outline";
+  return <Pill variant={variant} data-ui="tag" data-color={color} {...props}>
     {children}
     {closable && <button type="button" className="cabinet-tag-remove"
       aria-label={typeof children === "string" ? `Убрать: ${children}` : "Убрать"}

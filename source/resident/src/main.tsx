@@ -90,7 +90,7 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, [client]);
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem("resident-lang", lang); }, [lang]);
-  return <><header><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} />
+  return <div className="resident-ui"><header><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} />
     <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
     {session && <Button variant="outline" onClick={() => void logout()}>{kk ? "Шығу" : "Выйти"}</Button>}</div></header>
     {session ? <Requests key={session.user.id} lang={lang} /> : session === undefined ? <main aria-busy="true">…</main> :
@@ -100,7 +100,7 @@ function App() {
         if (client) { const result = await signInWithTelegram(client); setError(result.error ?? ""); }
       }}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>
       {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</CardContent></Card></main>}</>;
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</CardContent></Card></main>}</div>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

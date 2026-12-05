@@ -9,3 +9,8 @@ export default {
 } satisfies Meta<typeof TelegramCta>;
 export const Hero: StoryObj<typeof TelegramCta> = { name: "Основная ссылка", args: { placement: "hero" } };
 export const Header: StoryObj<typeof TelegramCta> = { name: "Ссылка в шапке", args: { placement: "header" } };
+export const Registration: StoryObj<typeof TelegramCta> = {
+  name: "Ссылка в блоке регистрации",
+  args: { placement: "registration" },
+  decorators: [Story => <div className="bg-primary p-6"><Story /></div>],
+};

@@ -1,1 +1,9 @@
-body { font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-background); }
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.55 var(--font-sans);
+  color: var(--foreground);
+  background: var(--background);
+}
+.ui-docs-controls { max-width: 100%; overflow-x: auto; }
+.ui-docs-controls:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
