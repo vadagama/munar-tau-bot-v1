@@ -162,9 +162,9 @@ export function AppLayout() {
       {narrow ? <Drawer title="Меню кабинета" placement="left" width="min(320px, 100vw)"
         open={menuOpen} onClose={() => setMenuOpen(false)} styles={{ body: { padding: 0 } }}>
         {navigation}
-      </Drawer> : <Sider theme="light" width={240} style={{ borderInlineEnd: "1px solid #eceef0" }}>{navigation}</Sider>}
+      </Drawer> : <Sider theme="light" width={240} style={{ borderInlineEnd: "1px solid var(--sidebar-border)" }}>{navigation}</Sider>}
       <Layout style={{ minWidth: 0 }}>
-        <Header className="cabinet-header" style={{ background: "#fff", borderBottom: "1px solid #eceef0", paddingInline: 24, minHeight: 56, height: "auto", gap: 12, flexWrap: "wrap", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <Header className="cabinet-header" style={{ background: "var(--card)", borderBottom: "1px solid var(--sidebar-border)", paddingInline: 24, minHeight: 56, height: "auto", gap: 12, flexWrap: "wrap", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           {narrow && <Button type="text" icon={<MenuIcon />} aria-label="Открыть меню" onClick={() => setMenuOpen(true)} />}
           <Typography.Title level={4} style={{ margin: 0, lineHeight: "32px", fontSize: 18 }}>
             Кабинет ОСИ

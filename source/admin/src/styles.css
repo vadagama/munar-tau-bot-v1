@@ -3,8 +3,8 @@
 body {
   margin: 0;
   font: 14px/1.55 var(--font-sans);
-  color: var(--color-foreground);
-  background: var(--color-background);
+  color: var(--foreground);
+  background: var(--background);
 }
 
 /* Поле токена провайдера: маскировка CSS вместо type="password". Менеджеры
@@ -16,4 +16,4 @@ body {
 }
 
 :where(input, textarea, select, button) { font-family: inherit; }
-:where(a) { color: var(--color-primary); }
+:where(a) { color: var(--primary); }

@@ -1,4 +1,4 @@
-import { useId, type FormEvent } from "react";
+import { useId, type ComponentProps, type FormEvent } from "react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Textarea } from "@munar/ui";
 import { requestStateText } from "../../core/src/locales/requests";
 
@@ -10,11 +10,17 @@ export interface ResidentRequest {
   created_at: string;
 }
 
+const statusVariants = new Map<string, NonNullable<ComponentProps<typeof Badge>["variant"]>>([
+  ["reviewing", "info-light"], ["in_work", "info-light"],
+  ["need_clarification", "warning-light"], ["awaiting_confirmation", "warning-light"], ["rework", "warning-light"],
+  ["closed", "success-light"], ["rejected", "destructive-light"],
+]);
+
 export function ResidentRequestCard({ item, kk }: { item: ResidentRequest; kk: boolean }) {
   return <Card className="min-w-0 gap-3">
     <CardHeader className="flex flex-wrap items-center justify-between gap-2">
       <CardTitle><h2 className="m-0 text-base">{item.number ?? (kk ? "Жоба" : "Черновик")}</h2></CardTitle>
-      <Badge variant="secondary">{requestStateText(item.state, kk ? "kk" : "ru")}</Badge>
+      <Badge variant={statusVariants.get(item.state) ?? "secondary"}>{requestStateText(item.state, kk ? "kk" : "ru")}</Badge>
     </CardHeader>
     <CardContent className="flex flex-col gap-3">
       <p className="m-0 whitespace-pre-wrap break-words">{item.description}</p>

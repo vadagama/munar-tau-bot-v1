@@ -16,7 +16,11 @@ npm run dev --prefix source -w resident
 
 ## Storybook
 
-Из каталога `source` запустите `npm run storybook` и откройте [каталог компонентов](http://localhost:6006). Данные в историях демонстрационные. В панели Accessibility отображаются результаты проверки выбранной истории. Команда `npm run build-storybook` собирает статический каталог в `source/ui/storybook-static`.
+Из каталога `source` запустите `npm run storybook` и откройте [каталог компонентов](http://localhost:6006). Раздел «Тема» показывает токены. В разделах «Компоненты», «Сотрудник», «Житель» и «Лендинг» используются компоненты приложений и демонстрационные данные. В панели просмотра доступны размеры 390, 834 и 1440 px. Панель Accessibility проверяет выбранную историю. Команда `npm run build-storybook` собирает статический каталог в `source/ui/storybook-static`.
+
+Чтобы обновить палитру, импортируйте блок `:root` из `source/ui/src/theme/tweakcn.css` в редактор tweakcn. Из экспорта Tailwind CSS v4 перенесите значения светлой темы обратно в этот файл. `source/ui/src/theme.css` связывает их с Tailwind и хранит токены состояний и графитовый вариант предпросмотра. [Редактор tweakcn](https://tweakcn.com/editor/theme)
+
+Для компонентов ReUI используется реестр `@reui` в `source/ui/components.json` со стилем Radix Vega. Просматривайте исходники командой `npx shadcn@latest view @reui/<компонент>` из `source/ui`. Адаптированные компоненты хранятся в `source/ui/src/components/ui`. [Реестр ReUI](https://reui.io/docs/registry)
 
 ## macOS и Android
 

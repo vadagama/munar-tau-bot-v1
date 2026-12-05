@@ -2,14 +2,14 @@
 
 :root {
   color-scheme: light;
-  --ink: #243c34;
-  --muted: #57655e;
-  --green: var(--color-primary);
-  --paper: #f8f9f5;
-  --line: #dce2da;
-  --soft: #edf1e9;
-  --white: var(--color-card);
-  --focus: #af691c;
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --green: var(--primary);
+  --paper: var(--background);
+  --line: var(--border);
+  --soft: var(--accent);
+  --white: var(--card);
+  --focus: var(--ring);
   font-family: var(--font-sans);
   color: var(--ink);
   background: var(--paper);
@@ -90,23 +90,15 @@ a:hover {
 .brand small {
   display: block;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 nav {
   display: flex;
   gap: 28px;
 }
-nav a,
-.header-link {
+nav a {
   font-size: 14px;
   text-decoration: none;
-}
-.header-link {
-  border-bottom: 1px solid var(--green);
-  padding-block: 6px;
-}
-.header-link span {
-  margin-left: 10px;
 }
 .hero {
   display: grid;
@@ -128,30 +120,13 @@ nav a,
 }
 .lead {
   font-size: 18px;
-  color: var(--muted);
+  color: var(--ink-muted);
   line-height: 1.65;
   margin: 0 0 28px;
 }
-.button {
-  min-height: 56px;
-  padding: 14px 22px;
-  gap: 12px;
-  font-size: 15px;
-  text-decoration: none;
-}
-.button svg {
-  width: 21px;
-  height: 21px;
-  flex-shrink: 0;
-}
-.button > span {
-  margin-left: 16px;
-  font-size: 22px;
-  font-weight: 400;
-}
 .button-note {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-muted);
   margin: 12px 0 28px;
 }
 .text-link {
@@ -192,7 +167,7 @@ nav a,
 }
 .scan p {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--ink-muted);
   margin: 5px 0;
 }
 .scan a {
@@ -227,7 +202,7 @@ p {
   margin-bottom: 40px;
 }
 .section-head > p {
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 14px;
 }
 .walkthrough {
@@ -238,7 +213,7 @@ p {
 }
 .explanation p {
   font-size: 14px;
-  color: var(--muted);
+  color: var(--ink-muted);
   max-width: 48ch;
 }
 .explanation h3:not(:first-child) {
@@ -258,7 +233,7 @@ p {
   margin-bottom: 24px;
 }
 .demo figcaption span {
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 12px;
 }
 .message {
@@ -282,7 +257,7 @@ p {
 }
 .bot p {
   margin: 5px 0 10px;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 13px;
 }
 .status {
@@ -303,7 +278,7 @@ p {
 .demo-note {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--ink-muted);
   margin-top: 12px;
 }
 .start-band {
@@ -322,13 +297,6 @@ p {
 .start > div > p {
   color: #d1e0d6;
   margin: 16px 0 24px;
-}
-.start-band .button {
-  background: var(--color-card);
-  color: var(--color-primary);
-}
-.start-band .button:hover {
-  background: var(--color-accent);
 }
 .steps {
   list-style: none;
@@ -406,7 +374,7 @@ details[open] summary:after {
   content: "−";
 }
 details p {
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 14px;
   padding: 0 24px 20px 0;
 }
@@ -421,7 +389,7 @@ footer {
 }
 footer small {
   display: block;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 12px;
   margin-top: 2px;
 }
@@ -431,7 +399,7 @@ footer > div {
 }
 footer a {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 @media (min-width: 1600px) {
   .wrap {

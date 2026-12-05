@@ -1,5 +1,5 @@
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Col, Layout, Menu, Popconfirm, Row, Segmented, Table } from "../interactive-ui";
 import { Input, Select, Switch } from "../forms-ui";
@@ -50,18 +50,14 @@ const MENU_ITEMS = [
   ] },
 ];
 
-const STATUS_PILLS: Record<string, { bg: string; fg: string }> = {
-  "Новая": { bg: "#eef0f2", fg: "#57606a" },
-  "На рассмотрении": { bg: "#e8edf6", fg: "#275089" },
-  "В работе": { bg: "#e6f2ec", fg: "#1a6b45" },
-  "Ожидает жильца": { bg: "#faf1e2", fg: "#8a5a10" },
-  "Закрыта": { bg: "#f2f3f4", fg: "#57606a" },
+const STATUS_COLORS: Record<string, string> = {
+  "На рассмотрении": "blue",
+  "В работе": "green",
+  "Ожидает жильца": "orange",
 };
 
 function StatusPill({ label }: { label: string }) {
-  const pill = STATUS_PILLS[label];
-  const colors = pill ?? { bg: "#eef0f2", fg: "#57606a" };
-  return <Tag style={{ background: colors.bg, color: colors.fg, borderColor: "transparent" }}>{label}</Tag>;
+  return <Tag color={STATUS_COLORS[label]}>{label}</Tag>;
 }
 
 const ROWS = [
@@ -116,28 +112,33 @@ export function ThemePreviewPage() {
   const [narrow, setNarrow] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previous = root.getAttribute("data-cabinet-theme");
+    root.setAttribute("data-cabinet-theme", variant);
+    return () => {
+      if (previous === null) root.removeAttribute("data-cabinet-theme");
+      else root.setAttribute("data-cabinet-theme", previous);
+    };
+  }, [variant]);
+
   return (
-    <div style={{ minHeight: "100vh", background: "#f6f7f8" }}>
-      <div style={{
-        position: "fixed", top: 12, right: 16, zIndex: 2000,
-        display: "flex", alignItems: "center", gap: 8,
-        background: "#ffffff", border: "1px solid #d9dce0", borderRadius: 10,
-        padding: "6px 8px", boxShadow: "0 4px 12px rgba(16, 24, 40, 0.10)",
-      }}>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Вариант темы:</Typography.Text>
+    <div className="flex min-h-screen flex-col bg-background">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-solid border-sidebar-border bg-card px-4 py-2">
         <Segmented
+          aria-label="Вариант темы кабинета"
           value={variant}
-          onChange={(value) => setVariant(value as CabinetVariant)}
+          onChange={setVariant}
           options={(Object.keys(VARIANT_LABELS) as CabinetVariant[]).map(key => ({
             label: VARIANT_LABELS[key], value: key,
           }))}
         />
       </div>
-      <div data-cabinet-theme={variant}>
-        <Layout style={{ minHeight: "100vh" }}>
+      <div className="flex flex-1">
+        <Layout>
           <Sider theme="light" width={240} breakpoint="lg" collapsedWidth={0}
             collapsed={collapsed} onCollapse={setCollapsed} onBreakpoint={setNarrow}
-            style={{ borderInlineEnd: "1px solid #eceef0",
+            style={{ borderInlineEnd: "1px solid var(--sidebar-border)",
               ...(narrow ? { position: "fixed", zIndex: 1000, height: "100dvh" } : null) }}>
             <div style={{ padding: "16px 16px 12px" }}>
               <BrandLogo size={24} caption="Кабинет ОСИ" />
@@ -153,7 +154,8 @@ export function ThemePreviewPage() {
           </Sider>
           <Layout style={{ minWidth: 0 }}>
             <Header style={{
-              borderBottom: "1px solid #eceef0", paddingInline: 24, display: "flex",
+              background: "var(--card)", borderBottom: "1px solid var(--sidebar-border)",
+              padding: "8px 24px", display: "flex", flexWrap: "wrap",
               justifyContent: "space-between", alignItems: "center", gap: 12,
             }}>
               <Typography.Text strong style={{ fontSize: 15 }}>Обращения</Typography.Text>
@@ -217,8 +219,8 @@ export function ThemePreviewPage() {
                   action={<Button size="small" type="text">Понятно</Button>}
                 />
                 <div style={{
-                  marginTop: 24, background: "#ffffff", border: "1px solid #eceef0",
-                  borderRadius: 14, padding: 20, display: "flex", flexDirection: "column", gap: 16,
+                  marginTop: 24, background: "var(--card)", border: "1px solid var(--sidebar-border)",
+                  borderRadius: "calc(var(--radius) + 6px)", padding: 20, display: "flex", flexDirection: "column", gap: 16,
                 }}>
                   <Typography.Text strong>Элементы управления</Typography.Text>
                   <Space wrap>
@@ -250,8 +252,8 @@ export function ThemePreviewPage() {
                   </Space>
                 </div>
                 <div style={{
-                  marginTop: 24, background: "#ffffff", border: "1px solid #eceef0",
-                  borderRadius: 14, padding: 20, display: "flex", flexDirection: "column", gap: 16,
+                  marginTop: 24, background: "var(--card)", border: "1px solid var(--sidebar-border)",
+                  borderRadius: "calc(var(--radius) + 6px)", padding: 20, display: "flex", flexDirection: "column", gap: 16,
                 }}>
                   <Typography.Text strong>Доска (демо)</Typography.Text>
                   <BoardView
@@ -275,8 +277,8 @@ export function ThemePreviewPage() {
                   />
                 </div>
                 <div style={{
-                  marginTop: 24, background: "#ffffff", border: "1px solid #eceef0",
-                  borderRadius: 14, padding: 20, display: "flex", flexDirection: "column", gap: 16,
+                  marginTop: 24, background: "var(--card)", border: "1px solid var(--sidebar-border)",
+                  borderRadius: "calc(var(--radius) + 6px)", padding: 20, display: "flex", flexDirection: "column", gap: 16,
                 }}>
                   <Typography.Text strong>Очередь дня (демо)</Typography.Text>
                   <Row gutter={[16, 16]}>

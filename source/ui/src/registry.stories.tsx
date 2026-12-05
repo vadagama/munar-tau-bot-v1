@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
 import { Badge, Button } from "./index";
 import { Drawer, Table } from "../../admin/src/interactive-ui";
 import { DetailSection } from "../../admin/src/components/detail-section";
@@ -29,4 +30,24 @@ function StaffQueue() {
 }
 
 export default { id: "staff-queue", title: "Сотрудник/Список заданий", component: StaffQueue } satisfies Meta<typeof StaffQueue>;
-export const ListAndDetails: StoryObj<typeof StaffQueue> = { name: "Сортировка, страницы и карточка" };
+export const ListAndDetails: StoryObj<typeof StaffQueue> = {
+  name: "Сортировка, страницы и карточка",
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const document = within(canvasElement.ownerDocument.body);
+    const sort = canvas.getByRole("button", { name: "Номер" });
+    await userEvent.click(sort);
+    await expect(canvas.getByRole("columnheader", { name: "Номер" })).toHaveAttribute("aria-sort", "ascending");
+    await expect(canvas.getByRole("button", { name: "ЗД-12" })).toBeVisible();
+    await userEvent.click(sort);
+    await userEvent.click(sort);
+    await userEvent.click(canvas.getByRole("button", { name: "Следующая страница" }));
+    const open = canvas.getByRole("button", { name: "ЗД-12" });
+    await userEvent.click(open);
+    const details = await document.findByRole("dialog", { name: "ЗД-12" });
+    await expect(within(details).getByText("Устранить протечку в паркинге")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(document.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Предыдущая страница" }));
+  },
+};

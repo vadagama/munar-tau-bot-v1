@@ -97,7 +97,7 @@ VS-8: границы и порядок модулей согласованы 23.
 - `.agents/skills/` — проектные навыки-процессы для агентов (см. «Навыки»)
 - `source/` — код, монорепозиторий npm workspaces:
   - `source/core/` — общие модули бота и кабинета: `config/env`, `errors/api` (коды LLD-03 §1.1), `pdp` (Actor, `can()`, реестр действий), `auth` (проверка JWT Supabase: подпись ES256 по SUPABASE_JWKS, политика сеансов AUTH-06), `db` (клиент postgres.js, prepare: false), `bot/registry` (сценарии бота/симулятора), `domains/admin|audit|emulation|registry|registrations|requests|tasks|incidents|publications` (порты, SQL-репозитории, сервисы с аудитом; in-memory фейки в `testing/`)
-  - `source/ui/` — общая библиотека shadcn/ui и зелёная тема (ADR-023), каталог компонентов запускается из `source/` командой `npm run storybook`.
+  - `source/ui/` — общая библиотека shadcn/ui с компонентами ReUI (Radix) и зелёной темой в формате tweakcn (ADR-023). Токены редактируются в `source/ui/src/theme/tweakcn.css`. Storybook запускается из `source/` командой `npm run storybook`.
   - `source/admin/` — SPA кабинета (Vite + React + Refine v4 + shadcn/ui): Telegram-вход, журнал (AUD-02), эмуляция с баннером режима, см. `source/admin/README.md`
   - `source/functions/` — Supabase Edge Functions: `api` (конвейер VS-1: CORS → JWT → профиль → сеанс → Actor → PDP → обработчик → аудит), `bot-webhook`, `jobs` (deno.json — check/lint/test)
   - `source/db/` — миграции `migrations/`, `rls.sql`, сиды `seed/` (identity_dev.sql — привязка supabase_user_id)
