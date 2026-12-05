@@ -48,6 +48,8 @@ Callback, зарегистрированный у провайдера, — http
 
 На Android Supabase возвращает Chrome на отдельную HTTPS-страницу. Адреса https://android-return.osi-admin.pages.dev/resident и https://android-return.osi-admin.pages.dev/staff разрешены по отдельности в URL Configuration. Нажатие кнопки запускает соответствующий пакет Android и передаёт одноразовый PKCE-код. После одобрения на телефоне продолжайте в Chrome эмулятора. При просроченном или повторном callback Supabase может вернуть браузер на Site URL проекта (кабинет ОСИ). Новую попытку начинайте из исходного приложения.
 
+Для прямого возврата в APK жителя Android проверяет App Link для `https://android-return.osi-admin.pages.dev/resident`. Опубликуйте по адресу `https://android-return.osi-admin.pages.dev/.well-known/assetlinks.json` файл Digital Asset Links с отношением `delegate_permission/common.handle_all_urls`, пакетом `kz.munartau.resident` и SHA-256 сертификата подписи устанавливаемого APK. Для выпуска используйте сертификат выпуска. Пока домен не подтверждён на устройстве, Chrome показывает резервную страницу с кнопкой. Проверить домен после установки можно командами `adb shell pm verify-app-links --re-verify kz.munartau.resident` и `adb shell pm get-app-links kz.munartau.resident`.
+
 Страница возврата находится в source/native/android-return. Публикация на постоянный адрес ветки Pages выполняется из корня репозитория:
 
 ```sh
