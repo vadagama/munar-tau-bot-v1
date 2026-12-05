@@ -1,4 +1,5 @@
-import { Typography } from "antd";
+import { Typography } from "../display-ui";
+
 import { useNavigate } from "react-router-dom";
 import { useCabinetIdentity } from "../lib/identity";
 import { CommonWorks } from "./common-works";

@@ -1,4 +1,6 @@
-import { Button, Modal, Typography } from "antd";
+import { Typography } from "../display-ui";
+import { Modal } from "../interactive-ui";
+import { Button } from "./cabinet-button";
 
 /** Единое подтверждение закрытия формы: текст и действия не делят узкую строку. */
 export function DiscardChangesDialog({ open, busy, onContinue, onDiscard }: {

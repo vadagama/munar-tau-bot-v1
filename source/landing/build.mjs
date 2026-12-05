@@ -1,4 +1,10 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { build } from "vite";
+import tailwind from "@tailwindcss/vite";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TelegramCta } from "./telegram-cta.tsx";
 import QRCode from "qrcode";
 
 // Ссылка и QR берутся из одного источника; окружение и секреты не читаются.
@@ -10,12 +16,28 @@ const workerBotUrl = "https://t.me/munar_tau_worker_bot";
 const requiredLinks = [botUrl, workerBotUrl];
 const root = new URL("./", import.meta.url);
 const dist = new URL("dist/", root);
-await rm(dist, { recursive: true, force: true });
-await mkdir(dist, { recursive: true });
-await cp(new URL("public/", root), dist, { recursive: true });
-await cp(new URL("styles.css", root), new URL("styles.css", dist));
+// Vite compiles only CSS and copies the static assets, including the CSP headers.
+await build({
+  root: fileURLToPath(root),
+  base: "./",
+  configFile: false,
+  envDir: false,
+  plugins: [tailwind()],
+  build: {
+    rollupOptions: {
+      input: fileURLToPath(new URL("styles.css", root)),
+      output: { assetFileNames: "[name][extname]" },
+    },
+  },
+});
+function renderCta(placement) {
+  return renderToStaticMarkup(createElement(TelegramCta, { href: botUrl, placement }));
+}
 const html = await readFile(new URL("index.html", root), "utf8");
-const built = html.replaceAll("{{BOT_URL}}", botUrl);
+const built = html.replaceAll("{{BOT_URL}}", botUrl)
+  .replace("{{CTA_HEADER}}", renderCta("header"))
+  .replace("{{CTA_HERO}}", renderCta("hero"))
+  .replace("{{CTA_REGISTRATION}}", renderCta("registration"));
 await writeFile(new URL("index.html", dist), built);
 for (const link of requiredLinks) {
   if (!built.includes(link)) {

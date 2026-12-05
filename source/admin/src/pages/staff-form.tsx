@@ -1,13 +1,6 @@
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Form,
-  type FormInstance,
-  Input,
-  Select,
-  Typography,
-} from "antd";
+import { Alert, Typography } from "../display-ui";
+import { Checkbox, Form, type FormInstance, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { effectiveRoles, ROLE_LABELS } from "../../../core/src/pdp/roles";
 import type { StaffRole } from "../../../core/src/pdp/types";
 import { type StaffCard, staffRoleLabels, type StaffRow } from "./staff-types";

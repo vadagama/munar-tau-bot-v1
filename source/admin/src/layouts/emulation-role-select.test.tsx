@@ -17,9 +17,9 @@ it("показывает плоский список уникальных рол
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Роль эмуляции" })).toBeEnabled());
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Роль эмуляции" }));
   expect(screen.queryByText("Первый исполнитель")).toBeNull();
-  expect(document.querySelector(".ant-select-item-group")).toBeNull();
-  expect(screen.getAllByText("Тест: исполнитель", { selector: ".ant-select-item-option-content" })).toHaveLength(1);
-  fireEvent.click(screen.getByText("Тест: исполнитель", { selector: ".ant-select-item-option-content" }));
+  expect(document.querySelector(".field-select-item-group")).toBeNull();
+  expect(screen.getAllByText("Тест: исполнитель", { selector: ".field-select-item-option-content" })).toHaveLength(1);
+  fireEvent.click(screen.getByText("Тест: исполнитель", { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith("/v1/emulation/sessions", {
     method: "POST", body: { emulated_profile_id: "executor-1" },
   }));
@@ -31,9 +31,9 @@ it("ошибка переключения сохраняет текущую пе
   render(<EmulationRoleSelect profileId="resident" onSwitched={onSwitched} />);
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Роль эмуляции" })).toBeEnabled());
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Роль эмуляции" }));
-  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".field-select-item-option-content" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Персона недоступна");
-  expect(screen.getByText("Тест: житель", { selector: ".ant-select-selection-item" })).toBeInTheDocument();
+  expect(screen.getByText("Тест: житель", { selector: ".field-select-selection-item" })).toBeInTheDocument();
   expect(onSwitched).not.toHaveBeenCalled();
 });
 it("ошибка загрузки видна и не запускает смену сеанса", async () => {
@@ -50,7 +50,7 @@ it("блокирует повторное переключение до заве
   render(<EmulationRoleSelect profileId="resident" onSwitched={onSwitched} />);
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Роль эмуляции" })).toBeEnabled());
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Роль эмуляции" }));
-  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".field-select-item-option-content" }));
   expect(screen.getByRole("combobox", { name: "Роль эмуляции" })).toBeDisabled();
   expect(onSwitched).not.toHaveBeenCalled();
   finish({});
@@ -64,7 +64,7 @@ it("ожидает обновления идентичности и разбло
   const select = screen.getByRole("combobox", { name: "Роль эмуляции" });
   await waitFor(() => expect(select).toBeEnabled());
   fireEvent.mouseDown(select);
-  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Тест: исполнитель", { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(onSwitched).toHaveBeenCalledOnce());
   expect(select).toBeDisabled();
   finish();

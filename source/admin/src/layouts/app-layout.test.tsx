@@ -78,7 +78,7 @@ it("прямая ссылка раскрывает пользователей и
   state.roles = ["chairman"];
   show("/users/staff");
   expect(screen.getByRole("menuitem", { name: "Жители" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveClass("ant-menu-item-selected");
+  expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveAttribute("aria-current", "page");
 });
 it("житель видит личные уведомления без служебных разделов", () => {
   state.roles = [];
@@ -93,7 +93,7 @@ it("импорт и экспорт раскрывает настройки и в
   state.roles = ["administrator"];
   show("/registry-import");
   expect(screen.getByRole("menuitem", { name: "Импорт и экспорт" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Импорт и экспорт" })).toHaveClass("ant-menu-item-selected");
+  expect(screen.getByRole("menuitem", { name: "Импорт и экспорт" })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("menuitem", { name: "Помещения" })).toBeNull();
 });
 
@@ -116,7 +116,7 @@ it.each([
 ])("%s раскрывает группу Задания и выделяет свой пункт", (path, label) => {
   state.roles = ["chairman"];
   show(path);
-  expect(screen.getByRole("menuitem", { name: label })).toHaveClass("ant-menu-item-selected");
+  expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Общие работы" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Шаблоны заданий" })).toBeVisible();
@@ -136,7 +136,7 @@ it.each([
  state.roles = ["administrator"];
  show(path);
  expect(screen.getByText("Объекты эксплуатации")).toBeVisible();
- expect(screen.getByRole("menuitem", {name: label})).toHaveClass("ant-menu-item-selected");
+ expect(screen.getByRole("menuitem", {name: label})).toHaveAttribute("aria-current", "page");
  for (const name of ["Здания", "Помещения", "Привязки помещений", "Очереди"]) {
    expect(screen.getByRole("menuitem", {name})).toBeVisible();
  }

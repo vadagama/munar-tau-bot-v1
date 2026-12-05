@@ -1,6 +1,7 @@
+import { Typography } from "../display-ui";
 import { useCallback, useState, type ReactNode } from "react";
 import { useMobile } from "../lib/use-mobile";
-import { Typography } from "antd";
+
 import "./page-layout.css";
 import { FilterSortSummary, PageControlsContext } from "./page-controls";
 import { TableSettingsContext } from "./table-settings-context";

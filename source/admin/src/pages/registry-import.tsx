@@ -1,17 +1,11 @@
+import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Space,
-  Statistic,
-  Tag,
-  Typography,
-  Upload,
-} from "antd";
+import { Statistic } from "../interactive-ui";
+import { Upload } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 interface FilePayload {
   filename: string;

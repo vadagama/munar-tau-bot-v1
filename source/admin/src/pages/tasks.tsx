@@ -1,3 +1,5 @@
+import { formatDateTime } from "../lib/format-date";
+import { Alert, Descriptions, List, Space, Tag, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
@@ -7,7 +9,7 @@ import { taskGuidance, processActionHint } from "../components/process-guidance"
 import { DetailSection } from "../components/detail-section";
 import { DocumentObligationSummary } from "./document-obligation-summary";
 import { ConfigurableTable } from "../components/configurable-table";
-import type { TableColumnsType } from "antd";
+import type { TableColumnsType } from "../interactive-ui";
 import { taskAssigneeOptions } from "./task-assignees";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
@@ -18,20 +20,9 @@ import { TaskReportForm } from "./task-report";
 import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Descriptions,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Tag,
-  Typography,
-  theme,
-} from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import {
@@ -47,6 +38,7 @@ interface Task extends Row {
   state: string;
   version: number;
   due_at: string;
+  acceptance_due_at?: string | null;
   created_at?: string;
   linked_request?: { id: string; number: string } | null;
   request_id: string;
@@ -73,7 +65,6 @@ const overdue = (t: Task) =>
 export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const { identity, roles } = useCabinetIdentity();
-  const { token } = theme.useToken();
   const [view, setView] = useBoardView("view.tasks");
   const manager = roles.some((r) =>
     ["chairman", "administrator", "deputy"].includes(r)
@@ -393,7 +384,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     const created = Date.parse(task.created_at ?? "");
     return !invalidPeriod &&
       (!query || [task.number, task.title, task.instruction].some(value => value?.toLocaleLowerCase("ru").includes(query))) &&
-      (!assigneeFilter || (assigneeFilter === "unassigned" ? !task.assignee_person_id : task.assignee_person_id === assigneeFilter)) &&
+      (mine || !assigneeFilter || (assigneeFilter === "unassigned" ? !task.assignee_person_id : task.assignee_person_id === assigneeFilter)) &&
       (!stateFilter || task.state === stateFilter) &&
       (fromTime === null || created >= fromTime) && (toTime === null || created <= toTime);
   });
@@ -432,9 +423,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
       }) : "—",
     },
     {
-      title: "Срок",
+      title: "Выполнить до (Алматы)",
       key: "due_at", dataIndex: "due_at",
-      render: (v: string) => new Date(v).toLocaleString("ru-RU"),
+      render: (v: string) => formatDateTime(v),
     },
   ];
   const taskActions = card && (
@@ -535,7 +526,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
         values={{ state: stateFilter, related: assigneeFilter, from, to }}
         onChange={next => { setStateFilter(next.state); setAssigneeFilter(next.related); setFrom(next.from); setTo(next.to); }}
         stateLabel="Состояние задания" stateOptions={BOARD_COLUMNS}
-        relatedLabel="Фильтр по исполнителю" relatedOptions={[{ value: "unassigned", label: "Без исполнителя" }, ...assigneeOptions]}
+        relatedLabel={mine ? undefined : "Фильтр по исполнителю"} relatedOptions={[{ value: "unassigned", label: "Без исполнителя" }, ...assigneeOptions]}
       />} >
 
       {invalidPeriod && <Alert type="warning" showIcon message="Дата начала периода позже даты окончания" />}
@@ -559,14 +550,14 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               >
                 {t.title}
               </Typography.Paragraph>
-              <Typography.Text type="secondary" style={{ display: "block" }}>
+              {!mine && <Typography.Text type="secondary" style={{ display: "block" }}>
                 Исполнитель: {t.assignee_name ?? "не назначен"}
-              </Typography.Text>
+              </Typography.Text>}
               <Typography.Text
                 type={overdue(t) ? "danger" : "secondary"}
                 style={{ display: "block" }}
               >
-                {`Срок: ${new Date(t.due_at).toLocaleString("ru-RU")}`}
+                {`Выполнить до: ${formatDateTime(t.due_at)} (Алматы)`}
               </Typography.Text>
             </>
           )}
@@ -576,15 +567,15 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           mobileRender={task => <div className="mobile-summary">
             <div className="mobile-summary__top"><Button type="link" onClick={() => void open(task.id)}>{task.number}</Button><Tag>{TASK_STATE_TEXT[task.state]?.ru ?? task.state}</Tag></div>
             <p className="mobile-summary__title">{task.title}</p>
-            <span className="mobile-summary__meta">{task.assignee_name ?? "Исполнитель не назначен"}</span>
-            <Typography.Text type={overdue(task) ? "danger" : "secondary"}>{overdue(task) ? "Просрочено · " : "Срок · "}{new Date(task.due_at).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</Typography.Text>
+            {!mine && <span className="mobile-summary__meta">{task.assignee_name ?? "Исполнитель не назначен"}</span>}
+            <Typography.Text type={overdue(task) ? "danger" : "secondary"}>{overdue(task) ? "Выполнение просрочено · " : "Выполнить до · "}{new Date(task.due_at).toLocaleString("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</Typography.Text>
           </div>}
           loading={loading}
           rowKey="id"
           dataSource={visibleRows}
           locale={{ emptyText: "Доступных заданий нет" }}
           scroll={{ x: 650 }}
-          columns={tableColumns}
+          columns={mine ? tableColumns.filter(column => column.key !== "assignee_name") : tableColumns}
         />
       )}
       <CardDrawer
@@ -619,8 +610,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               </Space>}
             />
           )}
-          {!!card.overdue_at && overdue(card) && <Alert type="warning" showIcon message={`Срок нарушен с ${new Date(String(card.overdue_at)).toLocaleString("ru-RU")}`} />}
+          {!!card.overdue_at && overdue(card) && <Alert type="warning" showIcon message={`Просрочка зафиксирована ${formatDateTime(card.overdue_at)} (Алматы)`} />}
           <ProcessOverview participantLabel="Исполнитель" participant={card.assignee_name} guidance={taskGuidance(card)} state={TASK_STATE_TEXT[card.state]?.ru}
+            dueLabel={card.state === "awaiting_acceptance" && card.acceptance_due_at ? "Принять до" : "Выполнить до"}
             due={card.state === "awaiting_acceptance" ? card.acceptance_due_at ?? card.due_at : card.due_at}>
             {card.state === "on_review"
               ? <Button type="link" href="#task-reports">Перейти к отчёту</Button>
@@ -645,7 +637,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               children: card.is_required === true ? "Обязательное задание" : card.is_required === false ? "Дополнительное задание" : "Не указан",
             }]}
           />
-          {!!card.acceptance_due_at && card.state === "awaiting_acceptance" && <p>Ожидаем принятия до {new Date(String(card.acceptance_due_at)).toLocaleString("ru-RU")}</p>}
+          {!!card.acceptance_due_at && card.state === "awaiting_acceptance" && <p>Выполнить до: {formatDateTime(card.due_at)} (Алматы)</p>}
           </DetailSection>
           <DetailSection title="Инструкция">
             <Typography.Paragraph style={{whiteSpace:"pre-wrap"}}>{card.instruction}</Typography.Paragraph>
@@ -662,7 +654,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             locale={{ emptyText: "Событий пока нет" }}
             renderItem={(item) => (
               <List.Item>
-                {new Date(String(item.at)).toLocaleString("ru-RU")} —{" "}
+                {formatDateTime(item.at)} —{" "}
                 {TASK_STATE_TEXT[String(item.to_state)]?.ru}
                 {item.reason ? `: ${String(item.reason)}` : ""}
               </List.Item>

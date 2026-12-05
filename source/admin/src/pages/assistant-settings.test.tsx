@@ -233,7 +233,7 @@ it("поле токена — текстовое с маскировкой: ме
   expect(token).toHaveAttribute("type", "text");
   expect(token).toHaveAttribute("autocomplete", "off");
   // Маскирование через CSS на обёртке (класс с suffix не попадает на input).
-  const wrapper = () => token.closest(".ant-input-affix-wrapper");
+  const wrapper = () => token.closest(".field-input-group");
   expect(wrapper()).toHaveClass("assistant-secret-masked");
   fireEvent.click(screen.getByRole("button", { name: "Показать токен" }));
   expect(wrapper()).not.toHaveClass("assistant-secret-masked");
@@ -268,7 +268,7 @@ it("блок расхода: история запрашивается посл�
 
   // Выбор сотрудника — запрос истории по дням, свежие периоды первыми.
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Сотрудник" }));
-  fireEvent.click(await screen.findByText("Сотрудник Один", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Сотрудник Один", { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(historyCalls).toEqual([{ profile_id: "prof-1", granularity: "day" }]));
   expect(await screen.findByText("2026-10-26")).toBeInTheDocument();
   expect(screen.getByText("1540")).toBeInTheDocument();
@@ -296,7 +296,7 @@ it("ошибка загрузки расхода показывается ряд
   render(<AssistantSettingsPage />);
   await screen.findByText("Доступ сотрудников");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Сотрудник" }));
-  fireEvent.click(await screen.findByText("Сотрудник Один", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Сотрудник Один", { selector: ".field-select-item-option-content" }));
   expect(await screen.findByText("FORBIDDEN")).toBeInTheDocument();
   // Таблица сотрудников остаётся на месте (имя и в таблице, и в выборе).
   expect(screen.getAllByText("Сотрудник Один").length).toBeGreaterThan(0);

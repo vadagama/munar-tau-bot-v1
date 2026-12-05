@@ -1,5 +1,7 @@
+import { Alert, Empty, List, Space, Tag, Typography } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Empty,Input,List,Space,Tag,Typography } from "antd";
+import { Input } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
 import { apiFetch } from "../lib/api";
 import { isVersionConflict } from "./version-conflict";

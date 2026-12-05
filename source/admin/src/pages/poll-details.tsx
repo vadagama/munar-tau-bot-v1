@@ -1,4 +1,5 @@
-import { Alert,Descriptions,List,Tag,Typography } from "antd";
+import { Alert, Descriptions, List, Tag, Typography } from "../display-ui";
+
 import { DetailSection } from "../components/detail-section";
 import { pollDate,pollStates,type PollBase } from "./poll-types";
 export function PollDetails({poll}:{poll:PollBase}){

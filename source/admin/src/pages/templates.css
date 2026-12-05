@@ -54,13 +54,13 @@
 }
 
 @media (max-width: 767px) {
-  .template-sections > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box {
+  .template-sections > [data-state] > .ui-accordion-content {
     padding: 0 12px 12px;
   }
-  .template-scenarios > .ant-collapse-item > .ant-collapse-header {
+  .template-scenarios > [data-state] > h3 > button {
     padding-inline: 0;
   }
-  .template-scenarios > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box {
+  .template-scenarios > [data-state] > .ui-accordion-content {
     padding: 0;
   }
   .template-mobile-row { min-width: 0; }
@@ -80,5 +80,5 @@
     align-items: center;
     gap: 4px 8px;
   }
-  .template-mobile-meta .ant-tag { margin: 0; }
+  .template-mobile-meta [data-ui=tag] { margin: 0; }
 }

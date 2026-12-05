@@ -74,6 +74,7 @@ it("завершение фонового списка не открывает �
   render(<PollsPage/>);fireEvent.click(await findButton(poll.question));
   await findButton("Отменить опрос");
   fireEvent(window,new Event("cabinet:refresh-page"));
+  fireEvent.click(getButton("Закрыть карточку"));
   fireEvent.click(getButton("Новый опрос"));
   await screen.findByRole("textbox",{name:"Вопрос"});
   await act(async()=>finish({items:[poll],has_more:false}));

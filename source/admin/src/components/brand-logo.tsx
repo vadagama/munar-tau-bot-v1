@@ -43,7 +43,7 @@ export function BrandLogo({ size = 26, caption, color = "#244c43", textColor, la
           МУНАР ТАУ
         </span>
         {captionText && (
-          <span style={{ fontSize: size * 0.34, color: textColor ?? "#6e7781", whiteSpace: "nowrap", opacity: 0.85 }}>
+          <span style={{ fontSize: Math.max(11, size * 0.34), color: textColor ?? "var(--color-muted-foreground, #57606a)", whiteSpace: "nowrap" }}>
             {captionText}
           </span>
         )}

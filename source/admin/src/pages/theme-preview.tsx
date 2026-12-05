@@ -1,9 +1,9 @@
+import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { useState } from "react";
-import {
-  Alert, Button, Card, Col, ConfigProvider, Input, Layout, Menu, Popconfirm, Row, Segmented,
-  Select, Space, Switch, Table, Tag, Typography, theme,
-} from "antd";
-import ruRU from "antd/locale/ru_RU";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Col, Layout, Menu, Popconfirm, Row, Segmented, Table } from "../interactive-ui";
+import { Input, Select, Switch } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 
 import { BrandLogo } from "../components/brand-logo";
 import { PageLayout } from "../components/page-layout";
@@ -11,7 +11,7 @@ import { ProcessOverview } from "../components/process-card";
 import { MenuLabel } from "../layouts/app-layout";
 import { QueueBlock } from "./queue-block";
 import { BoardView } from "./board";
-import { cabinetTheme, type CabinetVariant } from "../lib/cabinet-theme";
+import { type CabinetVariant } from "../lib/cabinet-theme";
 import type { QueueRow } from "../lib/day-queue";
 
 const { Header, Sider, Content } = Layout;
@@ -111,11 +111,10 @@ export function ThemePreviewPage() {
   // Стартовый вариант можно задать параметром ?variant=neutral (для скриншотов);
   // в живой сессии вариант переключается сегментом на экране.
   const [variant, setVariant] = useState<CabinetVariant>(() =>
-    new URLSearchParams(window.location.search).get("variant") === "green" ? "green" : "neutral");
+    new URLSearchParams(window.location.search).get("variant") === "neutral" ? "neutral" : "green");
   // Респонсив-логика как в AppLayout: на узких экранах сайдбар скрывается.
   const [narrow, setNarrow] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { token } = theme.useToken();
 
   return (
     <div style={{ minHeight: "100vh", background: "#f6f7f8" }}>
@@ -134,7 +133,7 @@ export function ThemePreviewPage() {
           }))}
         />
       </div>
-      <ConfigProvider locale={ruRU} theme={cabinetTheme(variant)}>
+      <div data-cabinet-theme={variant}>
         <Layout style={{ minHeight: "100vh" }}>
           <Sider theme="light" width={240} breakpoint="lg" collapsedWidth={0}
             collapsed={collapsed} onCollapse={setCollapsed} onBreakpoint={setNarrow}
@@ -171,8 +170,8 @@ export function ThemePreviewPage() {
                   <Button>Экспорт</Button>
                 </Space>}
                 filters={<Space wrap>
-                  <Input.Search placeholder="Номер, описание или инициатор" style={{ width: 280 }} />
-                  <Select
+                  <Input.Search aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" style={{ width: 280 }} />
+                  <Select aria-label="Фильтр по зданию"
                     defaultValue="all"
                     style={{ width: 180 }}
                     options={[
@@ -181,7 +180,7 @@ export function ThemePreviewPage() {
                       { value: "b2", label: "Корпус 2" },
                     ]}
                   />
-                  <Select
+                  <Select aria-label="Статус обращения"
                     defaultValue="all"
                     style={{ width: 180 }}
                     options={[
@@ -233,13 +232,13 @@ export function ThemePreviewPage() {
                     </Popconfirm>
                   </Space>
                   <Space wrap>
-                    <Input placeholder="Текстовое поле" style={{ width: 220 }} />
-                    <Select
+                    <Input aria-label="Текстовое поле" placeholder="Текстовое поле" style={{ width: 220 }} />
+                    <Select aria-label="Выбор из списка"
                       defaultValue="a"
                       style={{ width: 160 }}
                       options={[{ value: "a", label: "Выбор из списка" }]}
                     />
-                    <Switch defaultChecked />
+                    <Switch aria-label="Переключатель" defaultChecked />
                     <Typography.Text>Переключатель</Typography.Text>
                   </Space>
                   <Space wrap size={4}>
@@ -312,7 +311,7 @@ export function ThemePreviewPage() {
             </Content>
           </Layout>
         </Layout>
-      </ConfigProvider>
+      </div>
     </div>
   );
 }

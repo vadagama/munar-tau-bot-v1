@@ -1,5 +1,7 @@
+import { Alert, Space, Spin, Typography } from "../display-ui";
 import { useEffect, useState } from "react";
-import { Alert, Button, Form, Input, Select, Space, Spin, Typography, type FormInstance } from "antd";
+import { Form, Input, Select, type FormInstance } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 export interface DocumentVersionOption { id: string; document_id: string; title: string; kind: string; audience: string; version: number; signed: boolean; label?: string; available?: boolean }

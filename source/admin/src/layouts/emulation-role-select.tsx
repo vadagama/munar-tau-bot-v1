@@ -1,5 +1,6 @@
+import { Space, Typography } from "../display-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Select, Space, Typography } from "antd";
+import { Select } from "../forms-ui";
 import { apiFetch } from "../lib/api";
 import { EMULATION_ROLE_LABELS } from "../lib/emulation-roles";
 import type { EmulationPersonJson, EmulationPersonsResponse } from "../lib/types";

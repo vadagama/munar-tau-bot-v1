@@ -1,5 +1,4 @@
-import { Alert, Button, Card, Spin, Typography, theme } from "antd";
-import { SendOutlined } from "@ant-design/icons";
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@munar/ui";
 import { useEffect, useState } from "react";
 import { useLogin } from "@refinedev/core";
 import { useNavigate } from "react-router-dom";
@@ -10,12 +9,11 @@ import { getAuthCallbackError, hadPkceCodeAtLoad } from "../lib/auth-callback";
 import { BrandLogo } from "../components/brand-logo";
 import loginBg from "../assets/login-bg.jpg";
 
-const { Paragraph } = Typography;
+
 
 // Страница входа (VS-1, AUTH-01): Telegram OIDC через Supabase Auth (ADR-001).
 // Без публичных переменных среды — заглушка VS-0 с пояснением настройки.
 export function LoginPage() {
-  const { token } = theme.useToken();
   const { mutate: login, isLoading } = useLogin();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -89,70 +87,22 @@ export function LoginPage() {
         backgroundPosition: "center",
       }}
     >
-      <Card style={{ width: "min(400px, 100%)", borderRadius: 14, boxShadow: token.boxShadowSecondary }}>
-        {/* Локап стеком — знак и название на одной центральной оси с заголовком;
-            горизонтальный вариант конкурировал с заголовком по ширине и центру. */}
-        <div style={{ textAlign: "center", marginBottom: 24 }}>
+      <Card className="w-full max-w-sm">
+        <CardHeader className="justify-items-center text-center">
           <BrandLogo size={32} caption layout="stacked" />
-        </div>
-        <Typography.Title level={3} style={{ textAlign: "center", fontSize: 20, marginBottom: 8 }}>
-          Вход в кабинет ОСИ
-        </Typography.Title>
-        <Paragraph type="secondary" style={{ textAlign: "center", marginBottom: 24 }}>
-          Кабинет предназначен для исполнителей и администраторов ОСИ. Вход
-          выполняется через Telegram.
-        </Paragraph>
-        {hasCallbackError && (
-          <Alert
-            type="error"
-            showIcon
-            message="Ошибка входа через Telegram"
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {exchangeFailed && (
-          <Alert
-            type="error"
-            showIcon
-            message="Ошибка входа через Telegram"
-            description="Возврат из Telegram получен, но сеанс не создан. Нажмите «Войти через Telegram» ещё раз; если повторится — проверьте консоль браузера (запрос /auth/v1/token) и логи Supabase Auth."
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {error !== null && (
-          <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
-        )}
-        {finishing && !exchangeFailed && (
-          <div style={{ textAlign: "center", marginBottom: 16 }}>
-            <Spin />
-            <Paragraph type="secondary" style={{ marginTop: 8, fontSize: 12 }}>
-              Завершаем вход…
-            </Paragraph>
-          </div>
-        )}
-        {!(finishing && !exchangeFailed) &&
-          (appEnv.configured ? (
-            <Button
-              type="primary"
-              size="large"
-              block
-              icon={<SendOutlined />}
-              loading={isLoading}
-              onClick={handleLogin}
-            >
+          <CardTitle><h1 className="m-0 mt-3 text-xl">Вход в кабинет ОСИ</h1></CardTitle>
+          <CardDescription>Рабочий кабинет сотрудников ОСИ. Для входа используйте Telegram.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {(error || exchangeFailed || hasCallbackError) && <Alert variant="destructive">
+            <AlertDescription>{error || "Не удалось завершить вход. Попробуйте войти через Telegram ещё раз."}</AlertDescription>
+          </Alert>}
+          {finishing && !exchangeFailed ? <p role="status">Завершаем вход…</p> :
+            <Button disabled={!appEnv.configured || isLoading} aria-busy={isLoading} onClick={handleLogin}>
               Войти через Telegram
-            </Button>
-          ) : (
-            <>
-              <Button type="primary" size="large" block icon={<SendOutlined />} disabled>
-                Войти через Telegram
-              </Button>
-              <Paragraph type="secondary" style={{ marginTop: 12, fontSize: 12 }}>
-                Вход отключён: задайте публичные переменные среды VITE_SUPABASE_URL
-                и VITE_SUPABASE_PUBLISHABLE_KEY (см. admin/README.md).
-              </Paragraph>
-            </>
-          ))}
+            </Button>}
+          {!appEnv.configured && <p role="status">Вход в этой среде ещё не настроен.</p>}
+        </CardContent>
       </Card>
     </div>
   );

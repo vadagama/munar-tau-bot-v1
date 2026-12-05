@@ -1,0 +1,47 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@source "../../resident/src";
+@source "../../admin/src";
+
+@theme static {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-background: #f6f7f8;
+  --color-foreground: #24292f;
+  --color-card: #fff;
+  --color-card-foreground: #24292f;
+  --color-primary: #244c43;
+  --color-primary-hover: #2e5f54;
+  --color-primary-foreground: #fff;
+  --color-secondary: #e9f2ee;
+  --color-secondary-foreground: #244c43;
+  --color-accent: #e9f2ee;
+  --color-accent-foreground: #244c43;
+  --color-muted: #f4f5f6;
+  --color-muted-foreground: #57606a;
+  --color-destructive: #a12823;
+  --color-ring: #2e5f54;
+  --color-border: #d9dce0;
+  --color-input: #d9dce0;
+  --radius-md: 8px;
+  --radius-xl: 14px;
+}
+@layer base {
+  [data-slot] { box-sizing: border-box; border-color: var(--color-border); border-style: solid; border-width: 0; }
+  [data-slot=button], [data-slot=input], [data-slot=textarea] { font-family: inherit; }
+  [data-slot=button] { cursor: pointer; text-decoration: none; }
+  [data-slot=button]:where([data-variant=ghost], [data-variant=link]) { background: transparent; }
+  [data-slot=button]:disabled { cursor: default; }
+}
+:root { --cabinet-primary-border: #c3dcd2; --cabinet-primary-border-hover: #94c5b4; }
+[data-cabinet-theme=neutral] {
+  --color-primary: #1f2328;
+  --color-primary-hover: #38414a;
+  --color-secondary: #eef0f2;
+  --color-secondary-foreground: #1f2328;
+  --color-accent: #eef0f2;
+  --color-accent-foreground: #1f2328;
+  --cabinet-primary-border: #ced3d8;
+  --cabinet-primary-border-hover: #aeb6bf;
+}

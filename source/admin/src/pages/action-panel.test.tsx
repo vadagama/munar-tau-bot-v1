@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Input } from "antd";
+import { Input } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ActionPanel } from "./action-panel";
@@ -44,7 +45,7 @@ it("Escape при изменённой форме просит подтверд�
   fireEvent.change(screen.getByRole("textbox", { name: "Комментарий действия" }), { target: { value: "Не потерять текст" } });
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
   await waitFor(() => expect(screen.getByText("Выйти без сохранения?")).toBeVisible());
-  expect(screen.getAllByRole("dialog")).toHaveLength(2);
+  expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Продолжить редактирование" }));
   expect(screen.getByRole("textbox", { name: "Комментарий действия" })).toHaveValue("Не потерять текст");
   fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
@@ -83,7 +84,7 @@ it("короткая форма отключает исходные бизнес
 it.each([false, true])("форма full=%s открывается с прокруткой до самого верха", async full => {
   render(<Editor full={full} />);
   const opener = screen.getByRole("button", { name: "Начать действие" });
-  const body = opener.closest(".ant-drawer-body")!;
+  const body = opener.closest(".ui-dialog-body")!;
   body.scrollTop = 240;
   opener.focus();
   fireEvent.click(opener);

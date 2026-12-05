@@ -1,26 +1,26 @@
 /* Табличные цифры: числовые колонки таблиц и описаний выравниваются
    по разрядам (attio-мир, FINISH «crisp rhythm»). */
-.ant-table,
-.ant-descriptions-item-content {
+.ui-data-table,
+.cabinet-descriptions dd {
   font-variant-numeric: tabular-nums;
 }
 
 /* Единый вертикальный ритм шторки: шаг 24px — как в .process-card-content,
    поэтому алармы, процесс-блоки и формы не слипаются и не разъезжаются. */
-.ant-drawer-body {
+.ui-dialog-body {
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
 /* Свои отступы у прямых детей тела шторки гасим: шаг уже даёт gap. */
-.ant-drawer-body > .process-overview,
-.ant-drawer-body > .ant-typography {
+.ui-dialog-body > .process-overview,
+.ui-dialog-body > [data-ui=typography] {
   margin-block-end: 0;
 }
 
 @media (max-width: 767px) {
-  .cabinet-header.ant-layout-header {
+  .cabinet-header {
     padding: 0 12px !important;
     height: 56px !important;
     min-height: 56px;
@@ -29,37 +29,37 @@
     line-height: normal;
   }
   .cabinet-header h4 { flex: 1; font-size: 16px !important; }
-  .cabinet-content.ant-layout-content { padding: 16px 12px 32px !important; }
+  .cabinet-content { padding: 16px 12px 32px !important; }
   .mobile-emulation-switch { padding: 8px 12px; }
-  .ant-btn { min-height: 44px; }
-  .ant-input, .ant-select-selector { font-size: 16px !important; }
-  .ant-select-single { height: 44px; }
-  .ant-input { min-height: 44px; }
-  .ant-drawer-body { padding: 16px; gap: 16px; }
-  .ant-drawer-header { padding: 12px 16px; }
-  .ant-drawer-close { min-width: 44px; min-height: 44px; margin-inline-end: 4px !important; }
-  .cabinet-card-drawer .ant-drawer-title { font-size: 16px; overflow-wrap: anywhere; }
-  .ant-drawer-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  .mobile-records .ant-table { background: transparent; }
-  .mobile-records .ant-table-tbody > tr > td { padding: 12px !important; background: #fff; }
-  .mobile-records .ant-table-cell { overflow-wrap: anywhere; }
+  [data-slot="button"] { min-height: 44px; }
+  [data-slot=input], .field-select-selector { font-size: 16px !important; }
+  .field-select-single { height: 44px; }
+  [data-slot=input] { min-height: 44px; }
+  .ui-dialog-body { padding: 16px; gap: 16px; }
+  .ui-dialog-header { padding: 12px 16px; }
+  .ui-dialog-header button[aria-label="Закрыть"] { min-width: 44px; min-height: 44px; margin-inline-end: 4px !important; }
+  .cabinet-card-drawer .ui-dialog-title { font-size: 16px; overflow-wrap: anywhere; }
+  .ui-dialog-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .mobile-records .ui-data-table { background: transparent; }
+  .mobile-records tbody > tr > td { padding: 12px !important; background: #fff; }
+  .mobile-records td { overflow-wrap: anywhere; }
   .mobile-record-fields { margin: 0; display: grid; gap: 8px; }
   .mobile-record-fields > div { display: grid; grid-template-columns: minmax(80px, 35%) minmax(0, 1fr); gap: 8px; }
   .mobile-record-fields dt { color: #667085; }
   .mobile-record-fields dd { margin: 0; min-width: 0; }
-  .mobile-record-fields dd .ant-btn { white-space: normal; height: auto; }
+  .mobile-record-fields dd [data-slot="button"] { white-space: normal; height: auto; }
   .mobile-summary { display: flex; flex-direction: column; gap: 4px; }
   .mobile-summary__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .mobile-summary__top .ant-btn { padding-inline: 0; }
+  .mobile-summary__top [data-slot="button"] { padding-inline: 0; }
   .mobile-summary__title { margin: 0; font-weight: 600; line-height: 1.4; }
   .mobile-summary__meta { color: #667085; font-size: 13px; }
 }
 .mobile-card-action:empty { display: none; }
-.ant-drawer-footer:has(> .mobile-card-action:only-child:empty) { display: none; }
+.ui-dialog-footer:has(> .mobile-card-action:only-child:empty) { display: none; }
 @media (max-width: 767px) {
   .mobile-card-action:not(:empty) { padding-block: 4px; }
-  .mobile-card-action .ant-btn { white-space: normal; height: auto; }
-  .process-overview .ant-btn { min-height: 44px; }
+  .mobile-card-action [data-slot="button"] { white-space: normal; height: auto; }
+  .process-overview [data-slot="button"] { min-height: 44px; }
 }
 @media (max-width: 767px) {
   .mobile-sort { align-self: flex-end; width: 210px; max-width: 100%; }
@@ -67,21 +67,32 @@
 }
 .discard-changes-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (max-width: 767px) {
-  .ant-input-affix-wrapper { min-height: 44px; align-items: center; }
-  .ant-input-affix-wrapper > input.ant-input { min-height: 0; }
-  .ant-input-search .ant-input-group-addon .ant-btn { height: 44px; }
+  .field-input-group { min-height: 44px; align-items: center; }
+  .field-input-group > input[data-slot=input] { min-height: 0; }
+  .field-search [data-slot="button"] { height: 44px; }
   .discard-changes-actions { flex-direction: column; }
-  .discard-changes-actions .ant-btn { height: auto; white-space: normal; padding-block: 10px; }
-  .mobile-summary .ant-btn-link { height: auto; min-height: 44px; padding: 8px 0; text-align: left; white-space: normal; justify-content: flex-start; }
-  .mobile-summary .ant-btn-link > span { overflow-wrap: anywhere; }
-  .mobile-summary .ant-tag { white-space: normal; max-width: 100%; margin: 0; }
+  .discard-changes-actions [data-slot="button"] { height: auto; white-space: normal; padding-block: 10px; }
+  .mobile-summary [data-slot="button"][data-variant="link"] { height: auto; min-height: 44px; padding: 8px 0; text-align: left; white-space: normal; justify-content: flex-start; }
+  .mobile-summary [data-slot="button"][data-variant="link"] > span { overflow-wrap: anywhere; }
+  .mobile-summary [data-ui=tag] { white-space: normal; max-width: 100%; margin: 0; }
   .mobile-summary__actions, .mobile-summary__tags { display: flex; flex-wrap: wrap; gap: 8px; }
-  .mobile-summary__actions .ant-btn { height: auto; white-space: normal; }
-  .mobile-record-fields > div:has(.ant-btn) { grid-template-columns: 1fr; }
-  .mobile-record-fields .ant-space { flex-wrap: wrap; max-width: 100%; }
+  .mobile-summary__actions [data-slot="button"] { height: auto; white-space: normal; }
+  .mobile-record-fields > div:has([data-slot="button"]) { grid-template-columns: 1fr; }
+  .mobile-record-fields [data-ui=space] { flex-wrap: wrap; max-width: 100%; }
 }
 @media (max-width: 767px) {
   .mobile-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
   .mobile-summary__actions { width: 100%; margin-top: 4px; }
-  .mobile-summary__actions .ant-space-item { max-width: 100%; }
+  .mobile-summary__actions [data-ui=space-item] { max-width: 100%; }
 }
+
+.cabinet-spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cabinet-spin .8s linear infinite;
+}
+@keyframes cabinet-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cabinet-spinner { animation: none; } }

@@ -1,4 +1,4 @@
-import { Form, Select } from "antd";
+import { Form, Select } from "../forms-ui";
 type Row = Record<string, unknown>;
 export function FinancialStaffFields({ people, current }: { people: Row[]; current?: Row | null }) {
   return <>{([['prepared_by', 'Подготовитель', 'prepared_name'], ['reviewer_id', 'Проверяющий', 'reviewer_name'], ['publisher_id', 'Публикатор', 'publisher_name']] as const).map(([field, label, name]) => {

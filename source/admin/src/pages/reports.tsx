@@ -1,7 +1,10 @@
+import { Alert, Empty, Space, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
-import { FilterOutlined } from "@ant-design/icons";
+import { ListFilter } from "lucide-react";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Empty,Input,Select,Space,Tabs,Typography } from "antd";
+import { Tabs } from "../interactive-ui";
+import { Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DetailSection } from "../components/detail-section";
@@ -31,9 +34,9 @@ function ReportPanel({kinds,exportAllowed,configure}:{kinds:ReportKind[];exportA
  return <PageLayout title="Отчётность" filters={!!kinds.length&&<Space wrap>
  <FilterDate label="От (включительно)" aria-label="Начало периода" type="date" value={dates.from} onChange={e=>{setOffset(0);setDates({...dates,from:e.target.value});}}/>
  <FilterDate label="До (исключительно)" aria-label="Конец периода" type="date" value={dates.to} onChange={e=>{setOffset(0);setDates({...dates,to:e.target.value});}}/>
- <Select prefix={<FilterOutlined aria-hidden />} aria-label="Дома отчёта" mode="multiple" allowClear placeholder="Все доступные дома" style={{minWidth:200}} value={buildings} options={labels.map(b=>({value:b.id,label:b.label}))} onChange={v=>{setOffset(0);setBuildings(v);}}/>
- <Select prefix={<FilterOutlined aria-hidden />} aria-label="Исполнитель отчёта" allowClear placeholder="Все доступные исполнители" style={{minWidth:210}} value={assignee} options={data?.filter_options?.assignees.map(a=>({value:a.id,label:a.name}))??[]} onChange={v=>{setOffset(0);setAssignee(v);}}/>
- {kind!=="payments"&&<Select prefix={<FilterOutlined aria-hidden />} aria-label="Состояние отчёта" allowClear placeholder="Все состояния" style={{minWidth:190}} value={state} options={states.map(value=>({value,label:reportStates[value]}))} onChange={v=>{setOffset(0);setState(v);}}/>}</Space>}>
+ <Select prefix={<ListFilter aria-hidden />} aria-label="Дома отчёта" mode="multiple" allowClear placeholder="Все доступные дома" style={{minWidth:200}} value={buildings} options={labels.map(b=>({value:b.id,label:b.label}))} onChange={v=>{setOffset(0);setBuildings(v);}}/>
+ <Select prefix={<ListFilter aria-hidden />} aria-label="Исполнитель отчёта" allowClear placeholder="Все доступные исполнители" style={{minWidth:210}} value={assignee} options={data?.filter_options?.assignees.map(a=>({value:a.id,label:a.name}))??[]} onChange={v=>{setOffset(0);setAssignee(v);}}/>
+ {kind!=="payments"&&<Select prefix={<ListFilter aria-hidden />} aria-label="Состояние отчёта" allowClear placeholder="Все состояния" style={{minWidth:190}} value={state} options={states.map(value=>({value,label:reportStates[value]}))} onChange={v=>{setOffset(0);setState(v);}}/>}</Space>}>
  {!kinds.length?<Alert type="info" message="Отчёты доступны сотрудникам ОСИ"/>:<>
  <Tabs activeKey={kind} onChange={switchKind} items={kinds.map(key=>({key,label:reportTitles[key]}))}/>
  {error&&<Alert role="alert" type="error" message={error}/>}

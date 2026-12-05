@@ -1,10 +1,13 @@
+import { Alert, Badge, Space, Typography } from "../display-ui";
 import { EmulationRoleSelect } from "./emulation-role-select";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
-import { MenuOutlined, UserOutlined } from "@ant-design/icons";
+import { Menu as MenuIcon, UserRound } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Drawer, Dropdown, Layout, Menu, Space, Typography, theme } from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Drawer, Dropdown, Layout, Menu } from "../interactive-ui";
+import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@refinedev/core";
 
@@ -54,7 +57,6 @@ function EmulationBanner() {
 
 // Бейдж пункта меню: тихий нейтральный счётчик, только когда есть работа.
 export function MenuLabel({ label, count }: { label: string; count: number }) {
-  const { token } = theme.useToken();
   if (count <= 0) return <>{label}</>;
   return (
     <Space size={6}>
@@ -163,14 +165,14 @@ export function AppLayout() {
       </Drawer> : <Sider theme="light" width={240} style={{ borderInlineEnd: "1px solid #eceef0" }}>{navigation}</Sider>}
       <Layout style={{ minWidth: 0 }}>
         <Header className="cabinet-header" style={{ background: "#fff", borderBottom: "1px solid #eceef0", paddingInline: 24, minHeight: 56, height: "auto", gap: 12, flexWrap: "wrap", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          {narrow && <Button type="text" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMenuOpen(true)} />}
+          {narrow && <Button type="text" icon={<MenuIcon />} aria-label="Открыть меню" onClick={() => setMenuOpen(true)} />}
           <Typography.Title level={4} style={{ margin: 0, lineHeight: "32px", fontSize: 18 }}>
-            {narrow ? "Кабинет ОСИ" : "Кабинет администратора"}
+            Кабинет ОСИ
           </Typography.Title>
           {narrow ? <Dropdown trigger={["click"]} menu={{ items: [
             { key: "name", label: identity?.fullName ?? "Профиль", disabled: true },
             { key: "logout", label: "Выйти", onClick: () => logout() },
-          ] }}><Button type="text" icon={<UserOutlined />} aria-label="Профиль" /></Dropdown> : <Space wrap style={{ maxWidth: "100%" }}>
+          ] }}><Button type="text" icon={<UserRound />} aria-label="Профиль" /></Dropdown> : <Space wrap style={{ maxWidth: "100%" }}>
             <Typography.Text type="secondary">
               {identity?.fullName ?? "…"}
             </Typography.Text>

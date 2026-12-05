@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Form } from "antd";
+import { Form } from "../forms-ui";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialPackageFields } from "./financial-package-fields";
 import { apiFetch } from "../lib/api";

@@ -1,10 +1,11 @@
+import { Typography } from "../display-ui";
 // Таблица агрегата из инструмента ассистента (S4a.2): контракта {id, title,
 // columns, rows} из WS done/снапшота. Значения — только текст React-нодами
 // (никакого dangerouslySetInnerHTML); числа приходят из API, модель их не
 // придумывает. Пустой набор — состояние «Нет данных». Размер ограничен
 // повторно в рендере (защита в глубину поверх таблиц из tables.ts).
 
-import { Table, Typography } from "antd";
+import { Table } from "../interactive-ui";
 
 export interface AssistantTableColumn {
   key: string;

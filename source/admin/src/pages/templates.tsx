@@ -1,24 +1,15 @@
-import { FilterOutlined } from "@ant-design/icons";
-import { SortAscendingOutlined } from "@ant-design/icons";
+import { Alert, Card, Space, Tag, Typography } from "../display-ui";
+import { ListFilter } from "lucide-react";
+import { ArrowUpNarrowWide } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import "./templates.css";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Collapse,
-  Drawer,
-  Input,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
-import type { TextAreaRef } from "antd/es/input/TextArea";
+import { Collapse, Drawer } from "../interactive-ui";
+import { Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useMobile } from "../lib/use-mobile";
 import { formatDateTime } from "../lib/format-date";
@@ -109,8 +100,8 @@ export function TemplatesPage() {
     selectedKey = useRef<string | null>(null),
     operation = useRef({ body: "", key: crypto.randomUUID() }),
     focus = useRef<"ru" | "kk">("ru"),
-    ruRef = useRef<TextAreaRef>(null),
-    kkRef = useRef<TextAreaRef>(null);
+    ruRef = useRef<HTMLTextAreaElement>(null),
+    kkRef = useRef<HTMLTextAreaElement>(null);
   function fail(e: unknown) {
     const details = (e as { details?: unknown })?.details;
     setError(
@@ -182,7 +173,7 @@ export function TemplatesPage() {
   }
   function insert(name: string) {
     const ref = focus.current === "ru" ? ruRef : kkRef;
-    const node = ref.current?.resizableTextArea?.textArea;
+    const node = ref.current;
     const value = focus.current === "ru" ? ru : kk;
     const token = `{${name}}`;
     const from = node?.selectionStart ?? value.length,
@@ -341,7 +332,7 @@ export function TemplatesPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Select prefix={<FilterOutlined aria-hidden />}
+        <Select prefix={<ListFilter aria-hidden />}
           aria-label="Секция"
           allowClear
           placeholder="Все секции"
@@ -353,7 +344,7 @@ export function TemplatesPage() {
             label,
           }))}
         />
-        {mobile && <Select prefix={<SortAscendingOutlined aria-hidden />} aria-label="Сортировка шаблонов" placeholder="Сортировка" allowClear
+        {mobile && <Select prefix={<ArrowUpNarrowWide aria-hidden />} aria-label="Сортировка шаблонов" placeholder="Сортировка" allowClear
           value={mobileSort} onChange={setMobileSort} options={[
             {value:"title:asc",label:"Название ↑"},{value:"title:desc",label:"Название ↓"},
             {value:"status:asc",label:"Статус ↑"},{value:"status:desc",label:"Статус ↓"},

@@ -1,5 +1,7 @@
+import { Alert, Space, Typography } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Space,Typography } from "antd";
+
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { DetailSection } from "../components/detail-section";
 import { reportDate,reportTitles,type ExportCard,type ReportKind } from "./report-types";

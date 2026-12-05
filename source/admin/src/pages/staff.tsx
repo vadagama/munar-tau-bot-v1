@@ -1,4 +1,5 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Alert, Space, Tag, Typography } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview, ProcessActions } from "../components/process-card";
@@ -7,15 +8,8 @@ import { StaffRoleForm } from "./staff-form";
 import { StaffDetails } from "./staff-details";
 import type { StaffCard, StaffList, StaffRow } from "./staff-types";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
+import { Form, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { TelegramHandle } from "../components/telegram-handle";
 import { CardDrawer } from "./card-drawer";
@@ -211,7 +205,7 @@ export function StaffPage() {
             onChange={(e) => setQuery(e.target.value)}
             allowClear
           />
-          <Select prefix={<FilterOutlined aria-hidden />}
+          <Select prefix={<ListFilter aria-hidden />}
             aria-label="Состояние сотрудника"
             value={status}
             onChange={setStatus}
@@ -222,7 +216,7 @@ export function StaffPage() {
               { value: "all", label: "Все" },
             ]}
           />
-          <Select prefix={<FilterOutlined aria-hidden />}
+          <Select prefix={<ListFilter aria-hidden />}
             aria-label="Фильтр по роли"
             allowClear
             placeholder="Все роли"

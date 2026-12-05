@@ -1,5 +1,7 @@
+import { Alert, List, Space, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, List, Space, Tabs, Typography } from "antd";
+import { Tabs } from "../interactive-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { usePageRefresh } from "../lib/use-page-refresh";

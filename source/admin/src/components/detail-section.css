@@ -3,33 +3,18 @@
   min-width: 0;
 }
 
-/* Шапка блока — как первая строка таблицы (headerBg темы, разделитель #eceef0). */
-.detail-section .ant-card {
-  overflow: hidden;
-}
-
-.detail-section .ant-card-head {
-  background: #fafbfb;
-}
-
-.detail-section .ant-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .detail-section .detail-section__title {
   margin: 0;
   font-size: 1rem;
 }
 
-.detail-section .ant-typography,
-.detail-section .ant-descriptions-row:last-child > * {
+.detail-section [data-ui=typography],
+.detail-section .cabinet-descriptions > div:last-child > * {
   margin-bottom: 0;
 }
 
-.detail-section .ant-space,
-.detail-section .ant-space-item,
-.detail-section .ant-select {
+.detail-section [data-ui=space],
+.detail-section [data-ui=space-item],
+.detail-section .field-select {
   max-width: 100%;
 }

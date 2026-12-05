@@ -1,7 +1,8 @@
-import { SortAscendingOutlined } from "@ant-design/icons";
+import { ArrowUpNarrowWide } from "lucide-react";
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Select, Table, type TableProps } from "antd";
+import { Table, type TableProps } from "../interactive-ui";
+import { Select } from "../forms-ui";
 import { useMobile } from "../lib/use-mobile";
 import { FilterSortSummary, PageControlsContext } from "./page-controls";
 import { TableSettingsContext } from "./table-settings-context";
@@ -53,7 +54,7 @@ function ConfiguredTable<T extends object>({ storageKey, settingsPlacement = "in
   useEffect(() => {
     if (pageSort && registerSort) return registerSort(sortId);
   }, [pageSort, registerSort, sortId]);
-  const sorting = mobileSortPlacement !== "none" && !!sortOptions.length && <Select prefix={<SortAscendingOutlined aria-hidden />} className="mobile-sort" aria-label="Сортировка списка" placeholder="Сортировка" allowClear
+  const sorting = mobileSortPlacement !== "none" && !!sortOptions.length && <Select prefix={<ArrowUpNarrowWide aria-hidden />} className="mobile-sort" aria-label="Сортировка списка" placeholder="Сортировка" allowClear
     value={sort} onChange={next => {
       setSort(next);
       if (props.pagination) props.pagination.onChange?.(1, props.pagination.pageSize ?? props.pagination.defaultPageSize ?? 10);

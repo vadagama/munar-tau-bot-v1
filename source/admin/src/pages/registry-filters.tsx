@@ -1,6 +1,7 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Space } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
-import { Checkbox, Select, Space } from "antd";
+import { Checkbox, Select } from "../forms-ui";
 
 export type RegistrySection = "buildings" | "premises" | "connections";
 export type RegistryRow = Record<string, unknown>;
@@ -54,20 +55,20 @@ export function RegistryFilters({ section, values, onChange, buildings, kinds, r
     <PageSearch aria-label="Поиск объектов" allowClear value={values.search}
       placeholder={section === "buildings" ? "Название здания" : section === "premises" ? "Здание, номер, подъезд или этаж" : "ФИО, телефон, здание или помещение"}
       onChange={event => update({ search: event.target.value })} style={{ width: 300, maxWidth: "100%" }} />
-    <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по очереди строительства" value={values.phase}
+    <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по очереди строительства" value={values.phase}
       onChange={phase => update({ phase })} options={PHASE_OPTIONS} style={{ width: 180 }} />
     {section !== "buildings" && <>
-      <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по зданию" placeholder="Все здания" allowClear showSearch optionFilterProp="label"
+      <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по зданию" placeholder="Все здания" allowClear showSearch optionFilterProp="label"
         value={values.building} onChange={building => update({ building })} style={{ width: 220 }}
         options={buildings.map(b => ({ value: String(b.id), label: String(b.name || b.code) }))} />
-      <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по типу помещения" placeholder="Все типы" allowClear value={values.kind}
+      <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по типу помещения" placeholder="Все типы" allowClear value={values.kind}
         onChange={kind => update({ kind })} options={kinds} style={{ width: 220 }} />
-      <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по статусу" placeholder="Все статусы" allowClear value={values.status}
+      <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по статусу" placeholder="Все статусы" allowClear value={values.status}
         onChange={status => update({ status })} style={{ width: 190 }}
         options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} />
     </>}
-    {section === "connections" && <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по отношению к помещению" placeholder="Все отношения" allowClear
+    {section === "connections" && <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по отношению к помещению" placeholder="Все отношения" allowClear
       value={values.role} onChange={role => update({ role })} options={roles} style={{ width: 250 }} />}
-    {section === "connections" && <Checkbox checked={values.hideArchived !== false} onChange={e => update({hideArchived: e.target.checked})}>Скрывать архивные</Checkbox>}
+    {section === "connections" && <Checkbox checked={values.hideArchived !== false} onChange={checked => update({hideArchived: checked})}>Скрывать архивные</Checkbox>}
   </Space>;
 }

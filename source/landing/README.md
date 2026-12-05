@@ -18,7 +18,7 @@ sh tools/scripts/check-build-secrets.sh landing/dist
 
 Страница: `http://127.0.0.1:4174`. `npm run dev -w landing` также собирает и
 запускает страницу; после изменения исходников повторите сборку.
-Ссылка бота задаётся в `build.mjs`: HTML и QR генерируются из одного значения.
+Ссылка бота задаётся в `build.mjs`. Из неё сборка генерирует QR и три ссылки-кнопки. Компонент `TelegramCta` использует Button и тему `@munar/ui`. React рендерит кнопки в HTML на этапе сборки.
 
 ## Отдельный Cloudflare Pages
 

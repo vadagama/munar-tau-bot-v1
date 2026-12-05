@@ -1,8 +1,10 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Alert, Descriptions, Space } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { useEffect, useRef, useState } from "react";
 import { CardDrawer } from "./card-drawer";
-import { Alert, Button, Descriptions, Select, Space } from "antd";
+import { Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
@@ -62,9 +64,9 @@ export function RegistryPhasesPage() {
   return <PageLayout title="Очереди" filters={<Space wrap>
     <PageSearch aria-label="Поиск очередей" allowClear placeholder="Очередь, здание или адрес" value={search}
       onChange={event => { setSearch(event.target.value); setPage(1); }} style={{ width: 300, maxWidth: "100%" }} />
-    <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по очереди строительства" value={phase} options={PHASE_OPTIONS}
+    <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по очереди строительства" value={phase} options={PHASE_OPTIONS}
       onChange={value => { setPhase(value); setPage(1); }} style={{ width: 180 }} />
-    <Select prefix={<FilterOutlined aria-hidden />} aria-label="Наличие зданий" allowClear placeholder="Все очереди по составу" value={occupancy}
+    <Select prefix={<ListFilter aria-hidden />} aria-label="Наличие зданий" allowClear placeholder="Все очереди по составу" value={occupancy}
       onChange={value => { setOccupancy(value); setPage(1); }} style={{ width: 230 }}
       options={[{ value: "filled", label: "Есть здания" }, { value: "empty", label: "Без зданий" }]} />
   </Space>}>

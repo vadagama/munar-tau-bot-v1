@@ -73,10 +73,10 @@ it("название и инструкция, активность и даты �
   fireEvent.change(screen.getByLabelText("Дата создания по"),{target:{value:"2026-10-21"}});
   expect(table.queryByText("Поздний", {selector:"td"})).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox",{name:"Состояние шаблона"}));
-  fireEvent.click(await screen.findByText("Действующие",{selector:".ant-select-item-option-content"}));
+  fireEvent.click(await screen.findByText("Действующие",{selector:".field-select-item-option-content"}));
   expect(table.getByText("Освещение", {selector:"td"})).toBeInTheDocument();
   expect(table.queryByText("Лампы", {selector:"td"})).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Поиск шаблонов заданий"),{target:{value:"Освещение"}});
   expect(table.getByText("Освещение", {selector:"td"})).toBeInTheDocument();
-  expect(screen.queryByText("К заданиям", {selector:"button > span, a.ant-btn > span"})).not.toBeInTheDocument();
+  expect(screen.queryByText("К заданиям", {selector:"button > span, a[data-slot=button] > span"})).not.toBeInTheDocument();
 });

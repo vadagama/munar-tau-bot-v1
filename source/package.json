@@ -10,7 +10,8 @@
     "admin",
     "resident",
     "landing",
-    "assistant"
+    "assistant",
+    "ui"
   ],
   "scripts": {
     "lint": "eslint .",
@@ -19,7 +20,9 @@
     "test:integration": "npm run test:integration --workspaces --if-present",
     "db:push": "node tools/scripts/supabase-with-env.mjs db push",
     "db:link": "node tools/scripts/supabase-with-env.mjs link",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "storybook": "npm run storybook -w @munar/ui",
+    "build-storybook": "npm run build-storybook -w @munar/ui"
   },
   "devDependencies": {
     "eslint": "^9.17.0",

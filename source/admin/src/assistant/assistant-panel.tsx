@@ -1,3 +1,4 @@
+import { Alert, Card, Space, Spin, Typography } from "../display-ui";
 // Панель AI-ассистента на главной (план S1.2): сворачиваемая карточка рядом с
 // «Очередью дня» (очередь не заменяет), на мобильном — во всю ширину сетки.
 // Тексты и состояния — по прототипу prototypes/dashboard-library
@@ -7,8 +8,9 @@
 // Ответ — AssistantMarkdown (HTML не рендерится).
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Input, Space, Spin, Typography } from "antd";
-import { RedoOutlined, SendOutlined } from "@ant-design/icons";
+import { Input } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
+import { Redo2, Send } from "lucide-react";
 
 import { AssistantMarkdown } from "./assistant-markdown";
 import { AssistantTable } from "./assistant-table";
@@ -165,7 +167,7 @@ export function AssistantPanel() {
                 <Button
                   htmlType="submit"
                   type="primary"
-                  icon={<SendOutlined aria-hidden="true" />}
+                  icon={<Send aria-hidden="true" />}
                   loading={busy}
                   disabled={!question.trim() || !formEnabled}
                 >
@@ -191,7 +193,7 @@ export function AssistantPanel() {
                             <Typography.Paragraph className="assistant-failure-text">{failureDescription(message)}</Typography.Paragraph>
                             <Button
                               size="small"
-                              icon={<RedoOutlined aria-hidden="true" />}
+                              icon={<Redo2 aria-hidden="true" />}
                               onClick={() => retry(message)}
                             >
                               Повторить

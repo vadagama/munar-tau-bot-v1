@@ -11,3 +11,4 @@ dist/
 **/.impeccable/**/critique/capture-*.png
 **/supabase/.branches/
 source/native/bin/
+source/ui/storybook-static/
