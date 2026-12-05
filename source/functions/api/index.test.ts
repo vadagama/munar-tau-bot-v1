@@ -744,6 +744,19 @@ Deno.test("preflight OPTIONS — 204 с CORS-заголовками для local
   assertEquals(response.headers.get("access-control-allow-origin"), "http://localhost:5173");
 });
 
+Deno.test("облачный API разрешает точные origin клиентских приложений вместе с кабинетом", async () => {
+  const { deps } = makeDeps();
+  const origins = ["https://osi-admin.pages.dev", "wails://localhost", "https://wails.localhost", "http://localhost:5173", "http://localhost:5174"];
+  const cabinetOrigin = origins.join(",");
+  for (const origin of [...origins, "http://localhost:5175"]) {
+    const response = await handleWithDeps(
+      new Request("https://example.functions/v1/meta/me", { method: "OPTIONS", headers: { origin } }),
+      { ...deps, cabinetOrigin },
+    );
+    assertEquals(response.headers.get("access-control-allow-origin"), origin.endsWith(":5175") ? null : origin);
+  }
+});
+
 Deno.test("чужой origin — без CORS-заголовков; не-браузерный запрос работает", async () => {
   const { deps, admin } = makeDeps();
   const chairman = makeTestActor("chairman", [], { personId: "p-chair" });

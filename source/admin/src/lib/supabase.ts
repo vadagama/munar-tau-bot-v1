@@ -19,7 +19,7 @@ export function getSupabase(): SupabaseClient | null {
         // предполагают PKCE.
         flowType: "pkce",
         ...(import.meta.env.VITE_NATIVE_SCHEME
-          ? { storageKey: `munar-${import.meta.env.VITE_NATIVE_SCHEME}-auth` } : {}),
+          ? { storageKey: `munar-${import.meta.env.VITE_NATIVE_SCHEME}-${new URL(appEnv.supabaseUrl!).hostname}-auth` } : {}),
       },
     });
   }

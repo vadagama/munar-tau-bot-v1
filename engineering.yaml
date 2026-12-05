@@ -3,7 +3,7 @@ profile: custom
 policy:
   file: AGENTS.md
 deployment:
-  local_runtime: orbstack
+  backend: supabase-cloud
 ui:
   mode: skills
   docs_path: docs

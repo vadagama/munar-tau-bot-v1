@@ -21,16 +21,18 @@ def run(*args, cwd=ROOT, env=None):
 
 def frontend(product, scheme):
     env = os.environ.copy()
-    if not env.get("VITE_SUPABASE_URL") and not env.get("VITE_SUPABASE_PUBLISHABLE_KEY"):
-        status = subprocess.check_output(
-            ["npx", "--yes", "supabase@2.122.0", "status", "-o", "json"], cwd=SOURCE)
-        local = json.loads(status)
-        env.update(VITE_SUPABASE_URL="http://127.0.0.1:54321",
-                   VITE_SUPABASE_PUBLISHABLE_KEY=local["PUBLISHABLE_KEY"])
-    origin = env["VITE_SUPABASE_URL"].rstrip("/")
+    public_env = SOURCE / "admin/.env.local"
+    if public_env.exists():
+        values = subprocess.check_output([
+            "node", "--env-file", public_env, "-p",
+            "JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => "
+            "['VITE_SUPABASE_URL','VITE_SUPABASE_PUBLISHABLE_KEY','VITE_SUPABASE_FUNCTION_REGION'].includes(k))))",
+        ], text=True)
+        env.update(json.loads(values))
+    origin = env.get("VITE_SUPABASE_URL", "").rstrip("/")
     url = urlsplit(origin)
-    if (url.scheme != "https" and not (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1"))) or url.username or url.password or url.path or url.query or url.fragment or not env.get("VITE_SUPABASE_PUBLISHABLE_KEY"):
-        raise ValueError("Нужны origin Supabase и публичный ключ одной среды")
+    if url.scheme != "https" or not url.hostname or url.username or url.password or url.path or url.query or url.fragment or not env.get("VITE_SUPABASE_PUBLISHABLE_KEY"):
+        raise ValueError("Укажите облачный HTTPS origin и публичный ключ в source/admin/.env.local")
     env.update(VITE_NATIVE_SCHEME=scheme, VITE_SUPABASE_URL=origin)
     workspace = "admin" if product == "staff" else "resident"
     run("npm", "run", "build", "-w", workspace, "--", "--outDir",
@@ -58,7 +60,6 @@ def macos(product, scheme, flags):
                            CFBundleIdentifier=scheme, CFBundlePackageType="APPL", CFBundleIconFile="Munar.icns",
                            CFBundleVersion="1", CFBundleShortVersionString="0.1",
                            NSHighResolutionCapable=True,
-                           NSAppTransportSecurity={"NSAllowsLocalNetworking": True},
                            CFBundleURLTypes=[{"CFBundleURLSchemes": [scheme]}]), stream)
     run("codesign", "--force", "--sign", "-", contents.parent)
 
@@ -127,10 +128,7 @@ def android(product, scheme, flags):
     application.set(ns + "icon", "@drawable/munar")
     application.set(ns + "roundIcon", "@drawable/munar")
     application.set(ns + "allowBackup", "false")
-    application.set(ns + "networkSecurityConfig", "@xml/client_network")
-    (main / "res/xml/client_network.xml").write_text(
-        '<network-security-config><domain-config cleartextTrafficPermitted="true">'
-        '<domain>127.0.0.1</domain><domain>localhost</domain></domain-config></network-security-config>')
+    application.set(ns + "usesCleartextTraffic", "false")
     activity = application.find("activity")
     activity.set(ns + "name", "com.wails.app.ClientActivity")
     link = ET.SubElement(activity, "intent-filter")
