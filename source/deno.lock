@@ -3,11 +3,9 @@
   "specifiers": {
     "jsr:@std/assert@1": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.14",
-    "npm:@ant-design/icons@5.6.1": "5.6.1_react@18.3.1_react-dom@18.3.1",
     "npm:@cloudflare/workers-types@5.20261025.1": "5.20261025.1",
     "npm:@earendil-works/pi-ai@1.4.0": "1.4.0_@cfworker+json-schema@4.1.1_@modelcontextprotocol+sdk@1.32.1_zod@4.6.7",
     "npm:@earendil-works/pi-durable@1.4.0": "1.4.0_@cfworker+json-schema@4.1.1_@modelcontextprotocol+sdk@1.32.1_zod@4.6.7",
-    "npm:@refinedev/antd@5": "5.47.0_@refinedev+core@4.58.0_@types+react@18.3.31_@types+react-dom@18.3.7_antd@5.29.3_dayjs@1.11.23_react@18.3.1_react-dom@18.3.1",
     "npm:@refinedev/core@4": "4.58.0_@tanstack+react-query@4.44.0_@types+react@18.3.31_@types+react-dom@18.3.7_react@18.3.1_react-dom@18.3.1",
     "npm:@refinedev/react-router-v6@4": "4.6.2_@refinedev+core@4.58.0_@types+react@18.3.31_@types+react-dom@18.3.7_react@18.3.1_react-dom@18.3.1_react-router-dom@6.30.6_@tanstack+react-query@4.44.0",
     "npm:@supabase/supabase-js@^2.47.0": "2.118.0",
@@ -19,7 +17,6 @@
     "npm:@types/react@^18.3.12": "18.3.31",
     "npm:@vitejs/plugin-react@^4.3.4": "4.7.0_vite@7.3.7_@types+node@22.20.5",
     "npm:agents@0.30.1": "0.30.1_@earendil-works+pi-ai@1.4.0_@earendil-works+pi-durable@1.4.0_@modelcontextprotocol+client@2.3.1_@modelcontextprotocol+sdk@1.32.1_@modelcontextprotocol+server@2.3.1_react@18.3.1_vite@7.3.7_zod@4.6.7_@babel+core@8.0.7_rolldown@1.2.15",
-    "npm:antd@^5.21.0": "5.29.3_react@18.3.1_react-dom@18.3.1",
     "npm:eslint@^9.17.0": "9.39.5",
     "npm:eszip@*": "0.0.9",
     "npm:exceljs@4.4.0": "4.4.0",
@@ -6258,11 +6255,11 @@
       "admin": {
         "packageJson": {
           "dependencies": [
-            "npm:@ant-design/icons@5.6.1",
-            "npm:@refinedev/antd@5",
+            "npm:@munar/ui@0.0.0",
             "npm:@refinedev/core@4",
             "npm:@refinedev/react-router-v6@4",
             "npm:@supabase/supabase-js@^2.47.0",
+            "npm:@tailwindcss/vite@^4.3.5",
             "npm:@testing-library/dom@^10.4.0",
             "npm:@testing-library/jest-dom@^6.6.3",
             "npm:@testing-library/react@^16.1.0",
@@ -6270,11 +6267,17 @@
             "npm:@types/react@^18.3.12",
             "npm:@vitejs/plugin-react@^4.3.4",
             "npm:@wailsio/runtime@3.1.0",
-            "npm:antd@^5.21.0",
+            "npm:dayjs@^1.11.23",
             "npm:jsdom@^25.0.1",
+            "npm:lucide-react@^1.88.0",
+            "npm:radix-ui@^1.8.2",
+            "npm:rc-field-form@^2.7.1",
+            "npm:rc-input-number@^9.5.0",
+            "npm:rc-select@^14.16.8",
             "npm:react-dom@^18.3.1",
             "npm:react-router-dom@^6.28.0",
             "npm:react@^18.3.1",
+            "npm:sonner@^2.0.8",
             "npm:typescript@^5.6.3",
             "npm:vite@^7.3.7",
             "npm:vitest@3"
@@ -6309,7 +6312,12 @@
       "landing": {
         "packageJson": {
           "dependencies": [
+            "npm:@munar/ui@^0.0.0",
+            "npm:@tailwindcss/vite@^4.3.5",
             "npm:qrcode@^1.5.4",
+            "npm:react-dom@^18.3.1",
+            "npm:react@^18.3.1",
+            "npm:tsx@^4.23.15",
             "npm:vite@^7.3.7"
           ]
         }
@@ -6317,7 +6325,9 @@
       "resident": {
         "packageJson": {
           "dependencies": [
+            "npm:@munar/ui@0.0.0",
             "npm:@supabase/supabase-js@^2.47.0",
+            "npm:@tailwindcss/vite@^4.3.5",
             "npm:@types/react-dom@^18.3.1",
             "npm:@types/react@^18.3.12",
             "npm:@vitejs/plugin-react@^4.3.4",
@@ -6325,6 +6335,29 @@
             "npm:react@^18.3.1",
             "npm:typescript@^5.6.3",
             "npm:vite@^7.3.7"
+          ]
+        }
+      },
+      "ui": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@radix-ui/react-label@^2.1.18",
+            "npm:@radix-ui/react-separator@^1.2.1",
+            "npm:@radix-ui/react-slot@^1.5.1",
+            "npm:@storybook/addon-a11y@^10.6.10",
+            "npm:@storybook/react-vite@^10.6.10",
+            "npm:@tailwindcss/vite@^4.3.5",
+            "npm:@types/react-dom@^18.3.7",
+            "npm:@types/react@^18.3.32",
+            "npm:@vitejs/plugin-react@^4.7.0",
+            "npm:class-variance-authority@~0.7.1",
+            "npm:clsx@^2.1.1",
+            "npm:react-router-dom@^6.30.6",
+            "npm:storybook@^10.6.10",
+            "npm:tailwind-merge@^3.7.3",
+            "npm:tailwindcss@^4.3.5",
+            "npm:typescript@^5.9.3",
+            "npm:vite@^7.3.8"
           ]
         }
       }

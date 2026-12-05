@@ -53,3 +53,74 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS.
 
 [Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+
+## Проверки
+
+- Установка: `npm ci --prefix source`
+- Линт: `npm run lint` (из `source/`)
+- Типы: `npm run typecheck` (из `source/`)
+- Модульные тесты: `npm test` (Vitest: core, admin, resident, ui)
+- Сборка: `npm run build` (из `source/`)
+- Storybook: `npm run storybook` и `npm run build-storybook` (из `source/`)
+- Сборка кабинета: `npm run build -w admin`
+- Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
+- Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
+- Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
+- Playwright: не установлен (см. `docs/agent-policy.md`); браузерные сценарии — jsdom
+
+## Чек-лист готовности
+
+| Компонент | Проверка | Что подтверждает |
+| --- | --- | --- |
+| Node | `node --version` (≥22) | окружение сборки |
+| Зависимости | `npm ci --prefix source` | lockfile воспроизводим |
+| Линт | `npm run lint` | стиль и правила ESLint |
+| Типы | `npm run typecheck` | TypeScript по workspaces |
+| Тесты | `npm test` | модульные Vitest |
+| Сборка | `npm run build` | production-сборки |
+| Storybook | `npm run build-storybook` | каталог компонентов собирается |
+| Функции | `deno task check` | Edge Functions |
+| Секреты | `sh tools/scripts/check-build-secrets.sh admin/dist` | в статике нет секретов |
+| Индекс | `list_projects`, `search_graph` | граф кода и документов |
+
+## Индекс кода и документации
+
+- Инструмент — MCP `codebase-memory-mcp`, корень — текущее дерево репозитория.
+- Исключения — `.cbmignore`.
+- Первичная и повторная индексация — `index_repository` из корня; проверка — `list_projects` и `index_status`.
+- После правок кода или документов индекс обновляется повторно.
+- В новом worktree индекс строится заново: проект определяется по абсолютному пути.
+
+## Целевой UI и эксперименты
+
+- Целевые приложения — `source/admin` (кабинет), `source/resident` (веб-клиент жителя), `source/native` (Wails).
+- Библиотека компонентов — `source/ui` (shadcn/ui, ADR-023); истории — `source/ui/src/*.stories.tsx`.
+- Проверки UI — `npm run typecheck`, `npm run lint`, `npm test` кабинета, `npm run build-storybook`, Accessibility в Storybook (`@storybook/addon-a11y`).
+- Дизайн-система — ADR-023 (токены: `#244c43`, `#2e5f54`, `#f6f7f8`, `#24292f`); `docs/ui/DESIGN.md` пока не создан.
+- Эксперименты — `prototypes/dashboard-library` (`PROTOTYPE-0001`, status `testing`); единый стек — React + TypeScript + Vite.
+- Impeccable — глобальный навык; результаты ревью — `.impeccable/`.
+
+## ADE, модели и харнесы
+
+- `engineering.yaml`: `ai.surfaces: [zed]`, `primary_surface: zed`; другие среды используют указатели на `AGENTS.md`.
+- `ai.assignments` пуст, роли не назначены — точные модели выбирает владелец; `fallback: ask`.
+- Результаты проверки харнеса и модели фиксируются здесь после фактического запуска.
+
+## Проектные исключения
+
+Отклонения от платформы (стек, документы, проверки, модели) — `docs/agent-policy.md`.
+
+## Результаты проверки (2026-12-05)
+
+- Версии: `node` v22.23.2, `npm` 10.9.8, `deno` 2.9.7, `python3` 3.14.8, `go` 1.25.5.
+- `npm ci` — 965 пакетов; `npm audit` сообщает 28 уязвимостей (19 moderate, 6 high, 3 critical) — не исправлялись.
+- `npm run typecheck` — успешно (все workspaces).
+- `npm run lint` — успешно.
+- `npm test` — core 1237, admin 445; у `resident` и `ui` нет test-скрипта.
+- `npm run build` — успешно (`admin`, `resident`, `landing` и др.).
+- `npm run build-storybook` — успешно; `axe` входит в сборку.
+- `deno task check` и `deno task lint` — успешно.
+- `sh tools/scripts/check-build-secrets.sh admin/dist` — секретов не найдено.
+- Индекс `codebase-memory-mcp` — 9363 узла, 42912 связей.
+
+Не запускались: интеграционные тесты (по решению 23.10.2026 — только явный запрос) и Playwright (не установлен).

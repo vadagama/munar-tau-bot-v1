@@ -12,3 +12,7 @@ dist/
 **/supabase/.branches/
 source/native/bin/
 source/ui/storybook-static/
+# Локальная навигация платформы (генерируется, не в Git)
+/.go-product-platform/
+# Индекс codebase-memory-mcp (строится в каждом дереве)
+/.codebase-memory/

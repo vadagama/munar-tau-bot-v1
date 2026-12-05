@@ -113,3 +113,7 @@ ADR фиксируют решения об аутентификации и ра�
 - [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md).
 
 [Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)
+
+## Правила разработки
+
+- [Проектные исключения платформы](agent-policy.md) — стек, документы, проверки и модели, отклоняющиеся от Go Product Platform.
