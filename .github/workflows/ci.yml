@@ -70,6 +70,9 @@ jobs:
       - run: npm run test -w admin -- --shard=${{ matrix.shard }}/3
 
   deno:
+    # Зависимости Edge Functions объявлены в source/deno.json.
+    env:
+      DENO_NO_PACKAGE_JSON: "1"
     name: "Deno: check / lint / test (функции)"
     runs-on: ubuntu-latest
     defaults:
