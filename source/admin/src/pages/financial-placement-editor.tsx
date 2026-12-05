@@ -1,5 +1,7 @@
+import { Alert, Spin, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Form, Input, Select, Spin, Typography } from "antd";
+import { DatePicker, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { ActionPanel } from "./action-panel";
 import { financialPlacementValues } from "./financial-placement-values";

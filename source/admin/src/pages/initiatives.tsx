@@ -1,7 +1,10 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Alert, Descriptions, Empty, Space, Spin, Tag, Typography } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { InitiativePhotos } from "./initiative-photos";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Descriptions,Empty,Select,Space,Spin,Tabs,Tag,Typography } from "antd";
+import { Tabs } from "../interactive-ui";
+import { Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DetailSection } from "../components/detail-section";
@@ -34,7 +37,7 @@ export function InitiativesPage(){
  async function support(){if(!card||supportBusy)return;const id=card.id,withdraw=card.own_support.supported,fingerprint=`${id}:${card.own_support.version}:${withdraw}`;if(supportIntent.current!==fingerprint)supportKey.current=crypto.randomUUID();supportIntent.current=fingerprint;const token=++supportGeneration.current,g=cardGeneration.current;setSupportBusy(true);setCardError(null);
  try{await apiFetch(`/v1/initiatives/${id}/support`,{method:withdraw?"DELETE":"POST",idempotencyKey:supportKey.current,...(withdraw?{query:{expected_version:String(card.own_support.version)}}:{body:{expected_version:card.own_support.version}})});if(g===cardGeneration.current)await open(id,true);}catch(e){if(g===cardGeneration.current)setCardError(failure(e));}finally{if(token===supportGeneration.current)setSupportBusy(false);}}
  const scope=(ids:string[])=>ids.map(id=>card?.buildings?.find(b=>b.id===id)?.label??"Дом недоступен").join(", ");
- return <PageLayout title="Инициативы" filters={tab === "initiatives" && <Select prefix={<FilterOutlined aria-hidden />} aria-label="Состояние инициативы" allowClear placeholder="Все состояния" value={state} options={Object.entries(initiativeStates).map(([value,label])=>({value,label}))} onChange={value=>{setOffset(0);setState(value);}}/>}>
+ return <PageLayout title="Инициативы" filters={tab === "initiatives" && <Select prefix={<ListFilter aria-hidden />} aria-label="Состояние инициативы" allowClear placeholder="Все состояния" value={state} options={Object.entries(initiativeStates).map(([value,label])=>({value,label}))} onChange={value=>{setOffset(0);setState(value);}}/>}>
  <Tabs activeKey={tab} onChange={value=>{close();setTab(value);}} items={[{key:"initiatives",label:"Инициативы"},{key:"actions",label:"Модерация"},{key:"appeals",label:"Оспаривания"}]}/>
  {tab!=="initiatives"?<InitiativeModerationQueue key={`${identityKey}:${tab}`} mode={tab as "actions"|"appeals"}/>:<>
 

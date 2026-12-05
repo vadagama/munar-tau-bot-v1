@@ -110,5 +110,6 @@ ADR фиксируют решения об аутентификации и ра�
 [Карта приложений жителя и сотрудника](../CLIENTS-CAPABILITY-MAP.md) и [обследование исходной реализации](hld/modernization-assessment.md).
 
 [ADR-022. Клиенты жителя и сотрудника](decisions/022-local-client-apps.md)
+- [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md).
 
 [Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)

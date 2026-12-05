@@ -1,5 +1,7 @@
+import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { useState } from "react";
-import { Alert, Button, Collapse, List, Space, Tag, Typography } from "antd";
+import { Collapse } from "../interactive-ui";
+import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
 import { apiFetch } from "../lib/api";
 export interface FinancialArchiveVersion {

@@ -20,11 +20,11 @@ it("поиск, состояние и даты создания сразу фи�
   fireEvent.change(screen.getByLabelText("Дата создания по"),{target:{value:"2026-10-21"}});
   expect(table.queryByText("ОР-3", {selector:"button > span"})).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox",{name:"Состояние общей работы"}));
-  fireEvent.click(await screen.findByText("Запланирована",{selector:".ant-select-item-option-content"}));
+  fireEvent.click(await screen.findByText("Запланирована",{selector:".field-select-item-option-content"}));
   expect(table.getByText("ОР-1", {selector:"button > span"})).toBeInTheDocument();
   expect(table.queryByText("ОР-2", {selector:"button > span"})).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Поиск общих работ"),{target:{value:"ОР-1"}});
   expect(table.getByText("ОР-1", {selector:"button > span"})).toBeInTheDocument();
   expect(within(screen.getByRole("search")).getByRole("button",{name:"Колонки"})).toBeInTheDocument();
-  expect(screen.queryByText("К заданиям", {selector:"button > span, a.ant-btn > span"})).not.toBeInTheDocument();
+  expect(screen.queryByText("К заданиям", {selector:"button > span, a[data-slot=button] > span"})).not.toBeInTheDocument();
 });

@@ -57,7 +57,7 @@ VS-8: границы и порядок модулей согласованы 23.
 | Серверный код | TypeScript, Supabase Edge Functions: webhook бота, общие бизнес-модули бота и кабинета | [ADR-003](docs/decisions/003-edge-functions-and-environments.md) |
 | Состояние и фон | Диалоги, очередь и задания — в PostgreSQL; обработчики по расписанию (отдельный постоянно работающий процесс не принят) | ADR-003 |
 | Данные и Auth | Supabase: PostgreSQL, Auth (Telegram OIDC; TOTP для привилегированных ролей после пилота), закрытое Storage | [ADR-001](docs/decisions/001-telegram-auth.md), ADR-003 |
-| Админка | React + Refine Core + Ant Design, Vite, статика на Cloudflare Pages без Pages Functions | [ADR-002](docs/decisions/002-admin-cloudflare-pages.md) |
+| Админка | React + Refine Core + shadcn/ui, Vite, статика на Cloudflare Pages без Pages Functions | [ADR-002](docs/decisions/002-admin-cloudflare-pages.md), [ADR-023](docs/decisions/023-shadcn-ui.md) |
 | AI-ассистент (рантайм агента) | Cloudflare Worker + Durable Objects (Pi Durable, beta), деплой wrangler вне Pages; пилот — read-only на вымышленных данных | [ADR-021](docs/decisions/021-ai-assistant-cloudflare-worker.md) |
 
 Отклонено: NestJS, самодельный обмен подтверждения от бота на сеанс, email/пароль как основной вход (см. «Альтернативы» в ADR).
@@ -70,7 +70,8 @@ VS-8: границы и порядок модулей согласованы 23.
 - `.agents/skills/` — проектные навыки-процессы для агентов (см. «Навыки»)
 - `source/` — код, монорепозиторий npm workspaces:
   - `source/core/` — общие модули бота и кабинета: `config/env`, `errors/api` (коды LLD-03 §1.1), `pdp` (Actor, `can()`, реестр действий), `auth` (проверка JWT Supabase: подпись ES256 по SUPABASE_JWKS, политика сеансов AUTH-06), `db` (клиент postgres.js, prepare: false), `bot/registry` (сценарии бота/симулятора), `domains/admin|audit|emulation|registry|registrations|requests|tasks|incidents|publications` (порты, SQL-репозитории, сервисы с аудитом; in-memory фейки в `testing/`)
-  - `source/admin/` — SPA кабинета (Vite + React + Refine v4 + AntD 5): Telegram-вход, журнал (AUD-02), эмуляция с баннером режима, см. `source/admin/README.md`
+  - `source/ui/` — общая библиотека shadcn/ui и зелёная тема (ADR-023), каталог компонентов запускается из `source/` командой `npm run storybook`.
+  - `source/admin/` — SPA кабинета (Vite + React + Refine v4 + shadcn/ui): Telegram-вход, журнал (AUD-02), эмуляция с баннером режима, см. `source/admin/README.md`
   - `source/functions/` — Supabase Edge Functions: `api` (конвейер VS-1: CORS → JWT → профиль → сеанс → Actor → PDP → обработчик → аудит), `bot-webhook`, `jobs` (deno.json — check/lint/test)
   - `source/db/` — миграции `migrations/`, `rls.sql`, сиды `seed/` (identity_dev.sql — привязка supabase_user_id)
   - `source/supabase/` — `config.toml` (verify_jwt по функциям)
@@ -256,7 +257,7 @@ VS-8: границы и порядок модулей согласованы 23.
 
 ## Проверки интерфейса в jsdom
 
-Для тяжёлых сценариев AntD поиск текстовой кнопки можно выполнять через `source/admin/src/test/buttons.ts`: сначала отбираются текстовые кандидаты, затем проверяются видимость, уникальность, эффективная роль и доступное имя. Это исключает повторный расчёт стилей всех кнопок страницы; скрытые элементы не становятся доступными тесту. Проверки отсутствия/доступности по роли сохраняются. Таймауты не увеличивать для маскировки дорогих селекторов; сообщения асинхронной валидации ожидать единым `waitFor`.
+Для тяжёлых сценариев кабинета поиск текстовой кнопки можно выполнять через `source/admin/src/test/buttons.ts`: сначала отбираются текстовые кандидаты, затем проверяются видимость, уникальность, эффективная роль и доступное имя. Это исключает повторный расчёт стилей всех кнопок страницы; скрытые элементы не становятся доступными тесту. Проверки отсутствия/доступности по роли сохраняются. Таймауты не увеличивать для маскировки дорогих селекторов; сообщения асинхронной валидации ожидать единым `waitFor`.
 
 ## Команды
 
@@ -289,7 +290,7 @@ VS-8: границы и порядок модулей согласованы 23.
 
 CI (`.github/workflows/ci.yml`) на каждый PR (кроме правок только в `docs/`, `tasks/`, `.agents/` и `*.md`) и на каждый push в `main`: node-джоба (ci → lint → typecheck → test `core` → build → secret-scan), три параллельных шарда джобы `admin-tests` (jsdom-сценарии кабинета, `vitest --shard`) и deno-джоба (check → lint → test). Новый пуш в тот же PR или в `main` отменяет устаревший прогон (`concurrency`, `cancel-in-progress`). Интеграционная джоба удалена из CI по решению пользователя 23.10.2026 из-за затрат; локальный запуск только по явному запросу — `RUN_INTEGRATION_TESTS=1 npm run test:integration` из `source/` при настроенном `TEST_DATABASE_URL`. Деплой — отдельная джоба при push в `main` после всех проверок, шаги выполняются только при наличии соответствующих секретов репозитория: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_PAGES_PROJECT`; без них — джоба зелёная с предупреждением. До настройки секретов (R3) деплой фактически не выполняется. При добавлении нового npm-воркспейса с тестами добавьте его прогон в CI явно: node-джоба гоняет только `core`.
 
-Тесты кабинета AntD/jsdom запускаются максимум в двух процессах (`source/admin/vitest.config.ts`, `maxWorkers: 2`): не повышайте параллельность без проверки длительности отдельных сценариев на CI. При повторных проверках данных ограничивайте поиск таблицей/формой, поля ищите по связанной метке с `selector: "input"`, чтобы не смешивать их с сортируемыми заголовками. Лимит сценария — 15 секунд; таймауты устраняйте профилированием запросов, а не автоматическим увеличением лимита.
+Тесты кабинета в jsdom запускаются максимум в двух процессах (`source/admin/vitest.config.ts`, `maxWorkers: 2`): не повышайте параллельность без проверки длительности отдельных сценариев на CI. При повторных проверках данных ограничивайте поиск таблицей/формой, поля ищите по связанной метке с `selector: "input"`, чтобы не смешивать их с сортируемыми заголовками. Лимит сценария — 15 секунд; таймауты устраняйте профилированием запросов, а не автоматическим увеличением лимита.
 
 ## Границы и безопасность (не нарушать)
 

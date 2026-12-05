@@ -1,7 +1,10 @@
-import { SettingOutlined } from "@ant-design/icons";
+import { Space } from "../display-ui";
+import { Settings } from "lucide-react";
 import { useState } from "react";
-import { Button, Checkbox, Popover, Space } from "antd";
-import type { TableColumnsType } from "antd";
+import { Popover } from "../interactive-ui";
+import { Checkbox } from "../forms-ui";
+import { Button } from "./cabinet-button";
+import type { TableColumnsType } from "../interactive-ui";
 
 /** Колонка с флагом «скрыта по умолчанию» (новые пользователи её не видят). */
 export type ConfigurableColumn<T> = TableColumnsType<T>[number] & {
@@ -66,12 +69,12 @@ export function useTableColumns<T extends object>(storageKey: string, columns: T
         key={String(column.key)}
         checked={!hidden.includes(String(column.key))}
         disabled={String(column.key) === primaryKey}
-        onChange={event => change(event.target.checked
+        onChange={checked => change(checked
           ? hidden.filter(key => key !== column.key)
           : [...hidden, String(column.key)])}
       >{typeof column.title === "string" ? column.title || "Действия" : String(column.key)}</Checkbox>)}
       <Button size="small" onClick={() => change([])}>Все колонки</Button>
     </Space>
-  }><Button aria-label="Колонки" title="Настройка колонок" icon={<SettingOutlined />} /></Popover>;
+  }><Button aria-label="Колонки" title="Настройка колонок" icon={<Settings />} /></Popover>;
   return { columns: columns.filter(column => !hidden.includes(String(column.key))), settings };
 }

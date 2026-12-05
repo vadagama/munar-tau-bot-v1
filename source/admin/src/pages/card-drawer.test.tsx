@@ -43,7 +43,7 @@ it("сохранение защищает все способы закрытия
   const cross = screen.queryByRole("button", { name: /close/i });
   if (cross) fireEvent.click(cross);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
-  const mask = baseElement.querySelector(".ant-drawer-mask");
+  const mask = baseElement.querySelector(".ui-scrim");
   if (mask) fireEvent.click(mask);
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByText("Форма с несохранёнными данными")).toBeInTheDocument();

@@ -1,5 +1,7 @@
+import { Alert, Space } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Form,Input,Space } from "antd";
+import { Form, Input } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { ActionPanel } from "./action-panel";
 import { isVersionConflict } from "./version-conflict";

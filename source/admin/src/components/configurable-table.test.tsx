@@ -12,7 +12,7 @@ it("шестерёнка находится справа в строке фил�
   const filters = screen.getByRole("search");
   const settings = within(filters).getByRole("button", { name: "Колонки" });
   expect(settings).toHaveAttribute("title", "Настройка колонок");
-  expect(settings.querySelector('[aria-label="setting"]')).not.toBeNull();
+  expect(settings.querySelector("svg")).not.toBeNull();
   fireEvent.click(settings);
   const choices = await screen.findByRole("group", { name: "Видимые колонки" });
   expect(within(choices).getByRole("checkbox", { name: "Имя" })).toBeDisabled();

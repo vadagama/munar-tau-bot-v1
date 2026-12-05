@@ -1,3 +1,5 @@
+import { Button, Card, CardContent, Alert, AlertDescription } from "@munar/ui";
+import "@munar/ui/theme.css";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -8,11 +10,10 @@ import { logout } from "../../admin/src/lib/logout";
 import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/auth-callback";
 import { apiFetch } from "../../admin/src/lib/api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
-import { requestStateText } from "../../core/src/locales/requests";
+import { ResidentRequestCard, ResidentRequestForm, type ResidentRequest as Item } from "./request-view";
 import "./styles.css";
 
 type Lang = "ru" | "kk";
-interface Item { id: string; number: string | null; state: string; description: string; created_at: string }
 interface Page { items: Item[]; next_cursor: string | null }
 
 function Requests({ lang }: { lang: Lang }) {
@@ -60,21 +61,16 @@ function Requests({ lang }: { lang: Lang }) {
   }
   return <main>
     <h1>{form ? (kk ? "Жаңа өтініш" : "Новое обращение") : (kk ? "Менің өтініштерім" : "Мои обращения")}</h1>
-    {error && <p role="alert">{error} {!form && <button onClick={() => setRefresh(v => v + 1)}>{kk ? "Қайталау" : "Повторить"}</button>}</p>}
+    {error && <Alert variant="destructive"><AlertDescription>{error} {!form && <Button variant="outline" onClick={() => setRefresh(v => v + 1)}>{kk ? "Қайталау" : "Повторить"}</Button>}</AlertDescription></Alert>}
     {sent && <p role="status">{sent}</p>}
-    {form ? <form onSubmit={submit} onChange={() => setKey(crypto.randomUUID())}>
-      <label>{kk ? "Мекенжай немесе орын" : "Адрес или место"}<input required value={location} onChange={e => setLocation(e.target.value)} /></label>
-      <label>{kk ? "Не болды?" : "Что произошло?"}<textarea required rows={5} value={description} onChange={e => setDescription(e.target.value)} /></label>
-      <div className="actions"><button className="primary" disabled={busy || !location.trim() || !description.trim()}>{kk ? "Жіберу" : "Отправить"}</button>
-      <button type="button" disabled={busy} onClick={() => setForm(false)}>{kk ? "Артқа" : "Назад"}</button></div>
-    </form> : <>
-      <button className="primary" onClick={() => { setForm(true); setError(""); setSent(""); }}>{kk ? "Жаңа өтініш" : "Новое обращение"}</button>
+    {form ? <ResidentRequestForm kk={kk} busy={busy} location={location} description={description}
+      setLocation={setLocation} setDescription={setDescription} onSubmit={submit}
+      onChange={() => setKey(crypto.randomUUID())} onCancel={() => setForm(false)} /> : <>
+      <Button onClick={() => { setForm(true); setError(""); setSent(""); }}>{kk ? "Жаңа өтініш" : "Новое обращение"}</Button>
       {!page && !error && <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>}
       {page?.items.length === 0 && <p>{kk ? "Өтініштер әзірге жоқ." : "У вас пока нет обращений."}</p>}
-      <ul>{page?.items.map(item => <li key={item.id}><strong>{item.number ?? (kk ? "Жоба" : "Черновик")}</strong>
-        <span>{requestStateText(item.state, lang)}</span><p>{item.description}</p>
-        <time dateTime={item.created_at}>{new Intl.DateTimeFormat(kk ? "kk-KZ" : "ru-KZ", { timeZone: "Asia/Almaty" }).format(new Date(item.created_at))}</time></li>)}</ul>
-      {page?.next_cursor && <button disabled={busy} onClick={() => void more()}>{kk ? "Тағы көрсету" : "Показать ещё"}</button>}
+      <ul>{page?.items.map(item => <li key={item.id}><ResidentRequestCard item={item} kk={kk} /></li>)}</ul>
+      {page?.next_cursor && <Button variant="outline" disabled={busy} onClick={() => void more()}>{kk ? "Тағы көрсету" : "Показать ещё"}</Button>}
     </>}
   </main>;
 }
@@ -95,16 +91,16 @@ function App() {
   }, [client]);
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem("resident-lang", lang); }, [lang]);
   return <><header><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} />
-    <div className="actions"><button onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</button>
-    {session && <button onClick={() => void logout()}>{kk ? "Шығу" : "Выйти"}</button>}</div></header>
+    <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
+    {session && <Button variant="outline" onClick={() => void logout()}>{kk ? "Шығу" : "Выйти"}</Button>}</div></header>
     {session ? <Requests key={session.user.id} lang={lang} /> : session === undefined ? <main aria-busy="true">…</main> :
-    <main className="login"><section><h1>{kk ? "Тұрғын кабинеті" : "Кабинет жителя"}</h1>
+    <main className="login"><Card><CardContent><h1>{kk ? "Тұрғын кабинеті" : "Кабинет жителя"}</h1>
       <p>{kk ? "ОСИ-ге өтініш жіберіп, оның орындалуын қадағалаңыз." : "Направьте обращение в ОСИ и следите за его выполнением."}</p>
-      <button className="primary" disabled={!client} onClick={async () => {
+      <Button disabled={!client} onClick={async () => {
         if (client) { const result = await signInWithTelegram(client); setError(result.error ?? ""); }
-      }}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</button>
+      }}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>
       {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
-      {error && <p role="alert">{error}</p>}</section></main>}</>;
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</CardContent></Card></main>}</>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

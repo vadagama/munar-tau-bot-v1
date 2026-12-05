@@ -1,6 +1,8 @@
+import { Alert, Spin } from "../display-ui";
 import { initiativeDeadline } from "./initiative-values";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Checkbox,Form,Input,Select,Spin } from "antd";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import dayjs from "dayjs";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { apiFetch } from "../lib/api";

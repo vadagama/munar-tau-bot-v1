@@ -1,21 +1,13 @@
+import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useCallback, useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
+import { Modal } from "../interactive-ui";
+import { Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 interface Settings {

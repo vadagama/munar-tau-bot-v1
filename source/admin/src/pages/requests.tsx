@@ -1,3 +1,6 @@
+import { TriangleAlert } from "lucide-react";
+import { Badge as StatusBadge } from "@munar/ui";
+import { Alert, Card, Descriptions, Empty, List, Space, Spin, Tag, Typography } from "../display-ui";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
 import { DeadlineInput } from "../components/deadline-input";
@@ -5,7 +8,7 @@ import { ProcessOverview, ProcessActions } from "../components/process-card";
 import { requestGuidance, processActionHint } from "../components/process-guidance";
 import { ConfigurableTable } from "../components/configurable-table";
 import type { ConfigurableColumn } from "../components/table-columns";
-import { App as AntApp } from "antd";
+import { toast } from "sonner";
 import { taskAssigneeOptions } from "./task-assignees";
 import { REQUEST_ACTION_ICONS } from "./request-action-icons";
 import { TASK_STATE_TEXT } from "../../../core/src/locales/tasks";
@@ -22,24 +25,9 @@ import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import {
-  Alert,
-  Button,
-  Card,
-  Descriptions,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  List,
-  Select,
-  Space,
-  Spin,
-  Tabs,
-  Tag,
-  Typography,
-  Upload,
-} from "antd";
+import { Tabs } from "../interactive-ui";
+import { Form, Input, InputNumber, Select, Upload } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 type Row = Record<string, unknown>;
@@ -62,6 +50,13 @@ const KINDS: Record<string, string> = {
   complaint: "Жалоба",
   emergency: "Экстренная ситуация",
 };
+
+function requestKindLabel(value: unknown) {
+  const kind = String(value);
+  if (kind === "emergency") return <StatusBadge variant="destructive"><TriangleAlert aria-hidden />{KINDS[kind]}</StatusBadge>;
+  return KINDS[kind] ?? kind;
+}
+
 const ACTIONS: Record<string, string> = {
   start_review: "Принять на рассмотрение",
   ask_clarification: "Запросить уточнение",
@@ -110,7 +105,6 @@ const BOARD_COLUMNS = Object.entries(REQUEST_STATES).map(([value, label]) => ({
 }));
 export function RequestsPage() {
   const { identity, roles } = useCabinetIdentity();
-  const { message: antMessage } = AntApp.useApp();
   const [view, setView] = useBoardView("view.requests");
   const staff = roles.some((r) =>
     ["chairman", "administrator", "deputy"].includes(r)
@@ -454,7 +448,7 @@ export function RequestsPage() {
     },
     { title: "Инициатор", key: "author_name", dataIndex: "author_name", render: (v) => String(v ?? "Не указан") },
     { title: "Описание", key: "description", dataIndex: "description", ellipsis: true },
-    { title: "Вид", key: "kind", dataIndex: "kind", render: (v) => KINDS[String(v)] },
+    { title: "Вид", key: "kind", dataIndex: "kind", render: (v) => requestKindLabel(v) },
     {
       title: "Статус",
       key: "state", dataIndex: "state",
@@ -527,7 +521,7 @@ export function RequestsPage() {
                 {String(r.description ?? "")}
               </Typography.Paragraph>
               <Typography.Text type="secondary">
-                {KINDS[String(r.kind)]}
+                {requestKindLabel(r.kind)}
               </Typography.Text>
               {!!(r.open_at ?? r.created_at) && (
                 <Typography.Text
@@ -547,7 +541,7 @@ export function RequestsPage() {
           mobileRender={row => <div className="mobile-summary">
             <div className="mobile-summary__top"><Button type="link" disabled={saving || fileBusy} onClick={() => void open(String(row.id))}>{String(row.number ?? "Черновик")}</Button><Tag>{REQUEST_STATES[String(row.state)]}</Tag></div>
             <p className="mobile-summary__title">{String(row.description ?? "")}</p>
-            <span className="mobile-summary__meta">{String(row.author_name ?? "Инициатор не указан")} · {KINDS[String(row.kind)]}</span>
+            <span className="mobile-summary__meta">{String(row.author_name ?? "Инициатор не указан")} · {requestKindLabel(row.kind)}</span>
             <Typography.Text type="secondary">Дата регистрации: {formatDateTime(row.open_at ?? row.created_at)}</Typography.Text>
             {requestOverdueDetails(row).map(detail => <Typography.Text type="danger" key={detail}>{detail}</Typography.Text>)}
           </div>}
@@ -723,7 +717,7 @@ export function RequestsPage() {
                             method: "PATCH",
                             body: { expected_version: card.version, urgency },
                           });
-                          antMessage.success("Срочность обновлена");
+                          toast.success("Срочность обновлена");
                           await refresh();
                         } catch (e) {
                           setError(errorText(e));
@@ -747,7 +741,7 @@ export function RequestsPage() {
                               category_id: value,
                             },
                           });
-                          antMessage.success("Категория обновлена");
+                          toast.success("Категория обновлена");
                           await refresh();
                         } catch (e) {
                           setError(errorText(e));

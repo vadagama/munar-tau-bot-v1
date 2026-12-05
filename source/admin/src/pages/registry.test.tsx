@@ -23,7 +23,7 @@ it("восстановление Telegram — самостоятельная ф�
   const drawer = screen.getByRole("dialog");
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
   // Для отдельной формы важно и размещение: одна Modal здесь тоже была бы одним dialog.
-  expect(field.closest(".ant-drawer-body")).not.toBeNull();
+  expect(field.closest(".ui-dialog-body")).not.toBeNull();
   expect(within(drawer).getByLabelText("Анкета с нового Telegram")).toBeInTheDocument();
   expect(within(drawer).getByText(/Прежняя привязка и все прежние сеансы/)).toBeInTheDocument();
   fireEvent.click(within(drawer).getByRole("button", { name: "Отмена" }));
@@ -97,16 +97,16 @@ it("фильтрует здания по очереди, отсутствию о
   expect(await screen.findByText("ДОМ-3")).toBeInTheDocument();
   const select = screen.getByRole("combobox", { name: "Фильтр по очереди строительства" });
   fireEvent.mouseDown(select);
-  fireEvent.click(await screen.findByText("2-я очередь", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("2-я очередь", { selector: ".field-select-item-option-content" }));
   expect(screen.getByText("ДОМ-2")).toBeInTheDocument();
   expect(screen.queryByText("ДОМ-1")).toBeNull();
   expect(screen.queryByText("ДОМ-3")).toBeNull();
   fireEvent.mouseDown(select);
-  fireEvent.click(await screen.findByText("Не указана", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Не указана", { selector: ".field-select-item-option-content" }));
   expect(screen.getByText("ДОМ-3")).toBeInTheDocument();
   expect(screen.queryByText("ДОМ-2")).toBeNull();
   fireEvent.mouseDown(select);
-  fireEvent.click(await screen.findByText("Все очереди", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Все очереди", { selector: ".field-select-item-option-content" }));
   expect(screen.getByText("ДОМ-1")).toBeInTheDocument();
   expect(screen.getByText("ДОМ-2")).toBeInTheDocument();
 });
@@ -121,7 +121,7 @@ it("сохраняет выбранную очередь здания и явн�
   const drawer = name.closest('[role="dialog"]')!;
   fireEvent.change(name, { target: { value: "НОВЫЙ-1" } });
   fireEvent.mouseDown(screen.getByLabelText("Очередь строительства", {selector:"input"}));
-  fireEvent.click(await screen.findByText("5-я очередь", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("5-я очередь", { selector: ".field-select-item-option-content" }));
   fireEvent.click(screen.getByText("Сохранить", {selector:"button > span"}));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/buildings", expect.objectContaining({
     method: "POST", body: expect.objectContaining({ name: "НОВЫЙ-1", construction_phase: 5 }),
@@ -142,7 +142,7 @@ it("очистка очереди существующего здания отп
   fireEvent.click(await screen.findByText("Изменить", {selector:"button > span"}));
   fireEvent.change(screen.getByLabelText("Название", {selector:"input"}), { target: { value: "ДОМ-ИЗМЕНЁН" } });
   const phase = screen.getByLabelText("Очередь строительства", {selector:"input"});
-  fireEvent.mouseDown(phase.closest(".ant-select")!.querySelector(".ant-select-clear")!);
+  fireEvent.mouseDown(phase.closest(".field-select")!.querySelector(".field-select-clear")!);
   fireEvent(window, new Event("cabinet:refresh-page"));
   await waitFor(() => expect(screen.getByLabelText("Название", {selector:"input"})).toHaveValue("ДОМ-ИЗМЕНЁН"));
   fireEvent.click(screen.getByText("Сохранить", {selector:"button > span"}));
@@ -156,12 +156,12 @@ it("удаление помещения: подтверждение с посл�
     ? [{ id: "p1", kind: "apartment", number: "1", status: "active" }] : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
-  const popover = await screen.findByRole("tooltip");
+  const popover = await screen.findByRole("dialog", {name: "Удалить без возможности восстановления?"});
   expect(within(popover).getByText(/Удалятся связи, приглашения и анкеты помещения/)).toBeInTheDocument();
   expect(within(popover).getByText(/Обращения сохранятся без привязки/)).toBeInTheDocument();
   fireEvent.click(within(popover).getByRole("button", { name: "Удалить" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/premises/p1", { method: "DELETE" }));
-  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", {name: "Удалить без возможности восстановления?"})).toBeNull());
 });
 
 it("ошибка удаления помещения видна в общей ошибке страницы", async () => {
@@ -171,7 +171,7 @@ it("ошибка удаления помещения видна в общей о
  });
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
-  const popover = await screen.findByRole("tooltip");
+  const popover = await screen.findByRole("dialog", {name: "Удалить без возможности восстановления?"});
   fireEvent.click(within(popover).getByRole("button", { name: "Удалить" }));
   expect(await screen.findByText("У здания есть аварийные сигналы — удаление запрещено")).toBeInTheDocument();
 });
@@ -234,7 +234,7 @@ it("жители: фильтры наличия помещений, здания
   await renderResidentDirectory();
   const choose = async (label: string, option: string) => {
     fireEvent.mouseDown(screen.getByLabelText(label, { selector: "input" }));
-    fireEvent.click(await screen.findByText(option, { selector: ".ant-select-item-option-content" }));
+    fireEvent.click(await screen.findByText(option, { selector: ".field-select-item-option-content" }));
  };
   await choose("Наличие помещений", "Без помещений");
   expect(screen.queryByText("Анна Соколова")).not.toBeInTheDocument();
@@ -304,13 +304,13 @@ it("помещения: поиск и фильтры работают совме
     ? [{id:"b1",code:"107/1",construction_phase:1}] : path.endsWith("/premises") ? premises : []}));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="premises" /></MemoryRouter>);
   expect(await screen.findByText("КВ-1")).toBeVisible();
-  fireEvent.click(screen.getByTitle("2"));
+  fireEvent.click(within(screen.getByRole("navigation", {name:"Страницы таблицы"})).getByRole("button", {name:"2"}));
   expect(screen.getByText("КВ-25")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Поиск объектов"), {target:{value:"КВ-1"}});
   expect(screen.getByText("КВ-1")).toBeVisible();
   expect(screen.queryByText("КВ-25")).toBeNull();
   fireEvent.mouseDown(screen.getByLabelText("Фильтр по типу помещения", {selector:"input"}));
-  fireEvent.click(await screen.findByText("Кладовка", {selector:".ant-select-item-option-content"}));
+  fireEvent.click(await screen.findByText("Кладовка", {selector:".field-select-item-option-content"}));
   expect(screen.getByText("По выбранным условиям ничего не найдено")).toBeVisible();
 });
 
@@ -325,7 +325,7 @@ it("привязки ищутся по телефону, зданию и ФИО 
   fireEvent.change(screen.getByLabelText("Поиск объектов"), {target:{value:"1112233"}});
   expect(screen.getByText("Иван Петров", {selector:"td"})).toBeVisible();
   fireEvent.mouseDown(screen.getByLabelText("Фильтр по отношению к помещению", {selector:"input"}));
-  fireEvent.click(await screen.findByText("Арендатор", {selector:".ant-select-item-option-content"}));
+  fireEvent.click(await screen.findByText("Арендатор", {selector:".field-select-item-option-content"}));
   expect(screen.getByText("По выбранным условиям ничего не найдено")).toBeVisible();
 });
 

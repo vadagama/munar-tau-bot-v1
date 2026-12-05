@@ -1,3 +1,4 @@
+import { Alert, Space, Spin, Tag, Typography } from "../display-ui";
 import { ConfigurableTable } from "../components/configurable-table";
 import { EMULATION_ROLE_LABELS } from "../lib/emulation-roles";
 import { PageLayout } from "../components/page-layout";
@@ -5,18 +6,10 @@ import { usePageRefresh } from "../lib/use-page-refresh";
 import { RegistrationSimulator } from "./registration-simulator";
 import { useCabinetIdentity } from "../lib/identity";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Space,
-  Spin,
-  Tag,
-  Typography,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { Modal } from "../interactive-ui";
+import { Form, Input } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
+import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
 import type { EmulationPersonsResponse, EmulationPersonJson } from "../lib/types";

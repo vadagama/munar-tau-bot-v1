@@ -1,7 +1,11 @@
+import { Alert, Card, Space, Typography } from "../display-ui";
 import { DiscardChangesDialog } from "../components/discard-changes-dialog";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Alert, Button, Card, ConfigProvider, Space, Typography, theme, type FormInstance } from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { UiSettingsProvider } from "../components/ui-settings";
+import { type FormInstance } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { DrawerActionContext } from "./card-drawer";
 
 /** Форма подзадачи в текущей шторке; поля и отправка остаются у владельца. */
@@ -20,7 +24,6 @@ export function ActionPanel(props: {
   form?: FormInstance;
   children: ReactNode;
 }) {
-  const { token } = theme.useToken();
   const context = useContext(DrawerActionContext);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ export function ActionPanel(props: {
   useLayoutEffect(() => {
     if (!props.open) return;
     const opener = document.activeElement as HTMLElement | null;
-    const scroll = opener?.closest(".ant-drawer-body");
+    const scroll = opener?.closest(".ui-dialog-body");
     const position = scroll?.scrollTop ?? 0;
     setEditor?.({ id, full: !!props.full, cancel: () => cancelRef.current(), busy: () => !!latest.current.busy });
     return () => {
@@ -60,11 +63,11 @@ export function ActionPanel(props: {
   useLayoutEffect(() => {
     if (!props.open) return;
     root.current?.focus({ preventScroll: true });
-    const scroll = root.current?.closest(".ant-drawer-body");
+    const scroll = root.current?.closest(".ui-dialog-body");
     if (scroll) scroll.scrollTop = 0;
   }, [props.open, host]);
   if (!props.open) return null;
-  const panel = <ConfigProvider componentDisabled={!!props.busy}>
+  const panel = <UiSettingsProvider componentDisabled={!!props.busy}>
     <div role="region" className="card-action-panel" ref={root} tabIndex={-1} aria-label={typeof props.title === "string" ? props.title : "Действие"}>
       <Card title={props.title} styles={{ title: { whiteSpace: "normal", overflowWrap: "anywhere" }, header: { paddingBlock: token.paddingXS, background: token.colorPrimaryBg, borderBottomColor: token.colorPrimaryBorder } }} style={{ marginBottom: token.margin, borderColor: token.colorPrimaryBorder, borderInlineStartWidth: token.lineWidthBold * 2 }}
         extra={<Button disabled={props.busy} onClick={cancel}>Отмена</Button>}>
@@ -78,6 +81,6 @@ export function ActionPanel(props: {
         </Space>}
       </Card>
     </div>
-  </ConfigProvider>;
+  </UiSettingsProvider>;
   return host ? createPortal(panel, host) : panel;
 }

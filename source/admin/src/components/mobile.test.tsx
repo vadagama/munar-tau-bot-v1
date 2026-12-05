@@ -1,5 +1,5 @@
 import { PageLayout } from "./page-layout";
-import { Button } from "antd";
+import { Button } from "./cabinet-button";
 import { CardDrawer } from "../pages/card-drawer";
 import { ProcessActions } from "./process-card";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -49,7 +49,7 @@ it("основное действие карточки доступно в ни�
     <ProcessActions primary="accept"><Button key="accept" onClick={act}>Принять</Button><Button key="cancel">Отменить</Button></ProcessActions>
   </CardDrawer>);
   const action = screen.getByRole("button",{name:"Принять"});
-  expect(action.closest(".ant-drawer-footer")).not.toBeNull();
+  expect(action.closest(".ui-dialog-footer")).not.toBeNull();
   fireEvent.click(action);
   expect(act).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("button",{name:"Развернуть карточку"})).not.toBeInTheDocument();

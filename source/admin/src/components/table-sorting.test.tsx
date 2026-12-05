@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { expect, it, vi } from "vitest";
-import type { ColumnType, SortOrder } from "antd/es/table/interface";
+import type { ColumnType, SortOrder } from "../interactive-ui";
 import { withColumnSorting } from "./table-sorting";
 
 type Row = { value: unknown; label?: string };

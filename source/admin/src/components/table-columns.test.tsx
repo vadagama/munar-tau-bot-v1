@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Table } from "antd";
+import { Table } from "../interactive-ui";
 import { useTableColumns } from "./table-columns";
 
 const columns = [

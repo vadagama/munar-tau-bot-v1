@@ -1,4 +1,6 @@
-import { Button, Checkbox, Form, Input, Select, Typography } from "antd";
+import { Typography } from "../display-ui";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 type Person = { id: unknown; full_name?: unknown };
 const required = [{ required: true, message: "Заполните поле" }];
 export function DocumentRuleFields({ people }: { people: Person[] }) {

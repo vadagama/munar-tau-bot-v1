@@ -1,17 +1,9 @@
+import { Alert, List, Space, Typography } from "../display-ui";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Typography,
-  theme,
-  Upload,
-} from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Form, Input, Select, Upload } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
@@ -25,7 +17,6 @@ export function TaskReportForm(
     onConflict?: () => Promise<void>;
   },
 ) {
-  const { token } = theme.useToken();
   const [files, setFiles] = useState<Row[]>(
     (task.pending_files as Row[]) ?? [],
   );

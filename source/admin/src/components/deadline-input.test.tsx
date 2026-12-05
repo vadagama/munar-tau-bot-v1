@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Form } from "antd";
+import { Form } from "../forms-ui";
 import dayjs from "dayjs";
 import { afterEach, expect, it, vi } from "vitest";
 import { DeadlineDatePicker, DeadlineInput } from "./deadline-input";
@@ -76,7 +76,7 @@ it("обновляет DatePicker и отправляет дату в прежн
     </Form>,
   );
   fireEvent.click(screen.getByRole("button", { name: "6 часов" }));
-  expect((screen.getByLabelText("Следующее обновление") as HTMLInputElement).value).toBe("23.10.2026 16:15");
+  expect((screen.getByLabelText("Следующее обновление") as HTMLInputElement).value).toBe("2026-10-23T16:15");
   fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(submit).toHaveBeenCalled());
   const value = submit.mock.calls[0]![0].due_at;

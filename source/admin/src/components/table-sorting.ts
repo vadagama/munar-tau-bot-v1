@@ -1,5 +1,5 @@
 import { isValidElement } from "react";
-import type { ColumnType, SortOrder } from "antd/es/table/interface";
+import type { ColumnType, SortOrder } from "../interactive-ui";
 
 const collator = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
 

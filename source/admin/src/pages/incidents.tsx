@@ -1,3 +1,4 @@
+import { Alert, Card, List, Space, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { ProcessOverview, ProcessActions, ProcessHistory } from "../components/process-card";
@@ -10,20 +11,9 @@ import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict"
 import { ActionPanel } from "./action-panel";
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  DatePicker,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Tabs,
-  Typography,
-} from "antd";
+import { Tabs } from "../interactive-ui";
+import { Checkbox, DatePicker, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { BoardView, ViewToggle, useBoardView } from "./board";

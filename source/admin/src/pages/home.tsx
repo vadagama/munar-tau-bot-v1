@@ -1,6 +1,10 @@
+import { Alert, Badge, Card, Descriptions, Empty, List, Skeleton, Space, Tag, Typography } from "../display-ui";
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Descriptions, Empty, List, Modal, Select, Skeleton, Space, Switch, Tag, Typography, theme } from "antd";
-import { SettingOutlined, HolderOutlined, ArrowUpOutlined, ArrowDownOutlined } from "@ant-design/icons";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Modal } from "../interactive-ui";
+import { Select, Switch } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
+import { Settings, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PageLayout } from "../components/page-layout";
 import { useDashboardIdentity, useDashboardResource, parseDashboardPreferences, moveWidget, type DashboardPreferences, type DashboardResponse } from "../lib/dashboard";
@@ -17,7 +21,6 @@ export function HomePage() {
   return <Dashboard key={key} storageKey={`dashboard:v1:${identity.me.profile.id}:${identity.me.person.id}:${identity.me.person.is_test}`} />;
 }
 function Dashboard({ storageKey }: { storageKey: string }) {
-  const { token } = theme.useToken();
   const { identity } = useDashboardIdentity();
   const session = identity?.me.session;
   const result = useDashboardResource<DashboardResponse>("/v1/dashboard");
@@ -46,7 +49,7 @@ function Dashboard({ storageKey }: { storageKey: string }) {
     save({ ...preferences, order: moveWidget(preferences.order, id, target) });
     setAnnouncement(`Виджет «${available.find(w => w.id === id)?.title}» перемещён`);
   }
-  return <PageLayout title="Главная" extra={<Button icon={<SettingOutlined />} aria-label="Настроить виджеты" onClick={() => setSettings(true)} disabled={!result.data} />}>
+  return <PageLayout title="Главная" extra={<Button icon={<Settings />} aria-label="Настроить виджеты" onClick={() => setSettings(true)} disabled={!result.data} />}>
     {result.error && <Alert type="error" showIcon message="Не удалось загрузить главную" description={result.error} action={<Button onClick={() => void result.reload()}>Повторить</Button>} />}
     {result.loading && <Skeleton active />}
     {storageError && <Alert type="warning" message="Настройки применены. Браузер не позволил сохранить их для следующего посещения." />}
@@ -59,15 +62,15 @@ function Dashboard({ storageKey }: { storageKey: string }) {
         return <section key={id} className={`home-widget${dragged === id ? " home-widget--dragging" : ""}`} aria-label={title} data-widget-id={id}>
           <Card title={<Space wrap><span>{title}</span>{widget && <Badge count={widget.total} showZero overflowCount={99999} color={token.colorTextSecondary} />}</Space>}
             extra={<Space size={0}>
-              <Button type="text" size="small" icon={<ArrowUpOutlined />} aria-label={`Переместить выше: ${title}`} disabled={index === 0} onClick={() => move(id, visible[index - 1]!)} />
-              <Button type="text" size="small" icon={<ArrowDownOutlined />} aria-label={`Переместить ниже: ${title}`} disabled={index === visible.length - 1} onClick={() => move(id, visible[index + 1]!)} />
+              <Button type="text" size="small" icon={<ArrowUp />} aria-label={`Переместить выше: ${title}`} disabled={index === 0} onClick={() => move(id, visible[index - 1]!)} />
+              <Button type="text" size="small" icon={<ArrowDown />} aria-label={`Переместить ниже: ${title}`} disabled={index === visible.length - 1} onClick={() => move(id, visible[index + 1]!)} />
               <span className="home-drag" title="Перетащить виджет" aria-hidden="true"
                 onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDragged(id); }}
                 onPointerUp={e => {
                   const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
                   if (dragged && target && visible.includes(target)) move(dragged, target);
                   setDragged(null);
-                }} onPointerCancel={() => setDragged(null)}><HolderOutlined /></span>
+                }} onPointerCancel={() => setDragged(null)}><GripVertical /></span>
             </Space>}>
             {widget ? <>
               <List dataSource={widget.items.slice(0, preferences.limits[id] ?? 5)} locale={{ emptyText: "Нет записей, требующих внимания" }} renderItem={item => <List.Item key={item.id}>

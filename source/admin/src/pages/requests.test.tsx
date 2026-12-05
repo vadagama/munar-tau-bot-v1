@@ -252,12 +252,12 @@ it("фильтр здания отправляет выбранное здани
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
   const filter = screen.getByRole("combobox", { name: "Фильтр по зданию" });
   fireEvent.mouseDown(filter);
-  fireEvent.click(await screen.findByText("Дом 1", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Дом 1", { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith(
     "/v1/requests/search",
     expect.objectContaining({ body: expect.objectContaining({ building_id: "b1" }) }),
   ));
-  fireEvent.mouseDown(filter.closest(".ant-select")!.querySelector(".ant-select-clear")!);
+  fireEvent.mouseDown(filter.closest(".field-select")!.querySelector(".field-select-clear")!);
   await waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith(
     "/v1/requests/search",
     expect.objectContaining({ body: expect.objectContaining({ building_id: undefined }) }),
@@ -440,7 +440,7 @@ it("начало работы выбирает исполнителя и отп�
   fireEvent.click(await findButton("Начать работу", true));
   expect(apiFetch).not.toHaveBeenCalledWith("/v1/requests/r/start-work", expect.anything());
   fireEvent.mouseDown(screen.getByLabelText("Исполнитель"));
-  fireEvent.click(await screen.findByText("Исполнитель дома", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Исполнитель дома", { selector: ".field-select-item-option-content" }));
   fireEvent.change(screen.getByLabelText("Срок выполнения"), { target: { value: "2099-01-01T15:00" } });
   fireEvent.change(screen.getByLabelText("Описание работы"), { target: { value: "Проверить водоснабжение" } });
   fireEvent.click(await findButton("Начать работу", true));
@@ -486,7 +486,7 @@ it("поиск, состояние и период применяются авт
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/search",
     expect.objectContaining({ body: expect.objectContaining({ search: "кран", cursor: undefined }) })));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Статус обращения" }));
-  fireEvent.click(await screen.findByText("В работе", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("В работе", { selector: ".field-select-item-option-content" }));
   fireEvent.change(screen.getByLabelText("Период с"), { target: { value: "2026-10-20" } });
   fireEvent.change(screen.getByLabelText("Период по"), { target: { value: "2026-10-22" } });
   await waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith("/v1/requests/search",
@@ -508,9 +508,9 @@ it("запоздавший ответ предыдущего фильтра не
   await findButton("З-26-00001");
   const stateFilter = screen.getByRole("combobox", { name: "Статус обращения" });
   fireEvent.mouseDown(stateFilter);
-  fireEvent.click(await screen.findByText("В работе", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("В работе", { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(resolveOld).toBeDefined());
-  fireEvent.mouseDown(stateFilter.closest(".ant-select")!.querySelector(".ant-select-clear")!);
+  fireEvent.mouseDown(stateFilter.closest(".field-select")!.querySelector(".field-select-clear")!);
   await findButton("З-26-00001");
   await act(async () => { resolveOld({ items: [] }); });
   await waitFor(() => expect(screen.getByText("З-26-00001", { selector: "button > span" })).toBeInTheDocument());
@@ -601,8 +601,8 @@ it.each(["request", "question"])("на рассмотрении %s: пять д�
   expect(buttons.map(button => button.textContent)).toEqual([
     "Начать работу", "Итоговый ответ", "Запросить уточнение", "Отложить", "Отклонить",
   ]);
-  expect(buttons[0]).toHaveClass("ant-btn-primary");
-  expect(buttons.slice(1).every(button => !button.classList.contains("ant-btn-primary"))).toBe(true);
+  expect(buttons[0]).toHaveAttribute("data-variant", "default");
+  expect(buttons.slice(1).every(button => button.dataset.variant !== "default")).toBe(true);
   expect(actions.queryByRole("button", { name: "Другие действия" })).not.toBeInTheDocument();
 });
 

@@ -1,5 +1,8 @@
+import { Alert, Empty, Skeleton, Space, Typography } from "../display-ui";
 import { useState, type ReactNode } from "react";
-import { Alert, Button, Empty, Segmented, Skeleton, Space, Typography, theme } from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Segmented } from "../interactive-ui";
+import { Button } from "../components/cabinet-button";
 import { Link } from "react-router-dom";
 import {
   analyticsLink, useDashboardResource, type DashboardAnalytics, type DashboardIncidentsAnalytics,
@@ -26,7 +29,7 @@ function PeriodChart({ hint, period, setPeriod, loading, error, reload, empty, e
     {loading && <Skeleton active />}
     {error && <Alert type="error" message={error} action={<Button onClick={() => void reload()}>Повторить</Button>} />}
     {children}
-    {empty && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />}
+    {empty && <Empty description={emptyText} />}
   </Space>;
 }
 type FlowBucket = { label: string; from: string; to: string };
@@ -48,7 +51,6 @@ function MetricBars<T extends FlowBucket>({ buckets, read, format, href, aria, s
   buckets: T[]; read: (bucket: T) => number | null; format: (value: number | null) => string;
   href: (bucket: T) => string; aria: (bucket: T, text: string) => string; scale?: number;
 }) {
-  const { token } = theme.useToken();
   const top = scale ?? Math.max(1, ...buckets.map(b => read(b) ?? 0));
   return <div className="home-bars">{buckets.map(b => {
     const value = read(b);
@@ -64,7 +66,6 @@ function MetricBars<T extends FlowBucket>({ buckets, read, format, href, aria, s
 export function DashboardChart({ kind }: { kind: "flow" | "kinds" }) {
   const [period, setPeriod] = useState<DashboardPeriod>("month");
   const { data, error, loading, reload } = useDashboardResource<DashboardAnalytics>(`/v1/dashboard/analytics?period=${period}`);
-  const { token } = theme.useToken();
   return <PeriodChart hint={hint("обращений")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.closed)} emptyText="За период нет обращений">
     {data && (kind === "flow" ? <>
@@ -82,7 +83,6 @@ export function DashboardChart({ kind }: { kind: "flow" | "kinds" }) {
 export function DashboardTasksChart({ kind }: { kind: "task-flow" | "task-states" }) {
   const [period, setPeriod] = useState<DashboardPeriod>("month");
   const { data, error, loading, reload } = useDashboardResource<DashboardTasksAnalytics>(`/v1/dashboard/tasks-analytics?period=${period}`);
-  const { token } = theme.useToken();
   return <PeriodChart hint={hint("задания")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.accepted)} emptyText="За период нет заданий">
     {data && (kind === "task-flow" ? <>
@@ -100,7 +100,6 @@ export function DashboardTasksChart({ kind }: { kind: "task-flow" | "task-states
 export function DashboardQualityChart({ kind }: { kind: "lead" | "overdue" | "rating" }) {
   const [period, setPeriod] = useState<DashboardPeriod>("month");
   const { data, error, loading, reload } = useDashboardResource<DashboardQualityAnalytics>(`/v1/dashboard/quality-analytics?period=${period}`);
-  const { token } = theme.useToken();
   const buckets = data?.buckets ?? [];
   const empty = kind === "lead" ? buckets.every(b => b.median_hours == null)
     : kind === "overdue" ? buckets.every(b => !b.requests_late && !b.accepted_late)
@@ -127,7 +126,6 @@ export function DashboardQualityChart({ kind }: { kind: "lead" | "overdue" | "ra
 }
 export function DashboardTasksWorkload() {
   const { data, error, loading, reload } = useDashboardResource<DashboardTasksWorkload>("/v1/dashboard/tasks-workload");
-  const { token } = theme.useToken();
   const rows = data?.workload ?? [];
   const max = Math.max(1, ...rows.map(r => r.open));
   return <Space direction="vertical" className="home-chart">
@@ -137,13 +135,12 @@ export function DashboardTasksWorkload() {
       <span>{row.name}</span><strong>{row.open}</strong>
       <span className="home-kind-bar" style={{ width: `${Math.max(1, row.open / max * 100)}%`, background: token.colorPrimary }} />
       {row.overdue > 0 && <Typography.Text type="danger">Просрочено: {row.overdue}</Typography.Text>}
-    </Link>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Открытых заданий нет" />)}
+    </Link>)}</div> : <Empty description="Открытых заданий нет" />)}
   </Space>;
 }
 export function DashboardIncidentsChart() {
   const [period, setPeriod] = useState<DashboardPeriod>("month");
   const { data, error, loading, reload } = useDashboardResource<DashboardIncidentsAnalytics>(`/v1/dashboard/incidents-analytics?period=${period}`);
-  const { token } = theme.useToken();
   return <PeriodChart hint={hint("аварии")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.completed)} emptyText="За период нет аварий">
     {data && <>
@@ -158,7 +155,6 @@ export function DashboardIncidentsChart() {
 export function DashboardRegistrationsChart() {
   const [period, setPeriod] = useState<DashboardPeriod>("month");
   const { data, error, loading, reload } = useDashboardResource<DashboardRegistrationsAnalytics>(`/v1/dashboard/registrations-analytics?period=${period}`);
-  const { token } = theme.useToken();
   return <PeriodChart hint={hint("регистрации")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.primary && !b.binding)} emptyText="За период нет регистраций">
     {data && <>

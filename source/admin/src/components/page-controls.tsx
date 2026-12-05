@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { Input } from "antd";
+import { Input } from "../forms-ui";
 import { useMobile } from "../lib/use-mobile";
 
 export const PageControlsContext = createContext<{

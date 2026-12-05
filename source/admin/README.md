@@ -1,6 +1,6 @@
 # Кабинет ОСИ (admin)
 
-SPA для администраторов и председателя ОСИ: Vite + React + Refine v4 + Ant Design 5.
+Кабинет сотрудников ОСИ на Vite, React, Refine v4 и shadcn/ui. Компоненты и тема описаны в [ADR-023](../../docs/decisions/023-shadcn-ui.md).
 Статика раздаётся с Cloudflare Pages без серверных функций (ADR-002).
 
 ## Команды (из `source/`)

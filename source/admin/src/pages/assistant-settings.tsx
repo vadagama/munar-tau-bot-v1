@@ -1,3 +1,4 @@
+import { Alert, Space, Tag, Typography } from "../display-ui";
 // Настройки AI-ассистента (ADR-021, план S0.4): единый токен провайдера
 // (write-only, в ответах только маска) и per-user kill switch с лимитами.
 // Сохранение — PUT /v1/assistant/settings с Idempotency-Key; причина для
@@ -7,12 +8,14 @@
 // его паролем и не предлагают сгенерировать пароль (Chrome PM,
 // autocomplete="new-password" на Input.Password вызывал подсказку).
 
-import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
+import { EyeOff, Eye } from "lucide-react";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, InputNumber, Segmented, Select, Space, Switch, Tag, Typography } from "antd";
+import { Segmented } from "../interactive-ui";
+import { Input, InputNumber, Select, Switch } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { canSeeAssistantSettings, useCabinetIdentity } from "../lib/identity";
 import type { AssistantSettingsJson, AssistantUsageHistoryJson, AssistantUserRowJson } from "../lib/types";
@@ -323,7 +326,7 @@ function AssistantSettingsPage() {
               type="text"
               size="small"
               aria-label={apiKeyVisible ? "Скрыть токен" : "Показать токен"}
-              icon={apiKeyVisible ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+              icon={apiKeyVisible ? <EyeOff /> : <Eye />}
               disabled={busy || !editable}
               onClick={() => setApiKeyVisible((visible) => !visible)}
               style={{ marginRight: -7 }}

@@ -153,6 +153,7 @@ it("возврат из шаблона по query открывает задан�
     vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/tasks" ? {items:[task]} : task);
     render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><TasksPage /></MemoryRouter>);
     await screen.findByText("Проверить герметичность");
+    fireEvent.click(screen.getByRole("button", {name:"Закрыть карточку"}));
     expect(await screen.findByRole("button", {name:"ЗД-1"})).toBeInTheDocument();
     expect(window.location.search).toBe("");
  } finally {
@@ -312,7 +313,7 @@ it("фильтр исполнителя работает в таблице и н
   await screen.findByText("ЗД-3", { selector: "button > span" });
   const filter = screen.getByRole("combobox", { name: "Фильтр по исполнителю" });
   fireEvent.mouseDown(filter);
-  fireEvent.click(await screen.findByText("Мастер ОСИ", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Мастер ОСИ", { selector: ".field-select-item-option-content" }));
   expect(screen.getByText("ЗД-1", { selector: "button > span" })).toBeInTheDocument();
   expect(screen.queryByText("ЗД-2", { selector: "button > span" })).not.toBeInTheDocument();
   expect(screen.queryByText("ЗД-3", { selector: "button > span" })).not.toBeInTheDocument();
@@ -320,10 +321,10 @@ it("фильтр исполнителя работает в таблице и н
   expect(await screen.findByText("ЗД-1")).toBeInTheDocument();
   expect(screen.queryByText("ЗД-2")).not.toBeInTheDocument();
   fireEvent.mouseDown(filter);
-  fireEvent.click(await screen.findByText("Без исполнителя", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Без исполнителя", { selector: ".field-select-item-option-content" }));
   expect(screen.getByText("ЗД-3")).toBeInTheDocument();
   expect(screen.queryByText("ЗД-1")).not.toBeInTheDocument();
-  fireEvent.mouseDown(filter.closest(".ant-select")!.querySelector(".ant-select-clear")!);
+  fireEvent.mouseDown(filter.closest(".field-select")!.querySelector(".field-select-clear")!);
   expect(screen.getByText("ЗД-1")).toBeInTheDocument();
   expect(screen.getByText("ЗД-2")).toBeInTheDocument();
   expect(screen.getByText("ЗД-3")).toBeInTheDocument();
@@ -344,7 +345,7 @@ it("поиск, состояние и даты создания совместн
   expect(screen.getByText("ЗД-101", { selector: "button > span" })).toBeInTheDocument();
   expect(screen.queryByText("ЗД-102", { selector: "button > span" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Состояние задания" }));
-  fireEvent.click(await screen.findByText("Принято", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Принято", { selector: ".field-select-item-option-content" }));
   expect(screen.queryByText("ЗД-100", { selector: "button > span" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Доска" }));
   expect(screen.getByText("ЗД-101")).toBeInTheDocument();
@@ -397,7 +398,7 @@ it("колонка обращения показывает только разр
   fireEvent.click(screen.getByLabelText("Колонки", {selector:"button"}));
   const settings = await screen.findByLabelText("Видимые колонки", {selector:'[role="group"]'});
   const table = screen.getByText("З-26-42", {selector:"a"}).closest("table")!;
-  fireEvent.click(within(settings).getByLabelText("Обращение", {selector:"input"}));
+  fireEvent.click(within(settings).getByRole("checkbox", {name:"Обращение"}));
   expect(within(table).queryByText("Обращение", {selector:"th, th *"})).not.toBeInTheDocument();
 });
 
@@ -439,7 +440,7 @@ it("при проверке сначала показывает отчёт и р
  expect(report.compareDocumentPosition(information) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(within(report).getByText(/Первый отчёт/).closest("details")).not.toHaveAttribute("open");
  expect(within(report).getByText(/Текущий отчёт · версия/)).toHaveTextContent("2");
- expect(within(report).getByRole("button",{name:"Принять результат"})).toHaveClass("ant-btn-primary");
+ expect(within(report).getByRole("button",{name:"Принять результат"})).toHaveAttribute("data-variant", "default");
  expect(screen.getByRole("region",{name:"Сейчас по процессу"})).toHaveTextContent("Нужно проверить отчёт");
  expect(screen.getByText("Показать историю").closest("details")).not.toHaveAttribute("open");
 });

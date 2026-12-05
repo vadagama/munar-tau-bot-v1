@@ -1,6 +1,7 @@
+import { Descriptions, List, Space, Typography } from "../display-ui";
 import { useMobile } from "../lib/use-mobile";
 import { ProcessHistory } from "../components/process-card";
-import { Descriptions, List, Space, Typography } from "antd";
+
 import { DetailSection } from "../components/detail-section";
 import { TelegramHandle } from "../components/telegram-handle";
 import { ROLE_LABELS } from "../../../core/src/pdp/roles";

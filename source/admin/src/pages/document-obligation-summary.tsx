@@ -1,5 +1,6 @@
+import { Alert, List, Spin, Typography } from "../display-ui";
 import { useEffect, useState } from "react";
-import { Alert, List, Spin, Typography } from "antd";
+
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 

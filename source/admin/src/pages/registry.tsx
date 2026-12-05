@@ -1,6 +1,7 @@
+import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { useSearchParams } from "react-router-dom";
-import { FilterOutlined } from "@ant-design/icons";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { RegistryFilters, EMPTY_REGISTRY_FILTERS, filterRegistryRows, type RegistryFilterValues, type RegistrySection } from "./registry-filters";
 import { ProcessOverview } from "../components/process-card";
@@ -12,20 +13,9 @@ import { usePageRefresh } from "../lib/use-page-refresh";
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  List,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
+import { Modal, Popconfirm } from "../interactive-ui";
+import { Form, Input, InputNumber, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 
@@ -528,13 +518,13 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
       filters={users === "residents" ? <Space wrap>
         <PageSearch aria-label="Поиск жителей" placeholder="ФИО, телефон, Telegram или адрес" value={residentSearch}
           onChange={e => setResidentSearch(e.target.value)} style={{ width: 280 }} />
-        <Select prefix={<FilterOutlined aria-hidden />} aria-label="Статус регистрации" placeholder="Все статусы" allowClear value={registrationState}
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Статус регистрации" placeholder="Все статусы" allowClear value={registrationState}
           onChange={setRegistrationState} style={{ width: 230 }}
           options={Object.entries(REGISTRATION_STATES).map(([value, label]) => ({ value, label }))} />
-        <Select prefix={<FilterOutlined aria-hidden />} aria-label="Фильтр по зданию" placeholder="Все здания" allowClear showSearch optionFilterProp="label"
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по зданию" placeholder="Все здания" allowClear showSearch optionFilterProp="label"
           value={residentBuilding} onChange={setResidentBuilding} style={{ width: 210 }}
           options={options(buildings, b => String(b.name || b.code))} />
-        <Select prefix={<FilterOutlined aria-hidden />} aria-label="Наличие помещений" placeholder="Все привязки" allowClear value={hasPremises}
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Наличие помещений" placeholder="Все привязки" allowClear value={hasPremises}
           onChange={setHasPremises} style={{ width: 220 }} options={[
             { value: "yes", label: "Есть помещения" }, { value: "no", label: "Без помещений" },
           ]} />

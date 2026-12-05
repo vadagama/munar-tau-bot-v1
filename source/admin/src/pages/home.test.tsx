@@ -31,6 +31,7 @@ describe("HomePage", () => {
     render(<MemoryRouter><HomePage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Настроить виджеты" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("switch", { name: "Показывать: Требуют вашего действия" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Готово" }));
     expect(screen.queryByRole("link", { name: "Обращение 0" })).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("dashboard:v1:p:p:false")!).hidden).toEqual(["action"]);
   });
@@ -40,6 +41,7 @@ describe("HomePage", () => {
     expect(screen.queryByRole("link", { name: "Обращение 0" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Настроить виджеты" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("switch", { name: "Показывать: Требуют вашего действия" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Готово" }));
     expect(screen.getByRole("link", { name: "Обращение 0" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("dashboard:v1:p:p:false")!).hidden).toEqual([]);
   });

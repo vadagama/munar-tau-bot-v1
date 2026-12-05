@@ -170,7 +170,7 @@ it("согласованный финансовый отчёт предлага�
  render(<PublicationsPage/>);
  fireEvent.click(await findButton("Отчёт за месяц"));
  const process=await screen.findByRole("region",{name:"Сейчас по процессу"});
- expect(within(process).getByRole("button",{name:"Опубликовать"})).toHaveClass("ant-btn-primary");
+ expect(within(process).getByRole("button",{name:"Опубликовать"})).toHaveAttribute("data-variant", "default");
  expect(within(process).queryByRole("button",{name:"На согласование председателю"})).toBeNull();
  fireEvent.click(within(process).getByRole("button",{name:"Опубликовать"}));
  expect(await screen.findByText(/Материал станет доступен выбранной аудитории/)).toBeInTheDocument();

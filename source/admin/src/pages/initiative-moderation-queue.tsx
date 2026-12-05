@@ -1,7 +1,9 @@
+import { Alert, Empty, List, Space, Spin, Typography } from "../display-ui";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { initiativeDeadline } from "./initiative-values";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Empty,Form,Input,List,Select,Space,Spin,Typography } from "antd";
+import { Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DeadlineDatePicker } from "../components/deadline-input";
