@@ -27,3 +27,14 @@ describe("API region routing", () => {
     expect(init.headers.authorization).toBe("Bearer test-token");
   });
 });
+
+it("позволяет экрану регистрации обработать NO_PROFILE без выхода из Telegram", async () => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-test-key");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    error: { code: "NO_PROFILE", message: "Профиль не найден" },
+  }), { status: 401 })));
+  const { apiFetch } = await import("./api");
+  await expect(apiFetch("/v1/resident/registration", { redirectOnUnauthorized: false }))
+    .rejects.toMatchObject({ code: "NO_PROFILE", status: 401 });
+});

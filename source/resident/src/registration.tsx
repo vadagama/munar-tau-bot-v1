@@ -21,9 +21,25 @@ interface RegistrationStatus {
   registration: Registration | null;
   actions: { submit: boolean; edit: boolean; delete: boolean };
   terms: { version: string; ru: string; kk: string } | null;
+  profileUnavailable?: boolean;
 }
 
 const path = "/v1/resident/registration";
+const keepSession = { redirectOnUnauthorized: false };
+
+async function loadRegistration(): Promise<RegistrationStatus> {
+  try {
+    return await apiFetch<RegistrationStatus>(path, keepSession);
+  } catch (error) {
+    if (!(error instanceof ApiClientError) || error.code !== "NOT_FOUND") throw error;
+    // Until the server exposes registration, its existing API still authorizes a resident's requests.
+    await apiFetch("/v1/resident/requests", { ...keepSession, query: { limit: "1" } });
+    return {
+      access: true, registration: null, terms: null, profileUnavailable: true,
+      actions: { submit: false, edit: false, delete: false },
+    };
+  }
+}
 
 const copy = {
   ru: {
@@ -44,6 +60,9 @@ const copy = {
     conflict: "Данные или условия изменились. Проверьте свежий статус и сверите введённые данные перед отправкой.",
     invalid: "Проверьте имя, телефон и согласие на обработку данных.",
     denied: "Действие недоступно для вашего профиля.",
+    noProfile: "ОСИ ещё не видит подтверждённый профиль. Проверьте статус в боте жителя. Подача анкеты из приложения станет доступна после обновления сервера.",
+    sessionRejected: "Сервер не принял сеанс. Выйдите из приложения и войдите через Telegram ещё раз.",
+    profileUnavailable: "Просмотр и изменение анкеты станут доступны после обновления сервера.",
     stateChanged: "Действие недоступно в текущем состоянии. Проверьте статус анкеты.",
     sent: "Анкета отправлена в ОСИ.", saved: "Исправления отправлены в ОСИ.",
   },
@@ -65,6 +84,9 @@ const copy = {
     conflict: "Деректер не шарттар өзгерді. Жібермес бұрын соңғы күйді және енгізген деректерді тексеріңіз.",
     invalid: "Аты-жөніңізді, телефонды және деректерді өңдеуге берген келісіміңізді тексеріңіз.",
     denied: "Бұл әрекет профиліңізге қолжетімді емес.",
+    noProfile: "ОСИ расталған профильді әлі таппады. Тұрғындар ботынан күйді тексеріңіз. Сервер жаңартылған соң сауалнаманы қолданбадан жіберуге болады.",
+    sessionRejected: "Сервер сеансты қабылдамады. Қолданбадан шығып, Telegram арқылы қайта кіріңіз.",
+    profileUnavailable: "Сервер жаңартылған соң сауалнаманы қарап, өзгерте аласыз.",
     stateChanged: "Әрекет осы күйде қолжетімді емес. Сауалнама күйін тексеріңіз.",
     sent: "Сауалнама ОСИ-ге жіберілді.", saved: "Түзетулер ОСИ-ге жіберілді.",
   },
@@ -72,6 +94,8 @@ const copy = {
 
 function localizedError(error: unknown, words: typeof copy.ru) {
   if (error instanceof ApiClientError) {
+    if (error.code === "NO_PROFILE") return words.noProfile;
+    if (error.status === 401) return words.sessionRejected;
     switch (error.code) {
       case "VALIDATION_FAILED": return words.invalid;
       case "FORBIDDEN": return words.denied;
@@ -106,10 +130,16 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
   async function refresh() {
     const current = ++requestNumber.current;
     try {
-      const result = await apiFetch<RegistrationStatus>(path);
-      if (current === requestNumber.current) setStatus(result);
+      const result = await loadRegistration();
+      if (current === requestNumber.current) {
+        setStatus(result);
+        setError(null);
+      }
     } catch (error) {
-      if (current === requestNumber.current) setError(error);
+      if (current === requestNumber.current) {
+        if (error instanceof ApiClientError && [401, 403].includes(error.status)) setStatus(null);
+        setError(error);
+      }
     }
   }
 
@@ -154,14 +184,14 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     try {
       if (operation === "delete") {
         await apiFetch(path, {
-          method: "DELETE", idempotencyKey: deleteKey,
+          ...keepSession, method: "DELETE", idempotencyKey: deleteKey,
           body: { expected_version: status.registration?.version },
         });
         await onDeleted();
         return;
       }
       const updated = await apiFetch<RegistrationStatus>(path, {
-        method: operation === "edit" ? "PATCH" : "POST",
+        ...keepSession, method: operation === "edit" ? "PATCH" : "POST",
         body: {
           full_name: name.trim(), phone_e164: phone.trim(), language: formLang, consent,
           terms_version: status.terms?.version,
@@ -212,7 +242,7 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
       {notice && <p role="status">{words[notice]}</p>}
       {!status && error == null && <p role="status">{words.loading}</p>}
       {!operation && <Card><CardContent className="registration-panel">
-        {status && <p>{registration ? words[registration.state] : status.access ? words.registered : words.missing}</p>}
+        {status && <p>{status.profileUnavailable ? words.profileUnavailable : registration ? words[registration.state] : status.access ? words.registered : words.missing}</p>}
         {registration?.full_name && registration.state !== "withdrawn" && <p>{registration.full_name}</p>}
         {registration && updatedAt && <p>{words.updated} · <time dateTime={registration.updated_at}>{updatedAt}</time></p>}
         {registration?.decided_reason && <p>{registration.decided_reason}</p>}
