@@ -1,0 +1,13 @@
+# Исключения индекса codebase-memory-mcp: зависимости, кеши, сборки, секреты.
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.wrangler/
+**/supabase/.temp/
+source/ui/storybook-static/
+source/native/bin/
+prototypes/dashboard-library-2026-10-25.zip
+.env
+.env.*
+*.pem

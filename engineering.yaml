@@ -1,15 +1,59 @@
+# Инженерный профиль продукта (глава 20): единственное место фиксации состава
+# набора — навыков, агентов и референсов с источниками и ожидаемыми ревизиями.
 schema_version: "1.2"
+
+platform:
+  source: "go-product-platform"
+  # Точная ревизия платформы фиксируется при проверке актуальности
+  # (go-project-platform-manager, G5). Сейчас — глобальная установка набора.
+  revision: "global-install"
+
 profile: custom
+
 policy:
-  file: AGENTS.md
+  file: "docs/agent-policy.md"
+
 deployment:
-  backend: supabase-cloud
+  local_runtime: none
+  target: none
+  delivery: null
+  kubernetes_access: none
+
 ui:
   mode: skills
-  docs_path: docs
+  docs_path: "docs/ui"
+  design_system: null
+  kit: "shadcn/ui"
   target:
-    path: source
-    stack: React, Vite, Ant Design в кабинете сотрудников
+    path: "source/admin"
+    stack: "React 18, Vite, Refine Core, shadcn/ui, Tailwind v4, TypeScript"
+  prototypes:
+    enabled: true
+    root: "prototypes"
+    naming: "PROTOTYPE-{number:04d}-{slug}"
+    stack: "React + TypeScript + Vite"
+    items:
+      - id: "PROTOTYPE-0001"
+        path: "prototypes/dashboard-library"
+        status: testing
+        target_specs: []
+
+ai:
+  # Настроена только текущая среда; назначения ролей ждут решения владельца.
+  surfaces: ["zed"]
+  primary_surface: "zed"
+  harnesses: ["zed"]
+  assignments: []
+  roles:
+    documentation: null
+    code: null
+    ui: null
+    code_review: null
+    design_review: null
+    requirements: null
+    architecture: null
+  fallback: "ask"
+
 modernization:
   kind: stack-migration
   status: in_progress
@@ -28,3 +72,241 @@ modernization:
   active_spec: docs/specs/SPEC-0001-local-clients
   cutover: null
   completion: null
+
+skills:
+  # --- база платформы (global) ---
+  - name: go-platform-bootstrap
+    source: go-product-platform
+    revision: global-install
+    scope: global
+    purpose: "начальная настройка платформы и обновление набора"
+    status: current
+  - name: go-project-platform-manager
+    source: go-product-platform
+    revision: global-install
+    scope: global
+    purpose: "проверка, выбор и обновление проектного набора"
+    status: current
+  - name: go-product-modernization
+    source: go-product-platform
+    revision: global-install
+    scope: global
+    purpose: "аудит и поэтапная миграция стека"
+    status: current
+  - name: go-product-reverse
+    source: go-product-platform
+    revision: global-install
+    scope: global
+    purpose: "восстановление документации и графа по исходникам"
+    status: current
+
+  # --- процесс addyosmani/agent-skills (26, global) ---
+  - name: using-agent-skills
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "мета-навык выбора применимых навыков"
+    status: current
+  - name: interview-me
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "уточнение настоящей цели запроса"
+    status: current
+  - name: idea-refine
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "развитие и проверка идей"
+    status: current
+  - name: spec-driven-development
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "требования и критерии приёмки до кода"
+    status: current
+  - name: constraint-driven-development
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "письменная планка качества"
+    status: current
+  - name: source-driven-development
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "сверка с официальными источниками"
+    status: current
+  - name: planning-and-task-breakdown
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "декомпозиция на проверяемые задачи"
+    status: current
+  - name: incremental-implementation
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "тонкие проверяемые срезы"
+    status: current
+  - name: test-driven-development
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "тест до реализации"
+    status: current
+  - name: code-review-and-quality
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "многоосевое ревью перед merge"
+    status: current
+  - name: code-simplification
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "упрощение без изменения поведения"
+    status: current
+  - name: debugging-and-error-recovery
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "поиск первопричины сбоя"
+    status: current
+  - name: doubt-driven-development
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "состязательная проверка решений"
+    status: current
+  - name: api-and-interface-design
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "стабильные контракты модулей и API"
+    status: current
+  - name: frontend-ui-engineering
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "производственный доступный UI"
+    status: current
+  - name: accessibility-engineering
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "аудит и исправление доступности"
+    status: current
+  - name: browser-testing-with-devtools
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "проверка в реальном браузере"
+    status: current
+  - name: performance-optimization
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "измерение и оптимизация узких мест"
+    status: current
+  - name: observability-and-instrumentation
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "логи, метрики, трассы, алерты"
+    status: current
+  - name: security-and-hardening
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "OWASP и минимальные привилегии"
+    status: current
+  - name: ci-cd-and-automation
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "качественные гейты в CI"
+    status: current
+  - name: git-workflow-and-versioning
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "ветки, коммиты, PR, релизы"
+    status: current
+  - name: documentation-and-adrs
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "ADR и актуальная документация"
+    status: current
+  - name: deprecation-and-migration
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "вывод систем из эксплуатации"
+    status: current
+  - name: context-engineering
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "правильный контекст под задачу"
+    status: current
+  - name: shipping-and-launch
+    source: addyosmani/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "безопасный выпуск"
+    status: current
+
+  # --- профильные дополнения (custom) ---
+  - name: supabase
+    source: supabase/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "Database, Auth, Edge Functions, Storage, CLI продукта"
+    status: current
+  - name: supabase-postgres-best-practices
+    source: supabase/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "схема, миграции, RLS и индексы PostgreSQL"
+    status: current
+  - name: vercel-react-best-practices
+    source: vercel-labs/agent-skills
+    revision: global-install
+    scope: global
+    purpose: "производительность React-кабинета"
+    status: current
+  - name: systematic-debugging
+    source: obra/superpowers
+    revision: global-install
+    scope: global
+    purpose: "систематическая отладка"
+    status: current
+  - name: impeccable
+    source: pbakaus/impeccable
+    revision: global-install
+    scope: global
+    purpose: "дизайн и UI-итерации кабинета"
+    status: current
+  - name: ai-sdk
+    source: vercel/ai
+    revision: global-install
+    scope: global
+    purpose: "AI-ассистент кабинета (ADR-021)"
+    status: current
+  - name: telegram-bot-ui
+    source: local
+    revision: global-install
+    scope: global
+    purpose: "интерфейсы Telegram-ботов жителя и сотрудника"
+    status: current
+
+  # --- собственный навык продукта (project) ---
+  - name: bot-message-templates
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/bot-message-templates"]
+    purpose: "шаблоны сообщений и уведомлений ботов (ADR-010/011)"
+    status: current
