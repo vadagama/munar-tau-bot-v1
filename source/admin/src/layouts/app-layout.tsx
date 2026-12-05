@@ -106,6 +106,7 @@ export function AppLayout() {
     { key: "/", label: <MenuLabel label="Главная" count={0} /> },
     { key: "/requests", label: <MenuLabel label="Обращения" count={queue.requestsNew.length + queue.requestsAction.length} /> },
     ...(canSeeTasks(roles) ? [{ key: "tasks", label: <MenuLabel label="Задания" count={queue.tasksAccept.length + queue.tasksReview.length} />, children: [
+      { key: "/tasks/mine", label: "Мои задания" },
       { key: "/tasks", label: "Все задания" },
       ...(manager ? [
         { key: "/common-works", label: "Общие работы" },

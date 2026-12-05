@@ -1,0 +1,30 @@
+schema_version: "1.2"
+profile: custom
+policy:
+  file: AGENTS.md
+deployment:
+  backend: supabase-cloud
+ui:
+  mode: skills
+  docs_path: docs
+  target:
+    path: source
+    stack: React, Vite, Ant Design в кабинете сотрудников
+modernization:
+  kind: stack-migration
+  status: in_progress
+  source:
+    repository: https://github.com/vadagama/munar-tau-bot-v1
+    ref: main
+    commit: 6f9c311ac826dfc473f4114cbfc3af3bf1e3cf72
+    local_changes: null
+  target_repository: null
+  source_stack: [React, Vite, Supabase, Telegram]
+  target_stack: [React, Vite, Wails v3, Supabase, Telegram]
+  scope: Два отдельных клиента на macOS, Android и в вебе с общим Supabase API и Telegram OIDC
+  assessment: docs/hld/modernization-assessment.md
+  initiative: docs/initiatives/INIT-0001-local-clients.md
+  stage_specs: [docs/specs/SPEC-0001-local-clients]
+  active_spec: docs/specs/SPEC-0001-local-clients
+  cutover: null
+  completion: null

@@ -112,7 +112,7 @@ it("только в эмуляции показывает выбор роли с
 });
 
 it.each([
-  ["/tasks", "Все задания"], ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны заданий"],
+  ["/tasks", "Все задания"], ["/tasks/mine", "Мои задания"], ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны заданий"],
 ])("%s раскрывает группу Задания и выделяет свой пункт", (path, label) => {
   state.roles = ["chairman"];
   show(path);
@@ -121,7 +121,7 @@ it.each([
   expect(screen.getByRole("menuitem", { name: "Общие работы" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Шаблоны заданий" })).toBeVisible();
 });
-it("исполнитель видит в группе только Все задания", () => {
+it("исполнитель видит свои задания и общий список", () => {
   state.roles = ["executor"];
   show("/tasks");
   expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();

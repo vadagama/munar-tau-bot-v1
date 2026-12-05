@@ -18,6 +18,8 @@ export function getSupabase(): SupabaseClient | null {
         // (#access_token=... в фрагменте), а ADR-001 и инструкция настройки
         // предполагают PKCE.
         flowType: "pkce",
+        ...(import.meta.env.VITE_NATIVE_SCHEME
+          ? { storageKey: `munar-${import.meta.env.VITE_NATIVE_SCHEME}-${new URL(appEnv.supabaseUrl!).hostname}-auth` } : {}),
       },
     });
   }

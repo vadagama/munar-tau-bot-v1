@@ -104,3 +104,11 @@ ADR фиксируют решения об аутентификации и ра�
 
 - [ADR-021: Главная кабинета — серверные очереди и аналитика](decisions/021-home-dashboard.md).
 - [Проверка новой главной кабинета](home-dashboard-acceptance.md).
+
+## Модернизация клиентских приложений
+
+[Карта приложений жителя и сотрудника](../CLIENTS-CAPABILITY-MAP.md) и [обследование исходной реализации](hld/modernization-assessment.md).
+
+[ADR-022. Клиенты жителя и сотрудника](decisions/022-local-client-apps.md)
+
+[Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)

@@ -78,7 +78,8 @@ export default function App() {
               <Route path="/time-rules" element={<TimeRulesPage />} />
               <Route path="/invites" element={<InvitesPage />} />
               <Route path="/requests" element={<RequestsPage />} />
-              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/tasks" element={<TasksPage key="all" />} />
+              <Route path="/tasks/mine" element={<TasksPage key="mine" mine />} />
               <Route path="/common-works" element={<TaskToolsPage />} />
               <Route path="/job-templates" element={<TaskToolsPage templates />} />
               <Route path="/registry" element={<Navigate to="/registry/premises" replace />} />

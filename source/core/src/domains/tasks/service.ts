@@ -397,6 +397,7 @@ export async function listTasks(
   const chairman = actor.assignments.some((a) => a.role === "chairman");
   const rows = await deps.db.query<TaskRow>(
     `${TASK_SELECT} where t.is_test=$1 and ($2::uuid is null or t.request_id=$2)
+    and (not $7::boolean or t.assignee_person_id=$5)
     and ($3::boolean or r.building_id=any($4::uuid[]) or (cardinality(w.building_ids)>0 and w.building_ids <@ $4::uuid[])
       or (t.assignee_person_id=$5 and $6::boolean))
     order by t.created_at desc,t.id limit 100`,
@@ -407,6 +408,7 @@ export async function listTasks(
       scope,
       actor.person.id,
       staff,
+      input.mine === "1",
     ],
   );
   const visible = rows.filter((row) => can(actor, "task.read", taskResource(row)).allow);
