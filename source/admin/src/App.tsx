@@ -1,3 +1,4 @@
+import { Spin } from "./display-ui";
 import { ReportsPage } from "./pages/reports";
 import { InitiativesPage } from "./pages/initiatives";
 import { PollsPage } from "./pages/polls";
@@ -20,12 +21,11 @@ import { RegistrationsPage } from "./pages/registrations";
 import { RegistryImportPage } from "./pages/registry-import";
 import { Refine, Authenticated } from "@refinedev/core";
 import routerProvider from "@refinedev/react-router-v6";
-import { App as AntApp, ConfigProvider, Spin } from "antd";
-import ruRU from "antd/locale/ru_RU";
+import { Toaster } from "sonner";
+
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { authProvider } from "./lib/auth-provider";
-import { cabinetTheme } from "./lib/cabinet-theme";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
 import { AuditPage } from "./pages/audit";
@@ -38,11 +38,8 @@ import { ThemePreviewPage } from "./pages/theme-preview";
 // серверная проверка прав — PDP в функции api при каждом запросе.
 export default function App() {
   return (
-    <ConfigProvider
-      locale={ruRU}
-      theme={cabinetTheme("green")}
-    >
-      <AntApp>
+    <>
+      <Toaster position="top-center" />
       <BrowserRouter>
         <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]}>
           <Routes>
@@ -96,7 +93,6 @@ export default function App() {
           </Routes>
         </Refine>
       </BrowserRouter>
-      </AntApp>
-    </ConfigProvider>
+      </>
   );
 }

@@ -1,4 +1,5 @@
-import { Alert,Descriptions,Typography } from "antd";
+import { Alert, Descriptions, Typography } from "../display-ui";
+
 import { DetailSection } from "../components/detail-section";
 import { reportDate,reportNumber,type Aggregate,type ReportView } from "./report-types";
 const names:Record<string,string>={received:"Поступило",completed:"Завершено",author_confirmed:"Подтверждено автором",admin_closed:"Административное закрытие",canceled:"Отменено",rejected:"Отклонено",returns:"Возвратов",returned_requests:"Обращений с возвратом",open:"Открыто",overdue:"Просрочено",unknown:"Состояние неизвестно",unknown_deadline:"Срок неизвестен",registered:"Зарегистрировано",with_response:"С первым ответом",without_response:"Без первого ответа",unknown_response:"История ответа неизвестна",missing_working:"Без рабочей длительности",incomplete_cycles:"Неполная история циклов",objects:"Объектов",unknown_assignee:"Исполнитель неизвестен",new:"Новые",unassigned:"Без задания",unread:"С непрочитанными",report_pending:"Ожидают проверки отчёта",unknown_queue:"Очередь неизвестна",awaiting_acceptance:"Ожидают принятия",rework:"Доработка",on_review:"На проверке"};

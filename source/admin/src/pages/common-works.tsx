@@ -1,5 +1,6 @@
+import { Alert, List, Space, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
-import { FilterOutlined } from "@ant-design/icons";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { DeadlineInput } from "../components/deadline-input";
@@ -13,18 +14,9 @@ import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict"
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Typography,
-  theme,
-} from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
@@ -36,7 +28,6 @@ const labels: Record<string, string> = {
   canceled: "Отменена",
 };
 export function CommonWorks({ onTask }: { onTask: (id: string) => void }) {
-  const { token } = theme.useToken();
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<string>();
   const [from, setFrom] = useState("");
@@ -173,7 +164,7 @@ export function CommonWorks({ onTask }: { onTask: (id: string) => void }) {
       filters={<Space wrap>
         <PageSearch aria-label="Поиск общих работ" placeholder="Номер или описание"
           value={search} onChange={event => setSearch(event.target.value)} style={{ width: 280, maxWidth: "100%" }} />
-        <Select prefix={<FilterOutlined aria-hidden />} aria-label="Состояние общей работы" placeholder="Все состояния" allowClear
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Состояние общей работы" placeholder="Все состояния" allowClear
           value={stateFilter} onChange={setStateFilter} style={{ width: 230 }}
           options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
         <FilterDate label="Дата создания с" title="Дата создания с (Алматы)"

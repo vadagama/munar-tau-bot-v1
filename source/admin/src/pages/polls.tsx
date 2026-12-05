@@ -1,6 +1,8 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Alert, Empty, Space, Spin, Tag, Typography } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { useEffect,useRef,useState } from "react";
-import { Alert,Button,Empty,Select,Space,Spin,Tag,Typography } from "antd";
+import { Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { apiFetch } from "../lib/api";
@@ -42,7 +44,7 @@ export function PollsPage(){
   return <PageLayout title="Опросы" actions={<Space wrap>
     {manager&&<Button type="primary" onClick={create}>Новый опрос</Button>}
 
-  </Space>} filters={<Select prefix={<FilterOutlined aria-hidden />} aria-label="Состояние опроса" allowClear placeholder="Все состояния" value={state}
+  </Space>} filters={<Select prefix={<ListFilter aria-hidden />} aria-label="Состояние опроса" allowClear placeholder="Все состояния" value={state}
     options={Object.entries(pollStates).map(([value,label])=>({value,label}))} onChange={value=>{setOffset(0);setState(value);}}/>}>
 
     {error&&<Alert role="alert" type="error" showIcon message={error}/>}

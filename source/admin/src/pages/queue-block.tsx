@@ -1,4 +1,6 @@
-import { Badge, Card, List, Typography, theme } from "antd";
+import { Badge, Card, List, Typography } from "../display-ui";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+
 import { Link } from "react-router-dom";
 import type { QueueRow } from "../lib/day-queue";
 // Блок очереди: заголовок со счётчиком, до 4 строк, ссылка «Все …».
@@ -10,7 +12,6 @@ export function QueueBlock({ title, count, to, rows, label, secondary }: {
   label: (row: QueueRow) => string;
   secondary?: (row: QueueRow) => string | undefined;
 }) {
-  const { token } = theme.useToken();
   return (
     <Card
       title={title}

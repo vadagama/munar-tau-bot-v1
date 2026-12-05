@@ -1,5 +1,7 @@
+import { Empty, Space, Spin, Typography } from "../display-ui";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { Empty, Segmented, Space, Spin, Typography, theme } from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Segmented } from "../interactive-ui";
 import "./board.css";
 import { useMobile } from "../lib/use-mobile";
 
@@ -63,7 +65,6 @@ export function BoardView<T>(props: {
   loading?: boolean;
   emptyText?: string;
 }) {
-  const { token } = theme.useToken();
   const grouped = new Map<string, T[]>(
     props.columns.map((c) => [c.value, [] as T[]]),
   );

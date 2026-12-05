@@ -1,18 +1,10 @@
+import { Alert, Space, Typography } from "../display-ui";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Space,
-  Switch,
-  Tabs,
-  Typography,
-} from "antd";
+import { Tabs } from "../interactive-ui";
+import { Form, Input, InputNumber, Select, Switch } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { useCabinetIdentity } from "../lib/identity";
 import { apiFetch } from "../lib/api";
 type Category = {

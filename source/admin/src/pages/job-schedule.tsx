@@ -1,3 +1,4 @@
+import { Alert, Space, Typography } from "../display-ui";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
 import { ConfigurableTable } from "../components/configurable-table";
@@ -5,17 +6,8 @@ import { taskAssigneeOptions } from "./task-assignees";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Space,
-  Typography,
-} from "antd";
+import { Checkbox, Form, Input, InputNumber, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 type Row = Record<string, unknown>;

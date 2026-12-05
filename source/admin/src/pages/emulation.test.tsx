@@ -45,7 +45,7 @@ it("снятие роли: крестик на теге открывает мо�
   render(<EmulationPage />);
   await screen.findByText("Тестовый сотрудник");
   // Закрываемый тег роли сотрудника.
-  fireEvent.click(document.querySelector(".ant-tag-close-icon")!);
+  fireEvent.click(document.querySelector(".cabinet-tag-remove")!);
   const dialog = await screen.findByRole("dialog", { name: "Снять роль" });
   expect(within(dialog).getByText(/Снять роль «Исполнитель» с персоны «Тестовый сотрудник»/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Снять роль" }));
@@ -72,7 +72,7 @@ it("ошибка снятия роли видна, модалка остаётс
  });
   render(<EmulationPage />);
   await screen.findByText("Тестовый сотрудник");
-  fireEvent.click(document.querySelector(".ant-tag-close-icon")!);
+  fireEvent.click(document.querySelector(".cabinet-tag-remove")!);
   const dialog = await screen.findByRole("dialog", { name: "Снять роль" });
   fireEvent.change(within(dialog).getByLabelText("Причина"), { target: { value: "Причина" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Снять роль" }));

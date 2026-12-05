@@ -1,19 +1,13 @@
-import { FilterOutlined } from "@ant-design/icons";
+import { Space, Tag, Typography, Alert } from "../display-ui";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Button,
-  DatePicker,
-  Select,
-  Space,
-  Tag,
-  Typography,
-  Alert,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { DatePicker, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
+import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
 import type { AuditEntryJson, AuditListResponse } from "../lib/types";
@@ -143,7 +137,7 @@ export function AuditPage() {
 
   return (
     <PageLayout title="Журнал действий" filters={<Space wrap>
-        <Select prefix={<FilterOutlined aria-hidden />}
+        <Select prefix={<ListFilter aria-hidden />}
           allowClear
           placeholder="Тип сущности"
           style={{ width: 200 }}

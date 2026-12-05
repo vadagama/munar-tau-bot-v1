@@ -1,12 +1,19 @@
+*, *::before, *::after { box-sizing: border-box; }
 /* Общий сброс внешнего отступа браузера для всех экранов кабинета. */
 body {
   margin: 0;
+  font: 14px/1.55 var(--font-sans);
+  color: var(--color-foreground);
+  background: var(--color-background);
 }
 
 /* Поле токена провайдера: маскировка CSS вместо type="password". Менеджеры
    паролей не считают такое поле паролем и не предлагают сгенерировать пароль.
-   Класс вешается на обёртку AntD Input (с suffix он не попадает на сам input),
+   Класс вешается на обёртку поля (с suffix он не попадает на сам input),
    поэтому маскируем вложенный input. */
 .assistant-secret-masked input {
   -webkit-text-security: disc;
 }
+
+:where(input, textarea, select, button) { font-family: inherit; }
+:where(a) { color: var(--color-primary); }

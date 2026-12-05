@@ -1,6 +1,7 @@
+import { Alert, List, Space, Spin, Typography } from "../display-ui";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect,useRef,useState } from "react";
-import { Alert,List,Space,Spin,Typography } from "antd";
+
 import { DetailSection } from "../components/detail-section";
 import { apiFetch } from "../lib/api";
 import { pollDate,type PollSummary,type PollView } from "./poll-types";

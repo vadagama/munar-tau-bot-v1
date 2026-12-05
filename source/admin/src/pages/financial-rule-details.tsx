@@ -1,4 +1,5 @@
-import { List, Typography } from "antd";
+import { List, Typography } from "../display-ui";
+
 type Row = Record<string, unknown>;
 export const financialDocumentKinds: Record<string, string> = { act: "Акт", work_report: "Отчёт работы", invoice: "Счёт", receipt: "Квитанция", decision_basis: "Основание решения", instruction: "Инструкция", financial_report: "Финансовый отчёт", other: "Другой документ" };
 export function FinancialRuleDetails({ rule, buildings = [] }: { rule: Row; buildings?: Row[] }) {

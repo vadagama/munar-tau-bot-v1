@@ -1,11 +1,14 @@
+import { Card, Space } from "../display-ui";
 import { DiscardChangesDialog } from "../components/discard-changes-dialog";
 import { PageControlsContext } from "../components/page-controls";
 import { createContext, useEffect, useState, type ReactNode } from "react";
-import { Button, Card, ConfigProvider, Drawer, Space } from "antd";
+import { UiSettingsProvider } from "../components/ui-settings";
+import { Drawer } from "../interactive-ui";
+import { Button } from "../components/cabinet-button";
 
 import { useMobile } from "../lib/use-mobile";
 import { MobileActionContext } from "../components/mobile-action-context";
-import { ArrowLeftOutlined } from "@ant-design/icons";
+import { ArrowLeft } from "lucide-react";
 
 export const CARD_DRAWER_WIDTH = "min(960px, 100vw)";
 type Editor = { id: string; full: boolean; cancel: () => void; busy: () => boolean };
@@ -50,7 +53,7 @@ export function CardDrawer(props: {
           }} />
         <div ref={setHost} />
         <div hidden={!!editor?.full}>
-          <ConfigProvider componentDisabled={!!editor || !!props.closeDisabled}>{props.children}</ConfigProvider>
+          <UiSettingsProvider componentDisabled={!!editor || !!props.closeDisabled}>{props.children}</UiSettingsProvider>
         </div>
       </DrawerActionContext.Provider>
       </MobileActionContext.Provider>
@@ -63,7 +66,7 @@ export function CardDrawer(props: {
     {typeof props.footer === "function" ? props.footer(close) : props.footer}
   </Card> : null;
   return (
-    <Drawer rootClassName="cabinet-card-drawer" closeIcon={mobile ? <ArrowLeftOutlined aria-label="Назад" /> : undefined} open={props.open} title={props.title} width={mobile || expanded ? "100vw" : CARD_DRAWER_WIDTH}
+    <Drawer closable={mobile || !!editor} rootClassName="cabinet-card-drawer" closeIcon={mobile ? <ArrowLeft aria-label="Назад" /> : undefined} open={props.open} title={props.title} width={mobile || expanded ? "100vw" : CARD_DRAWER_WIDTH}
       onClose={close} keyboard={!props.closeDisabled} maskClosable={!props.closeDisabled}
       afterOpenChange={(open) => { if (!open) setDiscard(false); }}
       extra={editor || mobile ? null : <Space><Button aria-label={expanded ? "Свернуть карточку" : "Развернуть карточку"} onClick={() => setExpanded(!expanded)}>{expanded ? "Свернуть" : "Развернуть"}</Button><Button disabled={props.closeDisabled} onClick={close}>Закрыть карточку</Button></Space>} footer={mobile ? <>

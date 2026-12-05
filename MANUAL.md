@@ -14,6 +14,10 @@ npm run dev --prefix source -w resident
 
 Кабинет сотрудника доступен на http://localhost:5173, жителя на http://localhost:5174.
 
+## Storybook
+
+Из каталога `source` запустите `npm run storybook` и откройте [каталог компонентов](http://localhost:6006). Данные в историях демонстрационные. В панели Accessibility отображаются результаты проверки выбранной истории. Команда `npm run build-storybook` собирает статический каталог в `source/ui/storybook-static`.
+
 ## macOS и Android
 
 Нужны Node.js 22+, Python 3, Go 1.26+, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio.

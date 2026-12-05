@@ -1,5 +1,7 @@
-import { Button, DatePicker, Input, Space } from "antd";
-import type { DatePickerProps, InputProps } from "antd";
+import { Space } from "../display-ui";
+import { DatePicker, Input } from "../forms-ui";
+import { Button } from "./cabinet-button";
+import type { DatePickerProps, InputProps } from "../forms-ui";
 import dayjs, { type Dayjs } from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";

@@ -1,18 +1,11 @@
+import { Alert, Space, Typography } from "../display-ui";
 import { CardDrawer } from "./card-drawer";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Space,
-  Typography,
-} from "antd";
+import { Form, Input, InputNumber, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 interface Rule {
@@ -164,7 +157,11 @@ export function TimeRulesPage() {
           },
         ]}
       />
-      <CardDrawer open={!!selected} title={selected ? names[selected.key] ?? selected.key : "Регламент"} onClose={() => setSelected(null)}>
+      <CardDrawer open={!!selected} title={selected ? names[selected.key] ?? selected.key : "Регламент"} onClose={() => setSelected(null)}
+        footer={selected && selected.key !== "digest_time" && <Button onClick={() => {
+          setSelected(null);
+          editRule(selected);
+        }}>Новая версия</Button>}>
         {selected && renderDetails(selected)}
       </CardDrawer>
       <CardDrawer

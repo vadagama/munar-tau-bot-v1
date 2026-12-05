@@ -1,5 +1,7 @@
+import { Alert, List, Space, Spin, Tag, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, List, Select, Space, Spin, Tag, Typography } from "antd";
+import { Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DetailSection } from "../components/detail-section";

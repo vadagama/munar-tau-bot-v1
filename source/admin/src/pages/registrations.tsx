@@ -1,5 +1,6 @@
+import { Alert, Card, Descriptions, Space, Spin, Tag, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
-import { FilterOutlined } from "@ant-design/icons";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { REGISTRATION_REVIEWER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
@@ -9,21 +10,9 @@ import { PageLayout } from "../components/page-layout";
 import { TelegramHandle } from "../components/telegram-handle";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Card,
-  Descriptions,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Spin,
-  Tag,
-  Timeline,
-  Typography,
-} from "antd";
+import { Modal, Timeline } from "../interactive-ui";
+import { Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 import { BoardView, ViewToggle, useBoardView } from "./board";
@@ -231,7 +220,7 @@ export function RegistrationsPage() {
         <Select aria-label="Тип анкеты" value={registrationKind ?? undefined} allowClear placeholder="Все анкеты"
           options={[{ value: "primary", label: "Регистрации" }, { value: "binding", label: "Привязки помещений" }]}
           onChange={value => { const next = new URLSearchParams(routeQuery); if (value) next.set("kind", value); else next.delete("kind"); setRouteQuery(next); }} />
-        <Select prefix={<FilterOutlined aria-hidden />}
+        <Select prefix={<ListFilter aria-hidden />}
           aria-label="Состояние анкеты"
           allowClear
           placeholder="Все состояния"

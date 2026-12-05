@@ -1,5 +1,7 @@
+import { Alert, Space, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Select, Space, Typography } from "antd";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { CardDrawer } from "./card-drawer";
 import { ActionPanel } from "./action-panel";

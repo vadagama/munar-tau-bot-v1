@@ -1,17 +1,10 @@
+import { Alert, List, Space, Typography } from "../display-ui";
 import { DrawerActionContext } from "./card-drawer";
 import { ActionPanel } from "./action-panel";
 import { useContext, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Typography,
-  theme,
-} from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 export function TaskProblems(
@@ -20,7 +13,6 @@ export function TaskProblems(
   const logs = (task.log as Row[]) ?? [],
     problems = logs.filter((l) => (l.meta as Row)?.action === "found_problem");
   const editing = !!useContext(DrawerActionContext)?.editor;
-  const { token } = theme.useToken();
   const [selected, setSelected] = useState<Row | null>(null),
     [choices, setChoices] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),

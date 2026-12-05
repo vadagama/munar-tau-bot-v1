@@ -18,7 +18,7 @@ it("ищет очереди по зданию, фильтрует по сост�
   await waitFor(() => expect(screen.getByLabelText("Поиск очередей")).toHaveValue("108/2"));
   fireEvent.change(screen.getByLabelText("Поиск очередей"), { target: { value: "" } });
   fireEvent.mouseDown(screen.getByLabelText("Наличие зданий", { selector: "input" }));
-  fireEvent.click(await screen.findByText("Без зданий", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(await screen.findByText("Без зданий", { selector: ".field-select-item-option-content" }));
   expect(screen.queryByText("107/1")).toBeNull();
   expect(screen.queryByText("108/2")).toBeNull();
   expect(screen.getByRole("button", {name:"5-я очередь"})).toBeVisible();

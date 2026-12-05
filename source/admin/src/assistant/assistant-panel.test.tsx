@@ -200,7 +200,7 @@ it("свёрнутая панель (сохранённый выбор) без �
   await waitFor(() => expect(FakeWebSocket.last().sent.length).toBeGreaterThan(0));
   acceptAuth(FakeWebSocket.last());
   // Пустого тела нет — свёрнутая панель это только шапка с кнопкой.
-  await waitFor(() => expect(document.querySelector(".ant-card-body")).toHaveStyle({ display: "none" }));
+  await waitFor(() => expect(document.querySelector("[data-slot=card-content]")).toHaveStyle({ display: "none" }));
   fireEvent.click(screen.getByRole("button", { name: "Развернуть" }));
   expect(screen.getByLabelText("Вопрос ассистенту")).toBeEnabled();
   expect(localStorage.getItem("assistant.panel.open")).toBe("1");

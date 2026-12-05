@@ -1,7 +1,9 @@
+import { Alert, Card, Space, Typography } from "../display-ui";
 import { TelegramText } from "../components/telegram-text";
 import type { InlineButton } from "../../../core/src/bot/keyboard";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Input, Space, Typography, Select } from "antd";
+import { Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 interface SimulatorReply {
   bot?: "worker";

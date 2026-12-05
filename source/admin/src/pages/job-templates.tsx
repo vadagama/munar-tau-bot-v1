@@ -1,5 +1,6 @@
+import { Alert, List, Space, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
-import { FilterOutlined } from "@ant-design/icons";
+import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { DeadlineInput } from "../components/deadline-input";
@@ -13,19 +14,10 @@ import { CardDrawer } from "./card-drawer";
 import { JobSchedule } from "./job-schedule";
 import { DocumentRuleFields } from "./document-rule-fields";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Collapse,
-  Form,
-  Input,
-  List,
-  Select,
-  Space,
-  Typography,
-  theme,
-} from "antd";
+import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Collapse } from "../interactive-ui";
+import { Checkbox, Form, Input, Select } from "../forms-ui";
+import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { OSI_PRESETS, type TemplatePreset } from "./job-template-presets";
 type Row = Record<string, unknown>;
@@ -33,7 +25,6 @@ const required = [{ required: true, message: "Заполните поле" }];
 export function JobTemplates(
   { onCreated }: { onCreated: (taskId: string) => void },
 ) {
-  const { token } = theme.useToken();
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<string>();
   const [from, setFrom] = useState("");
@@ -174,7 +165,7 @@ export function JobTemplates(
       filters={<Space wrap>
         <PageSearch aria-label="Поиск шаблонов заданий" placeholder="Название или описание"
           value={search} onChange={event => setSearch(event.target.value)} style={{ width: 280, maxWidth: "100%" }} />
-        <Select prefix={<FilterOutlined aria-hidden />} aria-label="Состояние шаблона" placeholder="Все состояния" allowClear
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Состояние шаблона" placeholder="Все состояния" allowClear
           value={stateFilter} onChange={setStateFilter} style={{ width: 230 }}
           options={[{ value: "active", label: "Действующие" }, { value: "inactive", label: "Неактивные" }]} />
         <FilterDate label="Дата создания с" title="Дата создания с (Алматы)"
