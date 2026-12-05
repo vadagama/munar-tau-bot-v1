@@ -55,17 +55,26 @@ async function notifyRegistrationReviewers(exec: DbExecutor, row: Row, fullName:
         registrationAccess: { premisesId: row.premises_id ? String(row.premises_id) : null, role: stage } });
   }
 }
+/** Снимок явного согласия, установленный сервером после проверки версии условий. */
+interface RegistrationConsent {
+  version: string;
+  acceptedAt: string;
+}
+
 /** Предложение исправлений не меняет действующие person/profile до одобрения. */
 export async function reviseRegistration(
-  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row,
+  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row, consent?: RegistrationConsent,
 ): Promise<Row> {
   if (row.superseded_by || row.state === "withdrawn" || (row.total_due_at && row.state !== "approved") ||
     !["approved", "pending_review", "need_clarification", "rejected"].includes(String(row.state)))
     throw new ApiError("INVALID_TRANSITION");
   if (!Number.isInteger(input.expected_version) || input.expected_version !== row.version)
     throw new ApiError("CONCURRENT_MODIFICATION");
-  const draft = { ...jsonValue<Row>(row.draft), full_name: text(input, "full_name"),
-    phone_e164: normalizePhone(input.phone_e164), language: input.language };
+  const draft = {
+    ...jsonValue<Row>(row.draft), full_name: text(input, "full_name"),
+    phone_e164: normalizePhone(input.phone_e164), language: input.language,
+    ...(consent ? { consent: true, terms_version: consent.version, consent_at: consent.acceptedAt } : {}),
+  };
   if (!["ru", "kk"].includes(String(draft.language))) throw new ApiError("VALIDATION_FAILED");
   const premises = row.premises_id ? await getPremises(exec, String(row.premises_id)) : null;
   const stage = row.review_stage === "owner" && row.state !== "approved" && !row.confirmed_draft
@@ -87,6 +96,7 @@ export async function submitRegistration(
   actor: Actor | null,
   input: Row,
   telegramId?: string,
+  consent?: RegistrationConsent,
 ): Promise<Row> {
   const fullName = text(input, "full_name"),
     phone = normalizePhone(input.phone_e164);
@@ -99,6 +109,11 @@ export async function submitRegistration(
     );
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
+    const draft = {
+      full_name: fullName, phone_e164: phone, language: input.language, consent: true,
+      terms_version: consent?.version ?? "registration-v1",
+      ...(consent ? { consent_at: consent.acceptedAt } : {}),
+    };
     const adminSubmission = input.person_id !== undefined;
     // Анкета-минимум (REG-01): заявитель может подать анкету без помещения и
     // роли; заявка от сотрудника всегда привязана к помещению реестра.
@@ -156,7 +171,7 @@ export async function submitRegistration(
       );
       if (!existing || existing.is_test !== (actor?.person.isTest ?? false))
         throw new ApiError("NOT_FOUND");
-      return reviseRegistration(deps, exec, actor, existing, input);
+      return reviseRegistration(deps, exec, actor, existing, input, consent);
     }
     // Сериализация по Telegram закрывает гонку между диалогами и API. Индекс — второй заслон.
     if (!hasPremises) {
@@ -181,7 +196,7 @@ export async function submitRegistration(
       if (closed) {
         const [reopened] = await exec.query<Row>(
           "update registration set draft=$2::text::jsonb,state='pending_review',withdrawn_at=null,confirmed_draft=null,reactivating=(person_id is not null),review_stage=$3,decided_reason=null,stage_due_at=null,total_due_at=null,overdue_at=null where id=$1 returning *",
-          [closed.id, JSON.stringify({ full_name: fullName, phone_e164: phone, language: input.language, consent: true, terms_version: "registration-v1" }), stage],
+          [closed.id, JSON.stringify(draft), stage],
         );
         const due = await startTimer(exec, "registration_stage", String(closed.id), stage);
         await exec.query("update registration set stage_due_at=$2 where id=$1", [closed.id, due.toISOString()]);
@@ -200,13 +215,7 @@ export async function submitRegistration(
       values ($1,$2::text::jsonb,$3,$4,$5,$6,$7,$8,$9) returning *`,
       [
         personId,
-        JSON.stringify({
-          full_name: fullName,
-          phone_e164: phone,
-          language: input.language,
-          consent: true,
-          terms_version: "registration-v1",
-        }),
+        JSON.stringify(draft),
         premises?.id ?? null,
         premises ? input.role : null,
         adminSubmission ? "admin" : "bot",

@@ -111,6 +111,7 @@ ADR фиксируют решения об аутентификации и ра�
 
 [ADR-022. Клиенты жителя и сотрудника](decisions/022-local-client-apps.md)
 - [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md).
+- [ADR-024. Регистрация жителя до появления профиля](decisions/024-resident-registration-session.md).
 
 [Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)
 

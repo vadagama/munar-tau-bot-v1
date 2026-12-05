@@ -20,7 +20,7 @@ export interface AccessSessionRecord {
 export type SessionCheck = { ok: true } | { ok: false; reason: string };
 
 /** Проверка пределов сеанса на момент now. Чистая функция — тесты таблицей. */
-export function checkSessionLimits(session: AccessSessionRecord, now: Date): SessionCheck {
+export function checkSessionLimits(session: Pick<AccessSessionRecord, "startedAt" | "lastActivityAt" | "revokedAt">, now: Date): SessionCheck {
   if (session.revokedAt !== null) {
     return { ok: false, reason: "Сеанс завершён (отзыв)" };
   }

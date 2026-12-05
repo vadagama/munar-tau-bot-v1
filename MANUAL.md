@@ -58,6 +58,12 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 
 [Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
 
+## Регистрация жителя в APK
+
+Перед включением маршрута на стенде примените миграцию `20261206090000_resident_registration_sessions.sql`. Для подачи и исправления анкеты задайте в окружении функции API `RESIDENT_REGISTRATION_TERMS_VERSION`, `RESIDENT_REGISTRATION_TERMS_RU` и `RESIDENT_REGISTRATION_TERMS_KK`. Это версия и полные тексты условий ОСИ. Для проверок с синтетическими аккаунтами используйте явно обозначенный тестовый текст только в изолированной среде. Для реальных данных требуются утверждённые ОСИ тексты на обоих языках.
+
+[Приёмка регистрации жителя](docs/specs/SPEC-0002-resident-apk-parity/verification.md).
+
 ## Проверки
 
 - Установка: `npm ci --prefix source`
