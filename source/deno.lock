@@ -6269,6 +6269,7 @@
             "npm:@types/react-dom@^18.3.1",
             "npm:@types/react@^18.3.12",
             "npm:@vitejs/plugin-react@^4.3.4",
+            "npm:@wailsio/runtime@3.1.0",
             "npm:antd@^5.21.0",
             "npm:jsdom@^25.0.1",
             "npm:react-dom@^18.3.1",
@@ -6309,6 +6310,20 @@
         "packageJson": {
           "dependencies": [
             "npm:qrcode@^1.5.4",
+            "npm:vite@^7.3.7"
+          ]
+        }
+      },
+      "resident": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@supabase/supabase-js@^2.47.0",
+            "npm:@types/react-dom@^18.3.1",
+            "npm:@types/react@^18.3.12",
+            "npm:@vitejs/plugin-react@^4.3.4",
+            "npm:react-dom@^18.3.1",
+            "npm:react@^18.3.1",
+            "npm:typescript@^5.6.3",
             "npm:vite@^7.3.7"
           ]
         }

@@ -70,7 +70,7 @@ const TASK_DONE_STATES = ["accepted_admin", "canceled"];
 const overdue = (t: Task) =>
   new Date(t.due_at).getTime() < Date.now() &&
   !TASK_DONE_STATES.includes(t.state);
-export function TasksPage() {
+export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const { identity, roles } = useCabinetIdentity();
   const { token } = theme.useToken();
@@ -116,7 +116,7 @@ export function TasksPage() {
     setError(null);
     if (!preserveCard) setCard(null);
     try {
-      const result = await apiFetch<{ items: Task[] }>("/v1/tasks");
+      const result = await apiFetch<{ items: Task[] }>(mine ? "/v1/tasks?mine=1" : "/v1/tasks");
       if (current === generation.current) setRows(result.items);
     } catch (e) {
       if (current === generation.current) {
@@ -526,7 +526,7 @@ export function TasksPage() {
           </DetailSection>
   );
   return (
-    <PageLayout title="Все задания"
+    <PageLayout title={mine ? "Мои задания" : "Все задания"}
       extra={<ViewToggle kind={view} onChange={setView} />}
       actions={manager ? <Button type="primary" onClick={() => void newTask()}>Создать задание</Button> : null}
       filters={<ListFilters dateLabels={["Дата создания с", "Дата создания по"]}

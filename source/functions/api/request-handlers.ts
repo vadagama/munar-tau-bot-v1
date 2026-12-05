@@ -56,6 +56,16 @@ function route(
   };
 }
 export const REQUEST_ROUTES: Route[] = [
+  route("GET", "/v1/resident/requests", async (ctx) => {
+    const cursor = ctx.url.searchParams.get("cursor");
+    const rows = await listRequests(deps(ctx), ctx.actor, { cursor }, true);
+    return { body: {
+      items: rows.map(({ id, number, description, state, created_at }) => ({
+        id, number, description, state, created_at,
+      })),
+      next_cursor: rows.length === 100 ? btoa(String((cursor ? Number(atob(cursor)) : 0) + 100)) : null,
+    } };
+  }),
   route("POST", "/v1/requests/staff/search", async ctx => ({body: await listStaffRequests(ctx.deps.db,ctx.actor,ctx.body)})),
   route("GET", "/v1/requests/:id/timeline/:section", async ctx => ({body: await staffTimeline(ctx.deps.db,ctx.actor,ctx.params.id!,ctx.params.section as TimelineSection,Number(ctx.url.searchParams.get("page")??0))})),
   route("POST", "/v1/requests/:id/read", async ctx => {

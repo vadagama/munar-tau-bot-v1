@@ -45,7 +45,7 @@ async function accessToken(): Promise<string | null> {
 /** 401 от API — сеанс недействителен: выход на /login (Task 6). */
 async function signOutAndRedirect(): Promise<void> {
   const supabase = getSupabase();
-  await supabase?.auth.signOut();
+  await supabase?.auth.signOut({ scope: "local" });
   window.location.assign("/login");
 }
 

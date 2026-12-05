@@ -7,15 +7,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export async function signInWithTelegram(
   supabase: SupabaseClient,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase.auth.signInWithOAuth({
+  const scheme = import.meta.env.VITE_NATIVE_SCHEME as string | undefined;
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "custom:telegram",
     options: {
       // Возврат в кабинет после аутентификации (Cloudflare Pages, ADR-002).
-      redirectTo: window.location.origin,
+      redirectTo: scheme ? scheme + "://auth/callback" : window.location.origin,
+      skipBrowserRedirect: Boolean(scheme),
     },
   });
   if (error) {
     return { ok: false, error: error.message };
+  }
+  if (scheme && data.url) {
+    try {
+      const { Call } = await import("@wailsio/runtime");
+      await Call.ByName("munartau.local/client/shell.Login.Open", data.url);
+    } catch {
+      return { ok: false, error: "Не удалось открыть браузер для входа через Telegram" };
+    }
   }
   // Браузер уходит на Supabase Auth → Telegram; сюда возвращается после входа.
   return { ok: true };

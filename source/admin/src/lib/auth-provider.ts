@@ -8,6 +8,7 @@ import type { AuthProvider } from "@refinedev/core";
 import { ApiClientError, apiFetch } from "./api";
 import { appEnv } from "./env";
 import { getSupabase } from "./supabase";
+import { logout } from "./logout";
 import { signInWithTelegram } from "./telegram-auth";
 import type { MeResponse } from "./types";
 
@@ -50,16 +51,7 @@ export const authProvider: AuthProvider = {
 
   /** Выход: отзыв собственного сеанса (AUTH-06, план VS-1) + signOut. */
   async logout() {
-    try {
-      const me = await apiFetch<MeResponse>("/v1/meta/me");
-      await apiFetch(`/v1/admin/sessions/${me.session.id}/revoke`, {
-        method: "POST",
-        body: { reason: "Выход из кабинета" },
-      });
-    } catch {
-      // Сеанс мог истечь или API недоступен — всё равно завершаем вход.
-    }
-    await getSupabase()?.auth.signOut();
+    await logout();
     return { success: true, redirectTo: "/login" };
   },
 

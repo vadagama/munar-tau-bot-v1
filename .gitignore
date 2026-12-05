@@ -9,3 +9,6 @@ dist/
 # Скриншоты-капчуры impeccable (ревью-артефакты остаются локальными)
 **/.impeccable/**/review/
 **/.impeccable/**/critique/capture-*.png
+source/.local-stack/
+**/supabase/.branches/
+source/native/bin/
