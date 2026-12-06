@@ -120,7 +120,7 @@ function harness(
       }
       if (sql.startsWith("select * from premises where id=$1")) {
         return Promise.resolve([
-          { id: "p1", is_test: false, building_id: "b1" },
+          { id: "p1", is_test: false, building_id: "b1", status: "active" },
         ] as T[]);
       }
       if (

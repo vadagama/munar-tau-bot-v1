@@ -1,3 +1,4 @@
+import { disputableConnection, disputeResidentConnection } from "../domains/registrations/connection-dispute.ts";
 import { lockAudience } from "../domains/registry/audience-lock.ts";
 import { buildingHints,houseChoice,premiseChoice,premiseHints,validHouseChoice,validPremiseChoice } from "./building-hints.ts";
 import { navigationReply } from "./navigation.ts";
@@ -384,9 +385,11 @@ export async function registrationStep(
         });
       }
       const rows = await exec.query<Row>(
-        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(select r.id from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state='approved' order by created_at desc limit 1) as registration_id
+        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(${disputableConnection}) as can_dispute
         from connection c join premises p on p.id=c.premises_id join person n on n.id=c.person_id where c.role<>'owner' and c.status='active' and n.is_test=$2
-        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')`,
+        and p.is_test=$2 and p.status='active'
+        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')
+        order by p.number,c.id`,
         [actor.person.id, actor.person.isTest],
       );
       const invites = await exec.query<Row>(
@@ -399,8 +402,7 @@ export async function registrationStep(
         return message(deps.templates, L, "registration.vydannyh_dostupov_net");
       }
       state.access_options = rows.map((r) => String(r.id));
-      const disputeRefs = rows.map((r) => r.registration_id).filter(Boolean);
-      state.dispute_options = disputeRefs.map(String);
+      state.dispute_connection_options = rows.map(r => r.can_dispute ? String(r.id) : null);
       state.invite_options = invites.map((r) => String(r.id));
       const blocks: string[] = [];
       const buttons: InlineButton[][] = [];
@@ -567,14 +569,17 @@ export async function registrationStep(
       if (!parts[1]) {
         const persons = await exec.query<Row>(
           `select n.id, n.full_name from invite i
-          join profile pr on pr.id = i.used_by_profile
+          join profile pr on pr.id = i.used_by_profile and pr.archived_at is null
           join person n on n.id = pr.person_id
-          where i.created_by = $1 and i.status = 'used' and n.status = 'active' and n.is_test = $2
-          and not exists (
-            select 1 from connection c
-            join connection o on o.premises_id = c.premises_id
-              and o.person_id = $1 and o.role = 'owner' and o.status = 'active'
-            where c.person_id = n.id and c.status = 'active'
+          where i.created_by = $1 and i.status = 'used' and i.premises_id is null
+          and n.status = 'active' and n.is_test = $2 and n.id <> $1
+          and exists (
+            select 1 from connection o join premises p on p.id=o.premises_id
+            where o.person_id = $1 and o.role = 'owner' and o.status = 'active'
+              and p.is_test=$2 and p.status='active' and not exists (
+                select 1 from connection c where c.premises_id=o.premises_id
+                  and c.person_id=n.id and c.status='active'
+              )
           )
           group by n.id, n.full_name order by n.full_name`,
           [actor.person.id, actor.person.isTest],
@@ -863,6 +868,20 @@ export async function registrationStep(
         ? "reject"
         : "dispute";
       const reason = parts.slice(2).join(" ");
+      const connectionOptions = state.dispute_connection_options as (string | null)[] | undefined;
+      const connectionTarget = decision === "dispute" && connectionOptions
+        ? connectionOptions.find(id => id === parts[1]) ?? connectionOptions[Number(parts[1]) - 1]
+        : null;
+      if (connectionTarget) {
+        if (!reason) {
+          state.reason_action = "connection_dispute";
+          state.reason_id = connectionTarget;
+          state.step = "reason_prompt";
+          return save(reasonPromptText(deps.templates, L));
+        }
+        await disputeResidentConnection(d, actor, connectionTarget, reason);
+        return save(message(deps.templates, L, "registration.reshenie_sohraneno"));
+      }
       const target = ref([
         state.pending_options as string[],
         state.dispute_options as string[],
@@ -1622,6 +1641,8 @@ export async function registrationStep(
         for (const key of Object.keys(state)) delete state[key];
         if (action === "revoke") {
           await revokeOwnConnection(d, actor, target, reason);
+        } else if (action === "connection_dispute") {
+          await disputeResidentConnection(d, actor, target, reason);
         } else {
           await reviewRegistration(
             d,

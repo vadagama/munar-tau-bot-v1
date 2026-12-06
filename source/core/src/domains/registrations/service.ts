@@ -56,7 +56,7 @@ async function notifyRegistrationReviewers(exec: DbExecutor, row: Row, fullName:
   }
 }
 /** Снимок явного согласия, установленный сервером после проверки версии условий. */
-interface RegistrationConsent {
+export interface RegistrationConsent {
   version: string;
   acceptedAt: string;
 }
@@ -164,6 +164,17 @@ export async function submitRegistration(
             String(premises.building_id),
             actor?.person.isTest ?? false,
           );
+    if (premises && actor && !adminSubmission && !input.registration_id) {
+      const [duplicate] = await exec.query<Row>(
+        `select 1 from registration where person_id=$1 and premises_id=$2 and is_test=$3
+          and superseded_by is null and state in ('pending_review','need_clarification','disputed')
+         union all
+         select 1 from connection where person_id=$1 and premises_id=$2 and status='active'
+         limit 1`,
+        [actor.person.id, premises.id, actor.person.isTest],
+      );
+      if (duplicate) throw new ApiError("INVALID_TRANSITION", "Для помещения уже есть действующая связь или анкета на проверке");
+    }
     if (input.registration_id) {
       const [existing] = await exec.query<Row>(
         "select * from registration where id=$1 and telegram_user_id=$2 for update",
@@ -355,13 +366,13 @@ export async function listRegistrations(
   }));
 }
 export async function editRegistration(
-  deps: RegistryDeps, actor: Actor, id: string, input: Row,
+  deps: RegistryDeps, actor: Actor, id: string, input: Row, consent?: RegistrationConsent,
 ): Promise<Row> {
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     const [row] = await exec.query<Row>("select * from registration where id=$1 and person_id=$2 for update", [id, actor.person.id]);
     if (!row || row.is_test !== actor.person.isTest) throw new ApiError("NOT_FOUND");
-    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input });
+    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input }, consent);
   });
 }
 
@@ -785,6 +796,9 @@ export async function acceptInvite(
       "select * from invite where token=$1 for update",
       [token],
     );
+    if (invite?.premises_id === null && invite.status === "used" && invite.used_by_profile === actor.profile.id) {
+      return { status: "used", invite_id: String(invite.id) };
+    }
     if (
       !invite ||
       invite.premises_id !== null ||
@@ -801,6 +815,8 @@ export async function acceptInvite(
     );
     if (creator?.is_test !== actor.person.isTest)
       throw new ApiError("NOT_FOUND");
+    if (invite.created_by === actor.person.id)
+      throw new ApiError("INVALID_TRANSITION", "Собственное приглашение принять нельзя");
     await exec.query(
       "update invite set status='used',used_at=now(),used_by_profile=$2 where id=$1",
       [invite.id, actor.profile.id],
@@ -827,17 +843,32 @@ export async function acceptInvite(
   });
 }
 
+/** Уже поданная анкета или архивный профиль требуют обычного процесса регистрации. */
+export async function inviteNeedsRegistrationReview(exec: DbExecutor, telegramId: string) {
+  const [previous] = await exec.query(
+    `select 1 from registration where telegram_user_id=$1 and premises_id is null and superseded_by is null
+     union all
+     select 1 from profile where telegram_user_id=$1 limit 1`, [telegramId],
+  );
+  return Boolean(previous);
+}
+
 /** ADR-020: по ссылке новый пользователь регистрируется без помещения — связь создаёт собственник через /bind. */
 export async function acceptInviteForNewTelegram(
   deps: RegistryDeps,
   telegramId: string,
   token: string,
   input: Row,
+  options?: { consent: RegistrationConsent; supabaseUserId: string },
 ): Promise<Row> {
   if (input.consent !== true)
     throw new ApiError("VALIDATION_FAILED", "Требуется согласие");
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
+    await exec.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [`registration:${telegramId}`]);
+    if (await inviteNeedsRegistrationReview(exec, telegramId))
+      throw new ApiError("INVALID_TRANSITION", "Проверьте статус существующей анкеты");
+
     const [invite] = await exec.query<Row>(
       "select * from invite where token=$1 and status='active' and expires_at>now() for update",
       [token],
@@ -850,14 +881,15 @@ export async function acceptInviteForNewTelegram(
     );
     if (!creator || creator.is_test !== false)
       throw new ApiError("NOT_FOUND");
+    if (input.language !== "ru" && input.language !== "kk") throw new ApiError("VALIDATION_FAILED");
     const fullName = text(input, "full_name");
     const [person] = await exec.query<Row>(
       "insert into person(full_name,phone_e164) values ($1,$2) returning *",
       [fullName, normalizePhone(input.phone_e164)],
     );
     const [profile] = await exec.query<Row>(
-      "insert into profile(person_id,telegram_user_id,language) values ($1,$2,$3) returning *",
-      [person!.id, telegramId, input.language],
+      "insert into profile(person_id,telegram_user_id,language,supabase_user_id) values ($1,$2,$3,$4) returning *",
+      [person!.id, telegramId, input.language, options?.supabaseUserId ?? null],
     );
     const [registration] = await exec.query<Row>(
       `insert into registration(person_id,draft,source,telegram_user_id,state,checker_id,decided_at,decided_reason,is_test)
@@ -869,6 +901,7 @@ export async function acceptInviteForNewTelegram(
           phone_e164: normalizePhone(input.phone_e164),
           language: input.language,
           consent: true,
+          ...(options ? { terms_version: options.consent.version, consent_at: options.consent.acceptedAt } : {}),
         }),
         telegramId,
         invite.created_by,
@@ -934,6 +967,8 @@ export async function bindResident(
     if (personId === actor.person.id)
       throw new ApiError("NOT_FOUND", "Себя привязать нельзя");
     const premises = await getPremises(exec, text(input, "premises_id"));
+    if (premises.is_test !== actor.person.isTest || premises.status !== "active")
+      throw new ApiError("NOT_FOUND");
     await activeOwner(exec, actor, String(premises.id));
     validateConnectionRole(String(premises.kind), role);
     if (role === "owner")
@@ -944,8 +979,8 @@ export async function bindResident(
       `select n.id from person n
       where n.id=$1 and n.status='active' and n.is_test=$2
       and exists(
-        select 1 from invite i join profile pr on pr.id=i.used_by_profile
-        where i.created_by=$3 and i.status='used' and pr.person_id=n.id) for update`,
+        select 1 from invite i join profile pr on pr.id=i.used_by_profile and pr.archived_at is null
+        where i.created_by=$3 and i.status='used' and i.premises_id is null and pr.person_id=n.id) for update`,
       [personId, actor.person.isTest, actor.person.id],
     );
     if (!invited)

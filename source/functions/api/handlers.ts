@@ -12,6 +12,8 @@ import { INCIDENT_ROUTES } from "./incident-handlers.ts";
 import { NOTIFICATION_ROUTES } from "./notification-handlers.ts";
 import { REQUEST_ROUTES } from "./request-handlers.ts";
 import { TASK_ROUTES } from "./task-handlers.ts";
+import { RESIDENT_ACCESS_ROUTES } from "./resident-accesses.ts";
+import { RESIDENT_PREMISES_ROUTES } from "./resident-premises.ts";
 import { REGISTRY_ROUTES } from "./registry-handlers.ts";
 // Маршруты VS-1 (LLD-03 §3.1, §3.13–3.14, §3.16). Каждому маршруту — действие
 // PDP и актор оценки: effective — бизнес-действия (под эмуляцией — персона),
@@ -546,6 +548,8 @@ export const ROUTES: readonly Route[] = [
   ...NOTIFICATION_ROUTES,
   ...TEMPLATE_ROUTES,
   ...REGISTRY_ROUTES,
+  ...RESIDENT_PREMISES_ROUTES,
+  ...RESIDENT_ACCESS_ROUTES,
   ...REQUEST_ROUTES,
   ...TASK_ROUTES,
   ...INCIDENT_ROUTES,

@@ -1181,3 +1181,28 @@ Deno.test("регистрация жителя доступна до профи�
   activeIdentity = false;
   assertEquals((await call(deps, path, { token: jwt })).status, 401);
 });
+
+Deno.test("Список помещений использует реальный профиль и его режим данных", async () => {
+  const { deps, admin } = makeDeps();
+  const sub = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  const personId = crypto.randomUUID();
+  seedIdentity(admin, { sub, sessionId, personId, profileId: crypto.randomUUID(), actor: makeTestActor("executor", []), isTest: true });
+  let scopedReads = 0;
+  deps.db = new class extends MemoryDb {
+    override query<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+      if (sql.includes("join premises p on")) {
+        assertEquals(params, [personId, true]);
+        scopedReads++;
+      }
+      return Promise.resolve([]);
+    }
+  }();
+  const path = "/v1/resident/premises";
+  assertEquals((await call(deps, path)).status, 401);
+  const response = await call(deps, path, { token: await token({ sub, sessionId }) });
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "no-store");
+  assertEquals(await response.json(), { premises: [], applications: [] });
+  assertEquals(scopedReads, 2);
+});
