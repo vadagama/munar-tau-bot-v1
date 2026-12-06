@@ -11,6 +11,7 @@ import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/aut
 import { apiFetch } from "../../admin/src/lib/api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 import { ResidentRequestCard, ResidentRequestForm, type ResidentRequest as Item } from "./request-view";
+import { PremisesInvite, pendingInvite } from "./premises-invite";
 import { ResidentRegistration } from "./registration";
 import "./styles.css";
 
@@ -80,6 +81,7 @@ function App() {
   const [lang, setLang] = useState<Lang>(() => localStorage.getItem("resident-lang") === "kk" ? "kk" : "ru");
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [error, setError] = useState(() => getAuthCallbackError() ? "Telegram: вход отменён / кіру тоқтатылды" : "");
+  const [invite, setInvite] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [hasProfile, setHasProfile] = useState(false);
   const kk = lang === "kk";
@@ -94,16 +96,27 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, [client]);
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem("resident-lang", lang); }, [lang]);
+  async function login() {
+    if (!client) return;
+    setRemoved(false);
+    const result = await signInWithTelegram(client);
+    setError(result.error ?? "");
+  }
   return <div className="resident-ui"><header><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} />
     <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
     {session && <Button variant="outline" onClick={() => void (hasProfile ? logout() : client?.auth.signOut({ scope: "local" }))}>{kk ? "Шығу" : "Выйти"}</Button>}</div></header>
-    {session ? <ResidentRegistration key={session.user.id} lang={lang} onAccessChange={setHasProfile} requests={<Requests lang={lang} />}
+    {session ? <ResidentRegistration key={session.user.id} lang={lang} initialInvite={Boolean(pendingInvite())} onAccessChange={setHasProfile} requests={<Requests lang={lang} />}
       onDeleted={async () => { setRemoved(true); await client?.auth.signOut({ scope: "local" }); }} /> : session === undefined ? <main aria-busy="true">…</main> :
+    invite ? <><PremisesInvite lang={lang} onClose={() => setInvite(false)} onLogin={login} />
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</> :
     <main className="login"><Card><CardContent><h1>{kk ? "Тұрғын кабинеті" : "Кабинет жителя"}</h1>
       <p>{kk ? "ОСИ-ге өтініш жіберіп, оның орындалуын қадағалаңыз." : "Направьте обращение в ОСИ и следите за его выполнением."}</p>
-      <Button disabled={!client} onClick={async () => {
-        if (client) { setRemoved(false); const result = await signInWithTelegram(client); setError(result.error ?? ""); }
-      }}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>
+      <div className="actions">
+        <Button disabled={!client} onClick={() => void login()}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>
+        <Button variant="outline" disabled={!client} onClick={() => { setError(""); setInvite(true); }}>
+          {kk ? "Шақыруды қабылдау" : "Принять приглашение"}
+        </Button>
+      </div>
       {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
       {removed && <p role="status">{kk ? "Сауалнама кері қайтарылды." : "Анкета отозвана."}</p>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</CardContent></Card></main>}</div>;

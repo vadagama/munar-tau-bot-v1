@@ -1,3 +1,5 @@
+import { PremisesInvite } from "./premises-invite";
+import { ResidentPremises } from "./premises";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiClientError, apiFetch } from "../../admin/src/lib/api";
@@ -109,9 +111,10 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange }: {
+export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange, initialInvite }: {
   lang: Lang;
   requests: ReactNode;
+  initialInvite: boolean;
   onDeleted: () => Promise<void>;
   onAccessChange: (hasAccess: boolean) => void;
 }) {
@@ -119,7 +122,9 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
   const [status, setStatus] = useState<RegistrationStatus | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<"sent" | "saved" | null>(null);
-  const [viewProfile, setViewProfile] = useState(false);
+  const [viewInvite, setViewInvite] = useState(() => initialInvite || window.location.hash === "#accept-invite");
+  const [viewProfile, setViewProfile] = useState(() => window.location.hash === "#profile");
+  const [viewPremises, setViewPremises] = useState(() => window.location.hash.startsWith("#premises"));
   const [operation, setOperation] = useState<"submit" | "edit" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
@@ -168,7 +173,9 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
   useEffect(() => {
     function back() {
       setOperation(null);
+      setViewInvite(window.location.hash === "#accept-invite");
       setViewProfile(window.location.hash === "#profile");
+      setViewPremises(window.location.hash.startsWith("#premises"));
     }
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
@@ -216,7 +223,20 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     }
   }
 
-  const showRequests = status?.access && !viewProfile;
+  function openInvite() {
+    window.history.pushState({ residentInvite: true }, "", "#accept-invite");
+    setViewInvite(true);
+  }
+  if (viewInvite) return <PremisesInvite lang={lang} onAccepted={() => void refresh()} onClose={() => {
+    if (window.history.state?.residentInvite) window.history.back();
+    else {
+      window.history.replaceState(null, "", status?.access ? "#requests" : "#profile");
+      setViewProfile(!status?.access);
+      setViewInvite(false);
+    }
+  }} />;
+  const showPremises = status?.access && viewPremises;
+  const showRequests = status?.access && !viewProfile && !showPremises;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -227,19 +247,32 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     {status?.access && <nav className="resident-nav actions" aria-label={words.profile}>
       <Button disabled={busy} variant={showRequests ? "default" : "outline"} aria-current={showRequests ? "page" : undefined}
         onClick={() => {
-          if (viewProfile) window.history.go(operation ? -2 : -1);
+          if (showPremises) {
+            window.history.pushState(null, "", "#requests");
+            setViewPremises(false);
+          } else if (viewProfile) window.history.go(operation ? -2 : -1);
           else if (operation) window.history.back();
         }}>{words.requests}</Button>
+      <Button disabled={busy} variant={showPremises ? "default" : "outline"} aria-current={showPremises ? "page" : undefined}
+        onClick={() => {
+          if (showPremises) return;
+          window.history.pushState(null, "", "#premises");
+          setOperation(null);
+          setViewProfile(false);
+          setViewPremises(true);
+        }}>{lang === "kk" ? "Үй-жайлар" : "Помещения"}</Button>
       <Button disabled={busy} variant={viewProfile ? "default" : "outline"} aria-current={viewProfile ? "page" : undefined}
         onClick={() => {
           if (!viewProfile && !operation) window.history.pushState(null, "", "#profile");
           setError(null);
+          setViewPremises(false);
           setViewProfile(true);
           if (!operation) void refresh();
         }}>{words.profile}</Button>
     </nav>}
     {status?.access && <div hidden={!showRequests}>{requests}</div>}
-    {!showRequests && <main>
+    {showPremises && <ResidentPremises lang={lang} onAcceptInvite={openInvite} />}
+    {!showRequests && !showPremises && <main>
       <h1>{words.profile}</h1>
       {error != null && <Alert variant="destructive"><AlertDescription>{localizedError(error, words)}</AlertDescription></Alert>}
       {notice && <p role="status">{words[notice]}</p>}
@@ -255,6 +288,7 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
           {status?.actions.submit && status.terms && <Button onClick={() => open("submit")}>{words.submit}</Button>}
           {status?.actions.edit && status.terms && <Button onClick={() => open("edit")}>{words.edit}</Button>}
           {status?.actions.delete && <Button variant="outline" onClick={() => open("delete")}>{words.remove}</Button>}
+          <Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
           <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button>
         </div>
       </CardContent></Card>}

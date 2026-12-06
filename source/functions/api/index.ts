@@ -29,6 +29,7 @@ import {
 } from "./http.ts";
 import { matchRoute, type RouteContext } from "./handlers.ts";
 
+import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "./resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "./resident-registration.ts";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
@@ -112,6 +113,10 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
 
     if (path === RESIDENT_REGISTRATION && RESIDENT_REGISTRATION_METHODS.includes(request.method)) {
       return await handleResidentRegistration(request, cabinetOrigin, deps, claims.sub, claims.sessionId);
+    }
+
+    if (request.method === "POST" && (path === INVITE_ACCEPT || path === INVITE_PREVIEW)) {
+      return await handleResidentInvite(request, cabinetOrigin, deps, claims.sub, claims.sessionId, path === INVITE_PREVIEW);
     }
 
     // ── Профиль (вход не выдаёт роль) и сеанс (AUTH-06) ─────────────────────
