@@ -13,6 +13,7 @@ import "./estate-map.css";
 const estateBoundary = "M264 281 L385 236 502 254 621 190 726 451 1364 137 1559 382 1750 390 1890 346 2107 453 2230 602 2540 729 2673 849 2693 1008 2712 1029 2762 1596 2850 1678 2898 1930 2974 2001 2300 1975 1700 1954 1417 1931 1145 1938 1122 1937 1038 1827 933 1600 891 1503 827 1382 728 1195 641 1040 553 888 449 665 319 396 264 281Z";
 
 const sorted = [...mapBuildings].sort((a, b) =>
+  Number(Boolean(b.address)) - Number(Boolean(a.address)) ||
   (a.address || a.code).localeCompare(b.address || b.code, "ru", { numeric: true }));
 
 function labelPosition(points: string) {
@@ -49,7 +50,6 @@ export function EstateMapPage() {
   const query = search.trim().toLowerCase();
   const groups = new Map<string, MapBuilding[]>();
   for (const building of sorted) {
-    if (!query && !building.address) continue;
     if (query && !(building.address + " " + building.code).toLowerCase().includes(query)) continue;
     const house = building.address.split(" ")[0] ?? "";
     const group = groups.get(house) ?? [];
@@ -70,7 +70,7 @@ export function EstateMapPage() {
     <aside aria-label="Корпуса"><div className="estate-map__heading"><strong>Корпуса</strong><Badge variant="secondary">{mapBuildings.length}</Badge></div>
       <Input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Найти корпус" placeholder="Адрес или тех. название"/>
       <nav aria-label="Список корпусов">{[...groups].map(([house, buildings]) => <div key={house}>
-        {house && <h3>Дом {house}</h3>}{buildings.map(({ code, address, points }) => <button key={code} type="button"
+        <h3>{house ? `Дом ${house}` : "По техническому названию"}</h3>{buildings.map(({ code, address, points }) => <button key={code} type="button"
           aria-pressed={selected === code} onClick={() => {
             camera.current?.reveal(labelPosition(points));
             setParams({ corpus: code }, { replace: true });

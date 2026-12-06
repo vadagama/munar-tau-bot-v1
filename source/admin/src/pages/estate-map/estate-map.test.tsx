@@ -24,6 +24,10 @@ it("открывает реальные помещения выбранного 
   const map = () => within(screen.getByRole("group", { name: "Интерактивные контуры корпусов" }));
   const first = "100/7 к.1 · 23F";
   const list = within(screen.getByRole("navigation", { name: "Список корпусов" }));
+  expect(list.getAllByRole("button")).toHaveLength(mapBuildings.length);
+  expect(list.getAllByRole("heading").at(-1)).toHaveTextContent("По техническому названию");
+  fireEvent.click(list.getByRole("button", { name: "21C" }));
+  expect(map().getByLabelText("21C")).toHaveAttribute("aria-current", "true");
   fireEvent.click(list.getByRole("button", { name: /100\/4 к.0.*4G2/ }));
   expect(map().getByLabelText("100/4 к.0 · 4G2")).toHaveAttribute("aria-current", "true");
   fireEvent.click(list.getByRole("button", { name: /100\/7 к.1.*23F/ }));
