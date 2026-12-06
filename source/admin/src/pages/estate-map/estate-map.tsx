@@ -5,8 +5,11 @@ import { Badge, Button, Input } from "@munar/ui";
 import { PageLayout } from "../../components/page-layout";
 import { useCabinetIdentity } from "../../lib/identity";
 import { mapBuildings, type MapBuilding } from "./buildings";
+import neighborhood from "./neighborhood.webp";
 import territory from "./territory.webp";
 import "./estate-map.css";
+
+const estateBoundary = "M264 281 L385 236 502 254 621 190 726 451 1364 137 1559 382 1750 390 1890 346 2107 453 2230 602 2540 729 2673 849 2693 1008 2712 1029 2762 1596 2850 1678 2898 1930 2974 2001 2300 1975 1700 1954 1417 1931 1145 1938 1122 1937 1038 1827 933 1600 891 1503 827 1382 728 1195 641 1040 553 888 449 665 319 396 264 281Z";
 
 const sorted = [...mapBuildings].sort((a, b) =>
   (a.address || a.code).localeCompare(b.address || b.code, "ru", { numeric: true }));
@@ -64,7 +67,10 @@ export function EstateMapPage() {
       <Button variant="outline" size="icon-sm" aria-label="Увеличить" disabled={zoom === 3} onClick={() => setZoom(zoom + .5)}><Plus/></Button>
       <Button variant="outline" size="icon-sm" aria-label="Показать весь ЖК" onClick={() => setZoom(1)}><Maximize/></Button></div></div>
       <div className="estate-map__viewport"><svg ref={drawing} viewBox="115 95 3000 1990" width={zoom * 100 + "%"} height={zoom * 100 + "%"} role="group" aria-label="Интерактивные контуры корпусов">
-        <image href={territory} x="115" y="95" width="3000" height="1990"/>
+        <image href={neighborhood} x="-2354" y="-318" width="7672" height="4288" opacity=".48"/>
+        <defs><clipPath id="estate-boundary"><path d={estateBoundary}/></clipPath></defs>
+        <image clipPath="url(#estate-boundary)" href={territory} x="115" y="95" width="3000" height="1990"/>
+        <path d={estateBoundary} fill="none" stroke="#62676a" strokeOpacity=".68" strokeWidth="4" strokeDasharray="15 9"/>
         {mapBuildings.map(({ code, address, points }) => {
           const label = [address, code].filter(Boolean).join(" · ");
           const { x, y } = labelPosition(points);

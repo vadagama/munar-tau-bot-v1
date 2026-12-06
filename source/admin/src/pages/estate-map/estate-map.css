@@ -1,4 +1,4 @@
-.estate-map { display:grid;grid-template-columns:210px minmax(0,1fr);height:clamp(440px,calc(100dvh - 190px),1020px);overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:var(--radius) }
+.estate-map { display:grid;grid-template-columns:210px minmax(0,1fr);overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:var(--radius) }
 .estate-map aside,.estate-map__viewer { display:flex;flex-direction:column;min-height:0;min-width:0 }
 .estate-map aside { padding:12px;gap:10px;border-right:1px solid var(--border) }
 .estate-map__heading,.estate-map__tools,.estate-map footer,.estate-map nav a { display:flex;align-items:center;justify-content:space-between }
@@ -19,4 +19,12 @@
   .estate-map { grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:max(545px,70dvh) }
   .estate-map aside { border-right:0;border-bottom:1px solid var(--border) }
   .estate-map nav { max-height:80px }
+}
+
+@media(min-width:801px) {
+  .ui-layout:has(> .cabinet-content .estate-map) { height:100dvh }
+  .cabinet-content:has(.estate-map) { flex:1;min-height:0;padding:16px 0 0 !important;display:flex;flex-direction:column }
+  .cabinet-page:has(.estate-map), .cabinet-page__workspace:has(> .estate-map) { flex:1;min-height:0 }
+  .cabinet-page:has(.estate-map) > .cabinet-page__header { padding-inline:24px }
+  .estate-map { flex:1;grid-template-rows:minmax(0,1fr);min-height:440px;border-inline:0;border-radius:0 }
 }
