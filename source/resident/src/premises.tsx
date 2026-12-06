@@ -6,7 +6,7 @@ import { PremisesAccesses } from "./premises-accesses";
 import { PremisesApplication } from "./premises-application";
 import { label, roleLabels, stateLabels } from "../../core/src/locales/registry";
 
-import { address, path, type Lang, type Overview } from "./premises-model";
+import { address, path, premisesCards, type Lang, type Overview } from "./premises-model";
 
 export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAcceptInvite: () => void }) {
   const kk = lang === "kk";
@@ -59,6 +59,7 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
   if (route === "#premises/add" || editId) {
     return <PremisesApplication key={route} lang={lang} id={editId} onClose={close} />;
   }
+  const cards = overview ? premisesCards(overview) : [];
   const date = new Intl.DateTimeFormat(kk ? "kk-KZ" : "ru-KZ", {
     dateStyle: "medium", timeZone: "Asia/Almaty",
   });
@@ -76,24 +77,23 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
       {kk ? "Деректерді жүктеу мүмкін болмады. Қайта көріңіз." : "Не удалось загрузить данные. Повторите попытку."}
     </AlertDescription></Alert>}
     {!error && !overview && <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>}
-    {overview && <>
-      {!overview.premises.length && <p>{kk ? "Расталған үй-жайлар әзірге жоқ." : "Подтверждённых помещений пока нет."}</p>}
-      {overview.premises.length > 0 && <ul>{overview.premises.map(item => <li key={item.id}>
-        <Card><CardContent><strong>{address(item, lang)}</strong><div>{label(roleLabels, item.role, lang)}</div></CardContent></Card>
-      </li>)}</ul>}
-      <h2>{kk ? "Үй-жай сауалнамалары" : "Анкеты помещений"}</h2>
-      {!overview.applications.length && <p>{kk ? "Үй-жай сауалнамалары әзірге жоқ." : "Анкет помещений пока нет."}</p>}
-      {overview.applications.length > 0 && <ul>{overview.applications.map(item => <li key={item.id}>
-        <Card><CardContent>
-          <strong>{address(item, lang)}</strong>
-          <div>{label(roleLabels, item.role, lang)} · {label(stateLabels, item.state, lang)}</div>
-          <time dateTime={item.updated_at}>{date.format(new Date(item.updated_at))}</time>
-          {item.decided_reason && <p>{item.decided_reason}</p>}
-          {item.can_edit && <div><Button variant="outline" onClick={() => open(`applications/${item.id}`)}>
+    {overview && cards.length === 0 && <p>{kk ? "Үй-жайлар әзірге жоқ." : "У вас пока нет помещений."}</p>}
+    {cards.length > 0 && <ul>{cards.map(({ item, application }) => <li key={item.premises_id}>
+      <Card><CardContent>
+        <strong>{address(item, lang)}</strong>
+        <div>
+          {label(roleLabels, item.role, lang)}
+          {application && <> · {label(stateLabels, application.state, lang)}</>}
+        </div>
+        {application && <>
+          {application.role !== item.role && <p>{kk ? "Сауалнамадағы рөл" : "Роль в анкете"} · {label(roleLabels, application.role, lang)}</p>}
+          <time dateTime={application.updated_at}>{date.format(new Date(application.updated_at))}</time>
+          {application.decided_reason && <p>{application.decided_reason}</p>}
+          {application.can_edit && <div><Button variant="outline" onClick={() => open(`applications/${application.id}`)}>
             {kk ? "Сауалнаманы түзету" : "Исправить анкету"}
           </Button></div>}
-        </CardContent></Card>
-      </li>)}</ul>}
-    </>}
+        </>}
+      </CardContent></Card>
+    </li>)}</ul>}
   </main>;
 }
