@@ -587,6 +587,56 @@ export const noticesTemplates: readonly TemplateDef[] = [
     ],
   },
   {
+    "key": "notices.request_staff_reply",
+    "section": "notices",
+    "title": "Ответ сотрудника → участнику обращения",
+    "description": "Номер обращения, время по Алматы и текст ответа сотрудника.",
+    "variables": [
+      {
+        "name": "row_number",
+        "description": "Номер обращения",
+        "example": "3-26-00028",
+      },
+      {
+        "name": "sent_at",
+        "description": "Дата и время ответа по Алматы",
+        "example": "06.12.2026 23:08",
+      },
+      {
+        "name": "reply_text",
+        "description": "Текст ответа сотрудника",
+        "example": "А что именно у вас случилось?",
+      },
+    ],
+    "ru": "Ответ по вашему обращению {row_number}\n\"{sent_at} - {reply_text}\"",
+    "kk": "{row_number} өтінішіңізге жауап\n\"{sent_at} - {reply_text}\"",
+    "scenario": "Уведомления · Обращения",
+    "examples": [
+      {
+        "id": "default",
+        "title": "Пример доставки",
+        "ru": {
+          "row_number": "3-26-00028",
+          "sent_at": "06.12.2026 23:08",
+          "reply_text": "А что именно у вас случилось?",
+        },
+        "kk": {
+          "row_number": "3-26-00028",
+          "sent_at": "06.12.2026 23:08",
+          "reply_text": "Нақты не болды?",
+        },
+        "buttons": [[{ "id": "request" }]],
+      },
+    ],
+    "buttons": [
+      {
+        "id": "request",
+        "ru": "Открыть обращение",
+        "kk": "Өтінішті ашу",
+      },
+    ],
+  },
+  {
     "key": "notices.tasks_service_task_log_1",
     "section": "notices",
     "title": "Назначение снято → исполнителю",

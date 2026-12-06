@@ -162,6 +162,7 @@ export async function inform(
   includeParticipants = false,
   required = true,
   excludePersonId?: string,
+  messageId?: string,
 ): Promise<void> {
   const people = new Set([row.author_person_id]);
   if (includeParticipants) {
@@ -174,7 +175,16 @@ export async function inform(
   // Актор не получает уведомление о собственном действии — после сбора
   // участников, чтобы исключённый участник не попал обратно.
   if (excludePersonId) people.delete(excludePersonId);
-  for (const id of people) await notifyPerson(exec, id, text, `${key}:${id}`, {type:required ? "request.required" : "request.status",requestId:row.id,audience:"resident",important:required,isTest:row.is_test});
+  for (const id of people) {
+    await notifyPerson(exec, id, text, `${key}:${id}`, {
+      type: required ? "request.required" : "request.status",
+      requestId: row.id,
+      messageId,
+      audience: "resident",
+      important: required,
+      isTest: row.is_test,
+    });
+  }
 }
 export async function informManagers(
   exec: DbExecutor,

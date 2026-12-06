@@ -75,6 +75,7 @@ export async function sendNotifications(
           !actor || !await noticeAllowed(deps.db, actor, {
             taskId: row.task_id as string | undefined,
             requestId: row.request_id as string | undefined,
+            messageId: ref.messageId,
             audience: row.audience as
               | "personal"
               | "resident"

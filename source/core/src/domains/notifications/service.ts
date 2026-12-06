@@ -40,6 +40,7 @@ export interface NoticeOptions {
   publicationId?: string;
   type?: EventType;
   requestId?: string;
+  messageId?: string;
   taskId?: string;
   registrationAccess?: { premisesId: string | null; role: string };
   audience?: "personal" | "resident" | "staff" | "publication";
@@ -183,6 +184,13 @@ export async function noticeAllowed(
       ) return false;
       throw e;
     }
+  }
+  if (notice.messageId) {
+    const [message] = await exec.query(
+      "select id from message where id=$1 and request_id=$2 and channel='resident' and restricted_at is null",
+      [notice.messageId, notice.requestId],
+    );
+    if (!message) return false;
   }
   if (notice.signalId) {
     const [signal] = await exec.query<
@@ -503,6 +511,7 @@ export async function dispatchNotices(
                   JSON.stringify({
                     buildingIds: n.buildingIds ?? [],
                     registrationAccess: n.registrationAccess,
+                    messageId: n.messageId,
                     scope: n.scope,
                     incidentId: n.incidentId,
                     signalId: n.signalId,
