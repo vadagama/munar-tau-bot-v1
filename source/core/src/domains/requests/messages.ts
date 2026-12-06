@@ -1,6 +1,6 @@
 import { recordReportResponse } from "../reports/history.ts";
 import { templateNotice } from "../../templates/notice.ts";
-import { fmtDate } from "../../bot/text.ts";
+import { requestMessageNotice } from "./notices.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { RegistryDeps } from "../registry/service.ts";
@@ -67,8 +67,8 @@ export async function addMessage(
         }
         const messageId = crypto.randomUUID();
         const text = input.text ? content(input.text) : "";
-        const [message] = await exec.query<{ created_at: string | Date }>(
-          "insert into message(id,request_id,channel,author_person_id,text,reply_to,corrects_message_id,source) values ($1,$2,$3,$4,$5,$6,$7,$8) returning created_at",
+        await exec.query(
+          "insert into message(id,request_id,channel,author_person_id,text,reply_to,corrects_message_id,source) values ($1,$2,$3,$4,$5,$6,$7,$8)",
           [
             messageId,
             id,
@@ -120,14 +120,7 @@ export async function addMessage(
             );
           }
           await exec.query("update timer set state='canceled',canceled_at=now() where entity_id=$1 and stage='request_first_response' and state='pending' and exists(select 1 from request where id=$1 and first_response_at is not null)",[id]);
-          const includeReply = fromManager && text.length > 0;
-          const notice = includeReply
-            ? templateNotice("notices.request_staff_reply", {
-              row_number: row.number,
-              sent_at: fmtDate(message!.created_at),
-              reply_text: text,
-            })
-            : templateNotice("notices.requests_messages_add_message_1", { row_number: row.number });
+          const notice = requestMessageNotice(row, text);
           await inform(
             exec,
             row,
@@ -138,14 +131,15 @@ export async function addMessage(
             // Автор не получает уведомление о собственном сообщении: карточка
             // с этим сообщением уже возвращена ему в ответе.
             actor.person.id,
-            includeReply ? messageId : undefined,
+            messageId,
           );
           await informManagers(
             exec,
             row,
-            templateNotice("notices.requests_messages_add_message_101", {row_number: row.number}),
+            notice,
             `${messageId}:admin`,
             actor.person.id,
+            messageId,
           );
         }
         await recordAudit(

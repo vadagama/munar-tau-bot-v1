@@ -1,5 +1,7 @@
 import type { TemplateDef } from "./types.ts";
+import { requestNoticeTemplates } from "./request-notices.ts";
 export const noticesTemplates: readonly TemplateDef[] = [
+  ...requestNoticeTemplates,
   ...([
     ["approve", "Исправления анкеты подтверждены. Данные обновлены.", "Өтінім түзетулері расталды. Деректер жаңартылды."],
     ["reject", "Исправления анкеты отклонены. Прежние данные и доступ сохранены. {reason}", "Өтінім түзетулері қабылданбады. Бұрынғы деректер мен қолжетімділік сақталды. {reason}"],
@@ -387,6 +389,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_create_request_1",
+    "deprecated": true,
     "section": "notices",
     "title": "Обращение зарегистрировано → автору",
     "description":
@@ -438,6 +441,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_2",
+    "deprecated": true,
     "section": "notices",
     "title": "Черновик отправлен → автору",
     "description":
@@ -488,6 +492,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_3",
+    "deprecated": true,
     "section": "notices",
     "title": "Состояние обращения изменилось → участнику",
     "description":
@@ -545,6 +550,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_messages_add_message_1",
+    "deprecated": true,
     "section": "notices",
     "title": "Новое сообщение → участнику обращения",
     "description":
@@ -588,6 +594,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.request_staff_reply",
+    "deprecated": true,
     "section": "notices",
     "title": "Ответ сотрудника → участнику обращения",
     "description": "Номер обращения, время по Алматы и текст ответа сотрудника.",
@@ -1728,6 +1735,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_create_request_101",
+    "deprecated": true,
     "section": "notices",
     "title": "Новое обращение → администратору",
     "description":
@@ -1771,6 +1779,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_102",
+    "deprecated": true,
     "section": "notices",
     "title": "Отправлен черновик → администратору",
     "description":
@@ -1814,6 +1823,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_103",
+    "deprecated": true,
     "section": "notices",
     "title": "Состояние обращения → администратору",
     "description":
@@ -1871,6 +1881,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_messages_add_message_101",
+    "deprecated": true,
     "section": "notices",
     "title": "Сообщение в обращении → администратору",
     "description":

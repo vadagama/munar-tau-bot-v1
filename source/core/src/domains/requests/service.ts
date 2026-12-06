@@ -1,11 +1,9 @@
 import { recordReportResponse } from "../reports/history.ts";
-import { templateNotice } from "../../templates/notice.ts";
 import type { NoticeText } from "../../templates/notice.ts";
-import { fmtDate } from "../../bot/text.ts";
 import { startConfirmationTimers } from "./timers.ts";
 import { cancelParentTasks } from "../tasks/cancellation.ts";
 import { lockRequestWorks, requestResultSnapshot } from "../tasks/results.ts";
-import { requestStateLoc } from "../../locales/requests.ts";
+import { requestRegisteredNotice, requestStatusNotice } from "./notices.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
@@ -192,6 +190,7 @@ export async function informManagers(
   text: NoticeText,
   key: string,
   excludePersonId?: string,
+  messageId?: string,
 ): Promise<void> {
   const people = await exec.query<{ person_id: string }>(
     `select distinct a.person_id from staff_assignment a join person n on n.id=a.person_id
@@ -202,7 +201,14 @@ export async function informManagers(
     [row.is_test,row.complaint_subject_person_id,row.complaint_route ?? "administrator",excludePersonId ?? null],
   );
   for (const p of people) {
-    await notifyPerson(exec, p.person_id, text, `${key}:${p.person_id}`, {type:"request.staff",requestId:row.id,audience:"staff",isTest:row.is_test,bot:"worker"});
+    await notifyPerson(exec, p.person_id, text, `${key}:${p.person_id}`, {
+      type: "request.staff",
+      requestId: row.id,
+      messageId,
+      audience: "staff",
+      isTest: row.is_test,
+      bot: "worker",
+    });
   }
 }
 async function register(
@@ -389,7 +395,7 @@ export async function createRequest(
       await inform(
         exec,
         next,
-        templateNotice("notices.requests_service_create_request_1", {next_number: next.number, detail_b: fmtDate(next.first_response_due_at)}),
+        requestRegisteredNotice(next),
         `${id}:created`,
         false,
         false,
@@ -401,7 +407,7 @@ export async function createRequest(
       await informManagers(
         exec,
         next,
-        templateNotice("notices.requests_service_create_request_101", {next_number: next.number}),
+        requestStatusNotice(next),
         `${id}:queue`,
       );
       return next;
@@ -783,7 +789,7 @@ export async function transitionRequestInTransaction(
         await inform(
           exec,
           next,
-          templateNotice("notices.requests_service_transition_request_2", {next_number: next.number, detail_b: fmtDate(next.first_response_due_at)}),
+          requestRegisteredNotice(next),
           `${id}:created`,
           false,
           false,
@@ -794,7 +800,7 @@ export async function transitionRequestInTransaction(
         await informManagers(
           exec,
           next,
-          templateNotice("notices.requests_service_transition_request_102", {next_number: next.number}),
+          requestStatusNotice(next),
           `${id}:queue`,
         );
         return next;
@@ -994,6 +1000,7 @@ export async function transitionRequestInTransaction(
           p.responsible_person_id ?? null,
         ],
       );
+      let statusMessage: { id: string; text: string } | undefined;
       if (
         [
           "ask_clarification",
@@ -1029,6 +1036,9 @@ export async function transitionRequestInTransaction(
             [messageId,id,actor.person.id,text,p.source??"web"],
           );
           if(action!=="answer_clarification")await recordReportResponse(exec,id,messageId);
+          if (["ask_clarification", "answer_clarification", "submit_result", "reject"].includes(action)) {
+            statusMessage = { id: messageId, text };
+          }
         }
         if (action !== "answer_clarification") {
           await exec.query(
@@ -1049,20 +1059,24 @@ export async function transitionRequestInTransaction(
         payload: p,
       });
       await event(exec, next!, "request.state_changed");
-      const st = requestStateLoc(state);
+      const notice = requestStatusNotice(next!, statusMessage);
       await inform(
         exec,
         next!,
-        templateNotice("notices.requests_service_transition_request_3", {row_number: row.number, st_ru: st.ru, st_kk: st.kk}),
+        notice,
         `${id}:state:${next!.version}`,
         true,
         ["ask_clarification","submit_result","reject","cancel_request","approve_cancel","reject_cancel"].includes(action),
+        undefined,
+        statusMessage?.id,
       );
       await informManagers(
         exec,
         next!,
-        templateNotice("notices.requests_service_transition_request_103", {row_number: row.number, st_ru: st.ru, st_kk: st.kk}),
+        notice,
         `${id}:managers:${next!.version}`,
+        undefined,
+        statusMessage?.id,
       );
       return publicRequest(exec, actor, next!);
     };
