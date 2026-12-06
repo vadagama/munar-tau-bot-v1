@@ -22,6 +22,18 @@ export interface Overview {
   applications: Application[];
 }
 
+export function premisesCards({ premises, applications }: Overview) {
+  const cards = new Map<string, { item: Premises; application?: Application }>();
+  for (const item of premises) cards.set(item.premises_id, { item });
+  // API возвращает анкеты от последней обновлённой к более ранним.
+  for (const application of applications) {
+    const id = application.premises_id;
+    const card = cards.get(id);
+    if (!card?.application) cards.set(id, { item: card?.item ?? application, application });
+  }
+  return [...cards.values()];
+}
+
 export const path = "/v1/resident/premises";
 
 export function address(item: Premises, lang: Lang) {
