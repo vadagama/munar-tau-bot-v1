@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Map as MapIcon, Maximize, Minus, Plus } from "lucide-react";
+import { Badge, Button, Input } from "@munar/ui";
+import { PageLayout } from "../../components/page-layout";
+import { useCabinetIdentity } from "../../lib/identity";
+import { mapBuildings, type MapBuilding } from "./buildings";
+import territory from "./territory.webp";
+import "./estate-map.css";
+
+const sorted = [...mapBuildings].sort((a, b) =>
+  (a.address || a.code).localeCompare(b.address || b.code, "ru", { numeric: true }));
+
+function labelPosition(points: string) {
+  const pairs = points.split(" ").map(pair => pair.split(",").map(Number));
+  const center = (axis: number) => {
+    const values = pairs.map(pair => pair[axis]!);
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  };
+  return { x: center(0), y: center(1) };
+}
+
+const premisesUrl = (code: string) => "/registry/premises?corpus=" + encodeURIComponent(code);
+
+export function EstateMapPage() {
+  const { roles, isLoading } = useCabinetIdentity();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const selected = params.get("corpus");
+  const drawing = useRef<SVGSVGElement>(null);
+  useEffect(() => { drawing.current?.querySelector<SVGAElement>('a[aria-current="true"]')?.focus({ preventScroll: true }); }, [selected, isLoading]);
+  const query = search.trim().toLowerCase();
+  const groups = new Map<string, MapBuilding[]>();
+  for (const building of sorted) {
+    if (!query && !building.address) continue;
+    if (query && !(building.address + " " + building.code).toLowerCase().includes(query)) continue;
+    const house = building.address.split(" ")[0] ?? "";
+    const group = groups.get(house) ?? [];
+    group.push(building);
+    groups.set(house, group);
+  }
+  function openPremises(event: MouseEvent, code: string) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    // Сохраняем выбор в текущей записи истории для штатной кнопки «Назад».
+    navigate("/registry/map?corpus=" + code, { replace: true });
+    navigate(premisesUrl(code));
+  }
+  if (!roles.some(role => ["chairman", "administrator", "deputy"].includes(role))) {
+    return <PageLayout title="Карта">{isLoading ? "Загрузка…" : "Нет доступа к реестру объектов эксплуатации."}</PageLayout>;
+  }
+  return <PageLayout title="Карта"><div className="estate-map">
+    <aside aria-label="Корпуса"><div className="estate-map__heading"><strong>Корпуса</strong><Badge variant="secondary">{mapBuildings.length}</Badge></div>
+      <Input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Найти корпус" placeholder="Адрес или тех. название"/>
+      <nav aria-label="Список корпусов">{[...groups].map(([house, buildings]) => <div key={house}>
+        {house && <h3>Дом {house}</h3>}{buildings.map(({ code, address }) => <a key={code} href={premisesUrl(code)}
+          aria-current={selected === code || undefined} onClick={event => openPremises(event, code)}>
+          {address || code}{address && <small>{code}</small>}</a>)}</div>)}
+        {!groups.size && <p>Корпус не найден</p>}</nav></aside>
+    <div className="estate-map__viewer"><div className="estate-map__tools"><span><MapIcon size={16}/>Территория</span>
+      <div><Button variant="outline" size="icon-sm" aria-label="Уменьшить" disabled={zoom === 1} onClick={() => setZoom(zoom - .5)}><Minus/></Button>
+      <Button variant="outline" size="icon-sm" aria-label="Увеличить" disabled={zoom === 3} onClick={() => setZoom(zoom + .5)}><Plus/></Button>
+      <Button variant="outline" size="icon-sm" aria-label="Показать весь ЖК" onClick={() => setZoom(1)}><Maximize/></Button></div></div>
+      <div className="estate-map__viewport"><svg ref={drawing} viewBox="115 95 3000 1990" width={zoom * 100 + "%"} height={zoom * 100 + "%"} role="group" aria-label="Интерактивные контуры корпусов">
+        <image href={territory} x="115" y="95" width="3000" height="1990"/>
+        {mapBuildings.map(({ code, address, points }) => {
+          const label = [address, code].filter(Boolean).join(" · ");
+          const { x, y } = labelPosition(points);
+          return <a key={code} href={premisesUrl(code)} aria-label={label}
+            aria-current={selected === code || undefined} onClick={event => openPremises(event, code)}><title>{label}</title><polygon points={points}/>
+            <text x={x} y={y + (address ? -4 : 10)} fontSize={address ? 28 : 29}>{address || code}</text>
+            {address && <text x={x} y={y + 29} fontSize={23}>{code}</text>}</a>;
+        })}
+      </svg></div><footer><span>Граница ЖК является ориентировочной</span><span>{zoom * 100} %</span></footer>
+    </div></div></PageLayout>;
+}
