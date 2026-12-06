@@ -186,6 +186,7 @@ export async function noticeAllowed(
     }
   }
   if (notice.messageId) {
+    if (!notice.requestId) return false;
     const [message] = await exec.query(
       "select id from message where id=$1 and request_id=$2 and channel='resident' and restricted_at is null",
       [notice.messageId, notice.requestId],

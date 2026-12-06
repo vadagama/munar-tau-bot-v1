@@ -632,9 +632,9 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
       "help.visits_nomer_vizity_say_nomer_tekst_soobschenie",
     ],
     "ru":
-      "Обращение <b>{number}</b> успешно зарегистрировано {registered}.\nВ ближайшее время ваше обращение будет рассмотрено администратором.\nPS/ Экстренные службы бот не заменяет: при непосредственной угрозе жизни звоните 112.",
+      "{number}: {description}\nСтатус: Новое обращение\nЗарегистрировано {registered}. В ближайшее время ваше обращение будет рассмотрено администратором.\nPS/ Экстренные службы бот не заменяет: при непосредственной угрозе жизни звоните 112.",
     "kk":
-      "Өтініш <b>{number}</b> сәтті тіркелді {registered}.\nЖақын арада өтінішіңіз әкімші тарапынан қаралады.\nPS/ Төтенше қызметтерді бот алмастырмайды: өмірге тікелей қауіп төнгенде 112 нөміріне қоңырау шалыңыз.",
+      "{number}: {description}\nКүйі: Жаңа өтініш\n{registered} тіркелді. Жақын арада өтінішіңіз әкімші тарапынан қаралады.\nPS/ Төтенше қызметтерді бот алмастырмайды: өмірге тікелей қауіп төнгенде 112 нөміріне қоңырау шалыңыз.",
     "variables": [
       {
         "name": "number",
@@ -646,6 +646,11 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "description": "Дата и время регистрации",
         "example": "20.10.2026 08:44",
       },
+      {
+        "name": "description",
+        "description": "Исходный текст обращения",
+        "example": "Не работает освещение",
+      },
     ],
     "buttons": [],
     "examples": [
@@ -655,10 +660,12 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "ru": {
           "number": "З-26-00001",
           "registered": "20.10.2026 08:44",
+          "description": "Не работает освещение",
         },
         "kk": {
           "number": "З-26-00001",
           "registered": "20.10.2026 08:44",
+          "description": "Жарық жұмыс істемейді",
         },
       },
     ],
