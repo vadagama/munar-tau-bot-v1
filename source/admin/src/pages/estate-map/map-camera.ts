@@ -57,6 +57,14 @@ export function attachMapCamera(svg: SVGSVGElement) {
   observer.observe(svg);
   render();
   return {
+    reveal(point: { x: number; y: number }) {
+      const box = svg.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      if (Math.abs(point.x - center.x) < box.width / (2 * scale) - 100 &&
+          Math.abs(point.y - center.y) < box.height / (2 * scale) - 100) return;
+      center = { ...point };
+      render();
+    },
     setZoom(value: number, reset = false) {
       zoom = value;
       if (reset) center = { ...home };

@@ -23,6 +23,11 @@ it("открывает реальные помещения выбранного 
   </Routes></MemoryRouter>);
   const map = () => within(screen.getByRole("group", { name: "Интерактивные контуры корпусов" }));
   const first = "100/7 к.1 · 23F";
+  const list = within(screen.getByRole("navigation", { name: "Список корпусов" }));
+  fireEvent.click(list.getByRole("button", { name: /100\/4 к.0.*4G2/ }));
+  expect(map().getByLabelText("100/4 к.0 · 4G2")).toHaveAttribute("aria-current", "true");
+  fireEvent.click(list.getByRole("button", { name: /100\/7 к.1.*23F/ }));
+  expect(map().getByLabelText("100/4 к.0 · 4G2")).not.toHaveAttribute("aria-current");
   fireEvent.click(map().getByLabelText(first));
   expect(await screen.findByText("101", {selector:"td"})).toBeVisible();
   expect(screen.queryByText("202", {selector:"td"})).toBeNull();

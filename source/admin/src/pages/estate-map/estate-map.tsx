@@ -28,7 +28,7 @@ const premisesUrl = (code: string) => "/registry/premises?corpus=" + encodeURICo
 
 export function EstateMapPage() {
   const { roles, isLoading } = useCabinetIdentity();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -45,7 +45,7 @@ export function EstateMapPage() {
     setZoom(value);
     camera.current?.setZoom(value, reset);
   }
-  useEffect(() => { drawing.current?.querySelector<SVGAElement>('a[aria-current="true"]')?.focus({ preventScroll: true }); }, [selected, isLoading]);
+  useEffect(() => { if (!document.activeElement?.closest(".estate-map nav")) drawing.current?.querySelector<SVGAElement>('a[aria-current="true"]')?.focus({ preventScroll: true }); }, [selected, isLoading]);
   const query = search.trim().toLowerCase();
   const groups = new Map<string, MapBuilding[]>();
   for (const building of sorted) {
@@ -70,9 +70,12 @@ export function EstateMapPage() {
     <aside aria-label="Корпуса"><div className="estate-map__heading"><strong>Корпуса</strong><Badge variant="secondary">{mapBuildings.length}</Badge></div>
       <Input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Найти корпус" placeholder="Адрес или тех. название"/>
       <nav aria-label="Список корпусов">{[...groups].map(([house, buildings]) => <div key={house}>
-        {house && <h3>Дом {house}</h3>}{buildings.map(({ code, address }) => <a key={code} href={premisesUrl(code)}
-          aria-current={selected === code || undefined} onClick={event => openPremises(event, code)}>
-          {address || code}{address && <small>{code}</small>}</a>)}</div>)}
+        {house && <h3>Дом {house}</h3>}{buildings.map(({ code, address, points }) => <button key={code} type="button"
+          aria-pressed={selected === code} onClick={() => {
+            camera.current?.reveal(labelPosition(points));
+            setParams({ corpus: code }, { replace: true });
+          }}>
+          {address || code}{address && <small>{code}</small>}</button>)}</div>)}
         {!groups.size && <p>Корпус не найден</p>}</nav></aside>
     <div className="estate-map__viewer"><div className="estate-map__tools"><span><MapIcon size={16}/>Территория</span>
       <div><Button variant="outline" size="icon-sm" aria-label="Уменьшить" disabled={zoom === 1} onClick={() => changeZoom(zoom - .5)}><Minus/></Button>
