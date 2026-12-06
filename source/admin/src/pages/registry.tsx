@@ -1,6 +1,7 @@
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
-import { useSearchParams } from "react-router-dom";
+import { mapBuildings, resolveMapBuilding } from "./estate-map/buildings";
+import { Link, useSearchParams } from "react-router-dom";
 import { ListFilter } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { RegistryFilters, EMPTY_REGISTRY_FILTERS, filterRegistryRows, type RegistryFilterValues, type RegistrySection } from "./registry-filters";
@@ -239,7 +240,11 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
   const [hasPremises, setHasPremises] = useState<string>();
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
-  const [filters, setFilters] = useState<RegistryFilterValues>(EMPTY_REGISTRY_FILTERS);
+  const [manualFilters, setFilters] = useState<RegistryFilterValues>(EMPTY_REGISTRY_FILTERS);
+  const corpusCode = entity === "premises" ? entityQuery.get("corpus") : null;
+  const corpus = mapBuildings.find(item => item.code === corpusCode);
+  const mapBuildingId = resolveMapBuilding(corpus, buildings);
+  const filters = corpusCode ? { ...manualFilters, building: mapBuildingId } : manualFilters;
   const [page, setPage] = useState(1);
   const [form] = Form.useForm();
   const [recovery, setRecovery] = useState<Row | null>(null),
@@ -511,9 +516,10 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     const searchable = [row.full_name, row.phone_e164, row.telegram_username ? `@${row.telegram_username}` : "", row.comment,
       ...roles.map(role => ROLE_LABELS[role] ?? role)].join(" ").toLocaleLowerCase("ru-RU");
     return searchable.includes(search);
-  }) : users ? rows : filterRegistryRows(directoryRows, filters, KINDS, ROLES, STATUS, BASES, section);
+  }) : users ? rows : filterRegistryRows(corpusCode && !mapBuildingId ? [] : directoryRows, filters, KINDS, ROLES, STATUS, BASES, section);
   return (
     <PageLayout title={users === "staff" ? "Сотрудники" : users ? "Жители" : LABELS[entity]}
+      extra={corpusCode && <Link to={"/registry/map?corpus=" + encodeURIComponent(corpusCode)}>← На карту</Link>}
       actions={users !== "staff" ? <Button type="primary" onClick={() => open(null)}>Добавить запись</Button> : null}
       filters={users === "residents" ? <Space wrap>
         <PageSearch aria-label="Поиск жителей" placeholder="ФИО, телефон, Telegram или адрес" value={residentSearch}
@@ -536,8 +542,18 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         <PageSearch aria-label="Поиск сотрудников" placeholder="ФИО, телефон, Telegram или роль" value={staffSearch}
           onChange={e => setStaffSearch(e.target.value)} style={{ width: 320 }} />
       </Space> : !users && <RegistryFilters section={section} values={filters}
-        onChange={values => { setFilters(values); setPage(1); }} buildings={buildings} kinds={KINDS} roles={ROLES} statuses={STATUS} />}>
+        onChange={values => {
+          if (corpusCode && values.building !== filters.building) {
+            const next = new URLSearchParams(entityQuery);
+            next.delete("corpus");
+            setEntityQuery(next, { replace: true });
+          }
+          setFilters(values);
+          setPage(1);
+        }} buildings={buildings} kinds={KINDS} roles={ROLES} statuses={STATUS} />}>
 
+      {corpusCode && !busy && !error && !mapBuildingId && <Alert type="info" showIcon
+        message={`Корпус ${corpus?.address || corpusCode}: нет однозначного соответствия в доступном реестре зданий.`} />}
       {error && editing === undefined && !recovery && (
         <Alert
           type="error"

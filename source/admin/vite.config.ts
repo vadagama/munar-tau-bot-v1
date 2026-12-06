@@ -11,7 +11,7 @@ import { defineConfig, loadEnv } from "vite";
 // на прод: браузер ходит на свой origin, и CORS не возникает (функция api
 // знает только origin кабинета из секрета CABINET_ORIGIN). strictPort не даёт
 // Vite уйти на соседний порт и разорвать пару с VITE_SUPABASE_URL.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   const configured = loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
     ?? process.env.ADMIN_UPSTREAM_URL;
   const upstream = configured?.trim().replace(/\/$/, "");
@@ -23,6 +23,9 @@ export default defineConfig(({ mode }) => {
     : undefined;
   return {
     plugins: [react(), tailwind()],
+    define: {
+      "import.meta.env.VITE_LOCAL_API_PROXY": JSON.stringify(command === "serve" && !isPreview && upstream ? "true" : "false"),
+    },
     ...(proxy !== undefined ? { server: { strictPort: true, proxy }, preview: { proxy } } : {}),
   };
 });
