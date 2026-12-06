@@ -2,6 +2,7 @@ import { Spin } from "./display-ui";
 import { ReportsPage } from "./pages/reports";
 import { InitiativesPage } from "./pages/initiatives";
 import { PollsPage } from "./pages/polls";
+import { EstateMapPage } from "./pages/estate-map/estate-map";
 import { RegistryPhasesPage } from "./pages/registry-phases";
 import { StaffPage } from "./pages/staff";
 import { DocumentsPage } from "./pages/documents";
@@ -80,6 +81,7 @@ export default function App() {
               <Route path="/common-works" element={<TaskToolsPage />} />
               <Route path="/job-templates" element={<TaskToolsPage templates />} />
               <Route path="/registry" element={<Navigate to="/registry/premises" replace />} />
+              <Route path="/registry/map" element={<EstateMapPage />} />
               <Route path="/registry/buildings" element={<RegistryPage key="buildings" section="buildings" />} />
               <Route path="/registry/premises" element={<RegistryPage key="premises" section="premises" />} />
               <Route path="/registry/connections" element={<RegistryPage key="connections" section="connections" />} />

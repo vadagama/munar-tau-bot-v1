@@ -130,7 +130,7 @@ it("исполнитель видит свои задания и общий сп
 });
 
 it.each([
- ["/registry/buildings", "Здания"], ["/registry/premises", "Помещения"],
+ ["/registry/map", "Карта"], ["/registry/buildings", "Здания"], ["/registry/premises", "Помещения"],
  ["/registry/connections", "Привязки помещений"], ["/registry/phases", "Очереди"],
 ])("%s раскрывает Объекты эксплуатации и выделяет подраздел", (path, label) => {
  state.roles = ["administrator"];

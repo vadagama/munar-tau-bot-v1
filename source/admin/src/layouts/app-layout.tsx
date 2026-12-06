@@ -129,6 +129,7 @@ export function AppLayout() {
         { key: "/invites", label: "Приглашения" },
       ] },
       { key: "registry", label: "Объекты эксплуатации", children: [
+        { key: "/registry/map", label: "Карта" },
         { key: "/registry/buildings", label: "Здания" },
         { key: "/registry/premises", label: "Помещения" },
         { key: "/registry/connections", label: "Привязки помещений" },

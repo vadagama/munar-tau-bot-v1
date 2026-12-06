@@ -32,10 +32,14 @@ const assistantWsUrl = (() => {
   return value.replace(/\/$/, "");
 })();
 
+// При локальной разработке проксируем REST через Vite. Облачный URL Auth
+// сохраняет ключ хранилища supabase-js и уже открытый сеанс браузера.
+const apiOrigin = import.meta.env.VITE_LOCAL_API_PROXY === "true" ? window.location.origin : supabaseUrl;
+
 export const appEnv: AppEnv = {
   supabaseUrl,
   supabaseKey,
-  apiUrl: supabaseUrl !== null ? `${supabaseUrl}/functions/v1/api` : null,
+  apiUrl: supabaseUrl !== null ? `${apiOrigin}/functions/v1/api` : null,
   functionRegion: (import.meta.env.VITE_SUPABASE_FUNCTION_REGION as string | undefined)?.trim() || null,
   assistantWsUrl,
   configured: supabaseUrl !== null && supabaseKey !== null,
