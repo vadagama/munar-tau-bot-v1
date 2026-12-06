@@ -9,8 +9,9 @@
 .estate-map nav a:hover,.estate-map nav a[aria-current=true] { background:var(--accent) }
 .estate-map__tools,.estate-map footer { padding:8px 12px;gap:8px }
 .estate-map__tools span,.estate-map__tools div { display:flex;align-items:center;gap:6px }
-.estate-map__viewport { flex:1;min-height:0;overflow:auto;background:#f1f2ef;border-block:1px solid var(--border) }
-.estate-map__viewport svg { display:block }
+.estate-map__viewport { flex:1;min-height:0;overflow:hidden;background:#f1f2ef;border-block:1px solid var(--border) }
+.estate-map__viewport svg { display:block;touch-action:none;user-select:none;cursor:grab }
+.estate-map__viewport svg[data-dragging] * { cursor:grabbing }
 .estate-map polygon { fill:#fbf9eb;stroke:#a59e88;stroke-opacity:.36;stroke-width:1.4;stroke-linejoin:round }
 .estate-map svg a:is(:focus-visible,:hover,[aria-current=true]) polygon { fill:#acc9bf;stroke:var(--primary);stroke-opacity:1;stroke-width:2;vector-effect:non-scaling-stroke }
 .estate-map text { text-anchor:middle;pointer-events:none;font-family:var(--font-sans);fill:#363c3b;font-weight:600 }
@@ -23,8 +24,7 @@
 
 @media(min-width:801px) {
   .ui-layout:has(> .cabinet-content .estate-map) { height:100dvh }
-  .cabinet-content:has(.estate-map) { flex:1;min-height:0;padding:16px 0 0 !important;display:flex;flex-direction:column }
+  .cabinet-content:has(.estate-map) { flex:1;min-height:0;display:flex;flex-direction:column }
   .cabinet-page:has(.estate-map), .cabinet-page__workspace:has(> .estate-map) { flex:1;min-height:0 }
-  .cabinet-page:has(.estate-map) > .cabinet-page__header { padding-inline:24px }
-  .estate-map { flex:1;grid-template-rows:minmax(0,1fr);min-height:440px;border-inline:0;border-radius:0 }
+  .estate-map { flex:1;grid-template-rows:minmax(0,1fr);min-height:440px }
 }

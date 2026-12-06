@@ -6,6 +6,7 @@ import { PageLayout } from "../../components/page-layout";
 import { useCabinetIdentity } from "../../lib/identity";
 import { mapBuildings, type MapBuilding } from "./buildings";
 import neighborhood from "./neighborhood.webp";
+import { attachMapCamera } from "./map-camera";
 import territory from "./territory.webp";
 import "./estate-map.css";
 
@@ -33,6 +34,17 @@ export function EstateMapPage() {
   const [zoom, setZoom] = useState(1);
   const selected = params.get("corpus");
   const drawing = useRef<SVGSVGElement>(null);
+  const camera = useRef<ReturnType<typeof attachMapCamera> | null>(null);
+  const visible = roles.some(role => ["chairman", "administrator", "deputy"].includes(role));
+  useEffect(() => {
+    if (!drawing.current) return;
+    camera.current = attachMapCamera(drawing.current);
+    return () => { camera.current?.dispose(); camera.current = null; };
+  }, [visible]);
+  function changeZoom(value: number, reset = false) {
+    setZoom(value);
+    camera.current?.setZoom(value, reset);
+  }
   useEffect(() => { drawing.current?.querySelector<SVGAElement>('a[aria-current="true"]')?.focus({ preventScroll: true }); }, [selected, isLoading]);
   const query = search.trim().toLowerCase();
   const groups = new Map<string, MapBuilding[]>();
@@ -51,7 +63,7 @@ export function EstateMapPage() {
     navigate("/registry/map?corpus=" + code, { replace: true });
     navigate(premisesUrl(code));
   }
-  if (!roles.some(role => ["chairman", "administrator", "deputy"].includes(role))) {
+  if (!visible) {
     return <PageLayout title="Карта">{isLoading ? "Загрузка…" : "Нет доступа к реестру объектов эксплуатации."}</PageLayout>;
   }
   return <PageLayout title="Карта"><div className="estate-map">
@@ -63,10 +75,10 @@ export function EstateMapPage() {
           {address || code}{address && <small>{code}</small>}</a>)}</div>)}
         {!groups.size && <p>Корпус не найден</p>}</nav></aside>
     <div className="estate-map__viewer"><div className="estate-map__tools"><span><MapIcon size={16}/>Территория</span>
-      <div><Button variant="outline" size="icon-sm" aria-label="Уменьшить" disabled={zoom === 1} onClick={() => setZoom(zoom - .5)}><Minus/></Button>
-      <Button variant="outline" size="icon-sm" aria-label="Увеличить" disabled={zoom === 3} onClick={() => setZoom(zoom + .5)}><Plus/></Button>
-      <Button variant="outline" size="icon-sm" aria-label="Показать весь ЖК" onClick={() => setZoom(1)}><Maximize/></Button></div></div>
-      <div className="estate-map__viewport"><svg ref={drawing} viewBox="115 95 3000 1990" width={zoom * 100 + "%"} height={zoom * 100 + "%"} role="group" aria-label="Интерактивные контуры корпусов">
+      <div><Button variant="outline" size="icon-sm" aria-label="Уменьшить" disabled={zoom === 1} onClick={() => changeZoom(zoom - .5)}><Minus/></Button>
+      <Button variant="outline" size="icon-sm" aria-label="Увеличить" disabled={zoom === 3} onClick={() => changeZoom(zoom + .5)}><Plus/></Button>
+      <Button variant="outline" size="icon-sm" aria-label="Показать весь ЖК" onClick={() => changeZoom(1, true)}><Maximize/></Button></div></div>
+      <div className="estate-map__viewport"><svg ref={drawing} viewBox="115 95 3000 1990" width="100%" height="100%" role="group" aria-label="Интерактивные контуры корпусов">
         <image href={neighborhood} x="-2354" y="-318" width="7672" height="4288" opacity=".48"/>
         <defs><clipPath id="estate-boundary"><path d={estateBoundary}/></clipPath></defs>
         <image clipPath="url(#estate-boundary)" href={territory} x="115" y="95" width="3000" height="1990"/>
