@@ -62,6 +62,18 @@ describe("DOC-02/03: документ имеет собственную ауди
     expect(can(actor("chairman"), "document.review", resource({ reviewerId: "reader", resultAuthorIds: ["reader"] })).allow).toBe(false);
     expect(can(actor("chairman"), "document.review", resource()).allow).toBe(false);
   });
+  it("председатель проверяет служебный документ независимо от назначения и авторства", () => {
+    const patch = { audience: "staff", sourceManageable: true, preparedById: "reader", resultAuthorIds: ["reader"] } satisfies Partial<typeof access>;
+    expect(can(actor("chairman"), "document.review", resource(patch)).allow).toBe(true);
+    expect(can(actor("administrator"), "document.review", resource(patch)).allow).toBe(false);
+    for (const restricted of [
+      { financial: true }, { audience: "finance" }, { audience: "resident" },
+      { audience: "owner" }, { audience: "service" }, { sourceAllowed: false },
+      { sourceManageable: false }, { isTest: false },
+    ] satisfies Partial<typeof access>[]) {
+      expect(can(actor("chairman"), "document.review", resource({ ...patch, ...restricted })).allow).toBe(false);
+    }
+  });
   it("подготовитель после отзыва роли не меняет служебный документ", () => {
     const r = resource({ preparedById: "reader", assignedTask: true });
     expect(can(actor("executor"), "document.prepare", r).allow).toBe(true);

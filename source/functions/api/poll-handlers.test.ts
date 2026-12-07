@@ -8,7 +8,7 @@ function context(h:ReturnType<typeof harness>,body:Record<string,unknown>,id=pol
     url:new URL(`https://example.test/v1/polls/${id}`),params:{id},body,actor,realActor:actor,deps:h.deps} as unknown as RouteContext;
 }
 Deno.test("POL: маршруты используют эффективную персону, ручного close нет",()=>{
-  assertEquals(POLL_ROUTES.length,8);
+  assertEquals(POLL_ROUTES.length,9);
   for(const route of POLL_ROUTES){
     assertEquals(route.action,"poll.use");assertEquals(route.evaluateAs,"effective");
     assertEquals(matchRoute(route.method,route.path.replace(":id",pollId))?.route.path,route.path);
