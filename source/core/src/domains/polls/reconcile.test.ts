@@ -9,7 +9,7 @@ it("фон фиксирует исключение в открытом опро�
   expect(await reconcileOpenPolls(h.deps)).toBe(1);
   expect(h.s.poll!.version).toBe(version);expect(h.s.poll!.state).toBe("open");
   expect(h.s.logs.filter(l=>String(l.sql).includes("'excluded'"))).toHaveLength(1);
-  expect(JSON.stringify(h.s.audit)).not.toContain("private_sat");expect(h.s.notices).toHaveLength(0);
+  expect(JSON.stringify(h.s.audit)).not.toContain("private_sat");expect(h.s.notices.map(n=>n.pollEvent)).toEqual(["opened"]);
   h.s.events.push({...h.s.events[0]!,id:"3",effective_at:String(t+3000)});h.s.now=t+4000;
   expect((await getPoll(h.deps,actor,pollId)).own_answer?.included).toBe(false);
 });

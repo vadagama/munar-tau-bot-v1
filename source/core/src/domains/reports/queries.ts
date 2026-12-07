@@ -13,7 +13,7 @@ export async function reportScope(exec:DbExecutor,actor:Actor,kind:ReportKind,in
  const selected=input.building_ids===undefined?null:input.building_ids;
  if(selected!==null&&(!Array.isArray(selected)||!selected.length||selected.length>100))throw new ApiError("VALIDATION_FAILED","Выберите от 1 до 100 домов");
  const ids=selected===null?null:[...new Set((selected as unknown[]).map(id=>initiativeUuid(id,"дом")))];
- const buildings=await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building order by code");
+ const buildings=await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building_with_address order by code");
  const chairman=actor.assignments.some(a=>a.role==="chairman"),roles=kind==="payments"?["administrator","deputy","finance"]:kind==="incidents"?["administrator","deputy","duty"]:["administrator","deputy"];
  const allowed=buildings.map(b=>b.id).filter(id=>chairman||actor.assignments.some(a=>roles.includes(a.role)&&(a.scopeBuildingIds??[]).includes(id)));
  if(ids&&(!ids.every(id=>buildings.some(b=>b.id===id))||(kind!=="tasks"&&!ids.every(id=>allowed.includes(id)))))throw new ApiError("FORBIDDEN");

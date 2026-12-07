@@ -1,5 +1,12 @@
 import { ALLOW, deny, type Actor, type Decision, type ResourceRef } from "./types.ts";
 
+export function canChairReviewStaffDocument(actor: Actor, resource: ResourceRef): boolean {
+  const doc = resource.documentAccess;
+  return !!doc && doc.audience === "staff" && !doc.financial &&
+    doc.sourceAllowed && doc.sourceManageable && doc.isTest === actor.person.isTest &&
+    actor.person.status === "active" && actor.assignments.some(a => a.role === "chairman");
+}
+
 /** DOC-03: доступ к источнику и аудитория документа проверяются независимо. */
 export function documentDecision(actor: Actor, action: string, resource: ResourceRef): Decision {
   if (action === "document.obligations") return actor.person.status === "active" && actor.assignments.some(a => a.role !== "tech_admin") ? ALLOW : deny("Очередь документов доступна действующим сотрудникам");
@@ -24,8 +31,8 @@ export function documentDecision(actor: Actor, action: string, resource: Resourc
     ((r.audience === "owner" && r.owner) || (r.audience === "resident" && r.member)) ? ALLOW : no();
   if (r.audience === "finance" && !finance) return no();
   if (r.audience === "service") return no(); // ROL-06: отдельного разрешения поддержки пока нет.
-  if (action === "document.review") return reviewer && r.preparedById !== actor.person.id &&
-    !r.resultAuthorIds.includes(actor.person.id) ? ALLOW : no();
+  if (action === "document.review") return canChairReviewStaffDocument(actor, resource) ||
+    (reviewer && r.preparedById !== actor.person.id && !r.resultAuthorIds.includes(actor.person.id)) ? ALLOW : no();
   if (action === "document.manage") return manager && r.sourceManageable ? ALLOW : no();
   if (action === "document.prepare") return (manager && r.sourceManageable) || preparer ? ALLOW : no();
   if (action !== "document.read") return no();

@@ -147,6 +147,7 @@ function serializeAuditEntry(entry: AuditEntry): Record<string, unknown> {
     id: entry.id,
     at: entry.at,
     actor_person_id: entry.actorPersonId,
+    actor_name: entry.actorName ?? null,
     actor_profile_id: entry.actorProfileId,
     emulation_session_id: entry.emulationSessionId,
     emulated_person_id: entry.emulatedPersonId,
@@ -574,6 +575,15 @@ export const ROUTES: readonly Route[] = [
     action: "audit.read",
     evaluateAs: "effective",
     handler: handleAuditList,
+  },
+  {
+    method: "GET",
+    path: "/v1/audit/actors",
+    action: "audit.read",
+    evaluateAs: "effective",
+    handler: async ({ deps, actor }) => ({
+      body: { items: await deps.audit.listActors(deps.db, auditVisibilityForActor(actor)) },
+    }),
   },
   {
     method: "GET",

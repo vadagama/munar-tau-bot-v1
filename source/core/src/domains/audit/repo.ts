@@ -9,7 +9,7 @@ import type {
   AuditEntryInput,
   AuditListFilter,
   AuditPage,
-  AuditRepo,
+  AuditReadRepo,
   AuditVisibility,
 } from "./port.ts";
 
@@ -17,6 +17,7 @@ interface AuditRow {
   id: string | number;
   at: Date | string;
   actor_person_id: string | null;
+  actor_name?: string | null;
   actor_profile_id: string | null;
   emulation_session_id: string | null;
   emulated_person_id: string | null;
@@ -71,6 +72,7 @@ function mapEntry(row: AuditRow): AuditEntry {
     id: typeof row.id === "number" ? row.id : Number(row.id),
     at: toIso(row.at),
     actorPersonId: row.actor_person_id,
+    ...(row.actor_name !== undefined && { actorName: row.actor_name }),
     actorProfileId: row.actor_profile_id,
     emulationSessionId: row.emulation_session_id,
     emulatedPersonId: row.emulated_person_id,
@@ -89,7 +91,18 @@ function mapEntry(row: AuditRow): AuditEntry {
 const AUDIT_SCOPE =
   "(case when jsonb_typeof(a.scope_buildings)='string' then (a.scope_buildings #>> '{}')::jsonb else a.scope_buildings end)";
 
-export class SqlAuditRepo implements AuditRepo {
+function visiblePredicates(visibility: AuditVisibility, params: unknown[]): string[] {
+  if (visibility.allBuildings) return [];
+  const alternatives: string[] = [];
+  if (visibility.technicalActions) alternatives.push("a.action like 'tech.%'");
+  if (visibility.scopeBuildingIds.length) {
+    params.push(JSON.stringify(visibility.scopeBuildingIds));
+    alternatives.push(`(${AUDIT_SCOPE} <> '[]'::jsonb and ${AUDIT_SCOPE} <@ $${params.length}::text::jsonb)`);
+  }
+  return [alternatives.length ? `(${alternatives.join(" or ")})` : "false"];
+}
+
+export class SqlAuditRepo implements AuditReadRepo {
   public async append(
     exec: DbExecutor,
     input: AuditEntryInput,
@@ -122,31 +135,25 @@ export class SqlAuditRepo implements AuditRepo {
     return mapEntry(row);
   }
 
+  public listActors(exec: DbExecutor, visibility: AuditVisibility) {
+    const params: unknown[] = [];
+    const where = ["a.actor_person_id = p.id", ...visiblePredicates(visibility, params)];
+    return exec.query<{ id: string; full_name: string }>(
+      `select p.id, p.full_name from person p
+       where p.id in (select person_id from staff_assignment)
+         and exists (select 1 from audit_log a where ${where.join(" and ")})
+       order by p.full_name, p.id`,
+      params,
+    );
+  }
+
   public async list(
     exec: DbExecutor,
     filter: AuditListFilter,
     visibility: AuditVisibility,
   ): Promise<AuditPage> {
     const params: unknown[] = [];
-    const where: string[] = [];
-
-    // Область видимости (AUD-02) — те же правила, что isVisibleEntry:
-    // председатель — всё; иначе технические события либо записи по своим домам.
-    if (!visibility.allBuildings) {
-      const alternatives: string[] = [];
-      if (visibility.technicalActions) {
-        alternatives.push("a.action like 'tech.%'");
-      }
-      if (visibility.scopeBuildingIds.length > 0) {
-        params.push(JSON.stringify(visibility.scopeBuildingIds));
-        alternatives.push(
-          `(${AUDIT_SCOPE} <> '[]'::jsonb and ${AUDIT_SCOPE} <@ $${params.length}::text::jsonb)`,
-        );
-      }
-      where.push(
-        alternatives.length > 0 ? `(${alternatives.join(" or ")})` : "false",
-      );
-    }
+    const where = visiblePredicates(visibility, params);
 
     if (filter.entityType !== undefined) {
       params.push(filter.entityType);
@@ -186,8 +193,9 @@ export class SqlAuditRepo implements AuditRepo {
     const rows = await exec.query<AuditRow>(
       `select a.id, a.at, a.actor_person_id, a.actor_profile_id, a.emulation_session_id,
               a.emulated_person_id, a.action, a.entity_type, a.entity_id, a.before, a.after,
-              a.reason, a.scope_buildings, a.meta
+              a.reason, a.scope_buildings, a.meta, p.full_name as actor_name
        from audit_log a
+       left join person p on p.id = a.actor_person_id
        ${where.length > 0 ? `where ${where.join(" and ")}` : ""}
        order by a.at desc, a.id desc
        limit $${limitParam}`,

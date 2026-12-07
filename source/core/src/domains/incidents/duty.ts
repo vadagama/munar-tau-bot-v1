@@ -427,11 +427,11 @@ export async function incidentContext(deps: RegistryDeps, actor: Actor) {
     [actor.person.isTest],
   );
   const buildings = await deps.db.query(
-    "select id,code from building where $1::uuid[] is null or id=any($1::uuid[]) order by code",
+    "select id,code,name from building_with_address where $1::uuid[] is null or id=any($1::uuid[]) order by code",
     [scope],
   );
   const premises = await deps.db.query(
-    "select id,building_id,kind,number from premises where is_test=$1 and ($2::uuid[] is null or building_id=any($2::uuid[])) order by building_id,number",
+    "select id,building_id,kind,number from premises where building_id in (select id from building_with_address) and is_test=$1 and ($2::uuid[] is null or building_id=any($2::uuid[])) order by building_id,number",
     [actor.person.isTest, scope],
   );
   return { persons, buildings, premises };

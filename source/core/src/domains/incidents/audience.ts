@@ -50,7 +50,7 @@ export async function validateScope(
       invalid("Для зоны укажите конкретные помещения");
     }
     if (
-      !(await exec.query("select id from building where id=$1", [
+      !(await exec.query("select id from building_with_address where id=$1", [
         row.building_id,
       ])).length
     ) invalid("Объект не найден");

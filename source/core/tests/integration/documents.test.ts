@@ -8,7 +8,7 @@ import { buildActorForProfile } from "../../src/domains/admin/actor-service.ts";
 import { createDocument, addDocumentVersion, transitionDocumentVersion, getDocument, publishDocument } from "../../src/domains/documents/service.ts";
 import { prepareFile, uploadFile, completeFile, fileUrl, type FileStorage } from "../../src/domains/requests/files.ts";
 
-async function setup(db: DbClient) {
+async function setup(db: DbClient, audience = "resident") {
   await db.query("insert into staff_assignment(person_id,role) values($1,'administrator'),($2,'doc_reviewer')", [SEED.testAdminPersonId, SEED.testExecutorPersonId]);
   const repo = new SqlAdminRepo();
   async function actor(id: string) {
@@ -23,7 +23,7 @@ async function setup(db: DbClient) {
     async info(bucket, path) { const value = bodies.get(`${bucket}/${path}`); if (!value) throw new Error("missing file"); return value; },
     async sign(bucket, path) { return `https://files.invalid/${bucket}/${path}`; },
   };
-  const input = { title: "Инструкция", kind: "instruction", audience: "resident", document_date: "2026-10-23", parties: "ОСИ", prepared_by: admin.person.id, reviewer_id: reviewer.person.id, building_ids: [], reason: "Проверка" };
+  const input = { title: "Инструкция", kind: "instruction", audience, document_date: "2026-10-23", parties: "ОСИ", prepared_by: admin.person.id, reviewer_id: reviewer.person.id, building_ids: [], reason: "Проверка" };
   const doc = await createDocument(deps, admin, input, "create");
   async function attachment() {
     const bytes = new TextEncoder().encode("%PDF-1.7\n%%EOF");
@@ -38,6 +38,26 @@ async function setup(db: DbClient) {
 }
 
 describeWithDb("VS-8: документы и приватные файлы", getDb => {
+  it.each([["approve", "approved"], ["return", "returned"]])("председатель проверяет свою служебную версию: %s", async (action, state) => {
+    const s = await setup(getDb(), "staff");
+    const chair = { ...s.admin, assignments: s.admin.assignments.map(assignment => ({ ...assignment, role: "chairman" as const })) };
+    const version = await addDocumentVersion(s.deps, chair, s.doc.id, {
+      attachment_id: await s.attachment(), expected_version: s.doc.version, reason: "Новая версия",
+    }, "chair-version");
+    const draft = await getDocument(s.deps, chair, s.doc.id);
+    await transitionDocumentVersion(s.deps, chair, s.doc.id, version.version, "submit", {
+      expected_version: draft.version, reason: "На проверку",
+    }, "chair-submit");
+    const current = await getDocument(s.deps, chair, s.doc.id);
+    expect(current.can_review).toBe(true);
+    expect((await getDocument(s.deps, s.admin, s.doc.id)).can_review).toBe(false);
+    const result = await transitionDocumentVersion(s.deps, chair, s.doc.id, version.version, action, {
+      expected_version: current.version, reason: "Проверка председателем",
+    }, "chair-review");
+    expect(result).toMatchObject({ state, prepared_by: chair.person.id, reviewed_by: chair.person.id });
+    expect(await getDocument(s.deps, chair, s.doc.id)).toMatchObject({ reviewer_id: s.reviewer.person.id });
+  });
+
   it("одновременные проверка и возврат сохраняют одно решение, второе получает конфликт", async () => {
     const s = await setup(getDb()), file = await s.attachment();
     const v = await addDocumentVersion(s.deps, s.admin, s.doc.id, { attachment_id: file, expected_version: s.doc.version, reason: "Новая версия" }, "race-version");
