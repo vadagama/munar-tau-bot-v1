@@ -144,7 +144,7 @@ function harness(
       }
       // /bind: помещения собственника (роль owner в SQL отличает от /status).
       if (
-        sql.startsWith("select c.premises_id,p.kind,p.number,b.code from connection c") &&
+        sql.startsWith("select c.premises_id,p.kind,p.number,b.code,b.name from connection c") &&
         sql.includes("c.role='owner'")
       ) {
         return Promise.resolve((opts.bindPremises ?? []) as T[]);
@@ -227,7 +227,7 @@ function harness(
         return Promise.resolve([{ full_name: "Алия Омарова" }] as T[]);
       }
       if (
-        sql.startsWith("select n.full_name,p.kind,p.number,b.code from connection")
+        sql.startsWith("select n.full_name,p.kind,p.number,b.code,b.name from connection")
       ) {
         return Promise.resolve([
           {
@@ -239,7 +239,7 @@ function harness(
         ] as T[]);
       }
       // Активные связи персоны: список помещений в /status и guard /register.
-      if (sql.startsWith("select c.premises_id,p.kind,p.number,b.code from connection c")) {
+      if (sql.startsWith("select c.premises_id,p.kind,p.number,b.code,b.name from connection c")) {
         return Promise.resolve((opts.personConnections ?? []) as T[]);
       }
       // /objects: помещения пользователя; фильтр статуса связи берётся из SQL.
@@ -278,7 +278,7 @@ function harness(
       // Мастер регистрации: список зданий для шага выбора.
       if (sql.startsWith("select id,code"))
         return Promise.resolve((opts.buildings ?? [
-          { id: "b1", code: "Ж1" },
+          { id: "b1", code: "Ж1", name: "102/1" },
         ]) as T[]);
       // Шаг «номер помещения»: поиск по номеру или uuid из deep-link
       // (params[3] — ввод), а также список для подсказки. ids списка —
@@ -665,7 +665,8 @@ describe("бот: мои помещения (/objects)", () => {
     status,
     kind: "apartment",
     number: "4",
-    code: "107/1",
+    code: "24А1",
+    name: "100/7 к.0",
   });
 
   it("список показывает только подтверждённые помещения и кнопку «Добавить помещение»", async () => {
@@ -680,6 +681,8 @@ describe("бот: мои помещения (/objects)", () => {
     const reply = await registrationStep(h.deps, "100", "/objects");
     const text = replyText(reply);
     expect(text).toContain("Мои помещения:");
+    expect(text).toContain("100/7 корпус 0, квартира 4");
+    expect(text).not.toContain("24А1");
     // Прекращённая и неподтверждённая связи в список жителя не попадают.
     expect(text).not.toContain("Прекращено");
     expect(text).not.toContain("Не подтверждено");
@@ -770,8 +773,8 @@ describe("бот: /register при существующей анкете (guard)
     const text = replyText(await registrationStep(h.deps, "100", "/register"));
     expect(text).not.toContain("Помещения пока не прикреплены");
     expect(text).toContain("Прикрепленные помещения:");
-    expect(text).toContain("- Дом 107/1, Квартира 4");
-    expect(text).toContain("- Дом 107/1, Парковочное место 25");
+    expect(text).toContain("- 107/1, квартира 4");
+    expect(text).toContain("- 107/1, парковочное место 25");
     expect(text).toContain("Повторная регистрация не нужна");
   });
 
@@ -794,7 +797,7 @@ describe("бот: /register при существующей анкете (guard)
     const text = replyText(reply);
     expect(text).toContain("Вы уже зарегистрированы. Повторная регистрация не нужна.");
     expect(text).toContain("Oleg Krasnov");
-    expect(text).toContain("Дом Ж1, Квартира 12");
+    expect(text).toContain("Ж1, квартира 12");
     expect(h.state.step).toBeUndefined();
   });
 
@@ -1065,7 +1068,7 @@ describe("бот: /status — актуальный статус и истори�
     });
     const text = replyText(await registrationStep(h.deps, "100", "/status"));
     expect(text).toContain("Прикрепленные помещения:");
-    expect(text).toContain("- Дом 107/1, Квартира 4");
+    expect(text).toContain("- 107/1, квартира 4");
     expect(text).not.toContain("Помещения пока не прикреплены");
   });
 });
@@ -1083,8 +1086,8 @@ describe("бот: /add — добавление помещения", () => {
     const reply = await registrationStep(h.deps, "100", "/add");
     const text = replyText(reply);
     expect(text).toContain("связанные с вами");
-    expect(text).toContain("Дом Ж1, Квартира 12 — Собственник");
-    expect(text).toContain("Дом П1, Парковочное место 3 — Собственник");
+    expect(text).toContain("Ж1, квартира 12 — Собственник");
+    expect(text).toContain("П1, парковочное место 3 — Собственник");
     expect(text).not.toContain("Ваше имя");
     expect(text).not.toContain("Телефон");
     expect(h.state.step).toBe("add_select");
@@ -1205,6 +1208,23 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     expect(replyText(role)).not.toContain("Собственник");
     expect(typeof role === "object" && role.buttons?.flat().some(button => button.text.includes("Собственник"))).toBe(true);
   });
+
+  it.each([["100/7", "zero"], ["Дом 100/7 к.1", "one"], ["100/7 корпус 1", "one"]])(
+    "привязка помещения по адресу %s", async (input, id) => {
+      const h = harness({ profile: true, buildings: [
+        { id: "one", code: "23F", name: "100/7 к.1" },
+        { id: "zero", code: "24F1", name: "100/7 к.0" },
+        { id: "unknown", code: "2K", name: "2K" },
+      ] });
+      await registrationStep(h.deps, "100", "/add manual");
+      const hints = replyText(await registrationStep(h.deps, "100", "999"));
+      expect(hints).toContain(">100/7 корпус 0</a>");
+      expect(hints).toContain(">100/7 корпус 1</a>");
+      expect(hints).not.toMatch(/23F|24F1|2K/);
+      await registrationStep(h.deps, "100", input);
+      expect(h.state).toMatchObject({ step: "kind", building_id: id });
+    },
+  );
 
   it("номер дома текстом: неизвестный код показывает подсказку", async () => {
     const h = harness({ profile: true });
@@ -1431,7 +1451,7 @@ describe("бот: приглашение и привязка жильца (ADR-0
     const premises = await registrationStep(h.deps, "100", "/bind 1");
     expect(replyText(premises)).toContain("Алия Омарова");
     expect(premises).toMatchObject({
-      buttons: [[{ text: "107/1/4", data: "/bind 1 1" }]],
+      buttons: [[{ text: "107/1, квартира 4", data: "/bind 1 1" }]],
     });
     const role = await registrationStep(h.deps, "100", "/bind 1 1");
     expect(role).toMatchObject({
