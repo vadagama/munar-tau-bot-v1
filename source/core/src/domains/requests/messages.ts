@@ -194,6 +194,39 @@ export async function restrictMessage(
     return { restricted: true };
   });
 }
+export async function restoreMessage(
+  deps: RegistryDeps,
+  actor: Actor,
+  id: string,
+  messageId: string,
+): Promise<Row> {
+  return deps.db.transaction(async (exec) => {
+    const row = await requireRequest(exec, actor, id, "request.manage", true);
+    const [previous] = await exec.query(
+      "select restricted_at, restricted_by, restricted_reason from message where id=$1 and request_id=$2",
+      [messageId, id],
+    );
+    if (!previous) throw new ApiError("NOT_FOUND");
+    if (!previous.restricted_at) return { restricted: false };
+    await exec.query(
+      `update message set restricted_at=null, restricted_by=null, restricted_reason=null
+       where id=$1 and request_id=$2`,
+      [messageId, id],
+    );
+    await recordAudit(
+      deps,
+      exec,
+      actor,
+      "request.message_restored",
+      "request",
+      id,
+      row.kind !== "complaint" && row.building_id ? [row.building_id] : [],
+      { message_id: messageId, ...previous },
+      { message_id: messageId, restricted_at: null },
+    );
+    return { restricted: false };
+  });
+}
 export async function shareRequest(
   deps: RegistryDeps,
   actor: Actor,

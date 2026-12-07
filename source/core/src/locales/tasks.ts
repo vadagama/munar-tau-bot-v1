@@ -48,6 +48,7 @@ export const COMMON_WORK_STATE_TEXT: Record<string, { ru: string; kk: string }> 
   canceled: { ru: "отменена", kk: "болдырылмады" },
 };
 export const TASK_ACTION_TEXT: Record<string, string> = {
+  ask_clarification: "Запросить уточнение",
   replace_canceled: "Заменить отменённое задание",
   request_pause: "Запросить остановку",
   revise_template: "Обновить методичку",

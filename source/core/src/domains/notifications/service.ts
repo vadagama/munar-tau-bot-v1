@@ -12,6 +12,7 @@ import { requireIncident } from "../incidents/access.ts";
 import { audienceMember, type AudienceScope } from "../incidents/audience.ts";
 import { requireTask } from "../tasks/access.ts";
 import { entryMarkup, notificationParts } from "./text.ts";
+import { enqueuePublicationFiles } from "./publication-files.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
@@ -38,6 +39,7 @@ export interface NoticeOptions {
   incidentId?: string;
   signalId?: string;
   publicationId?: string;
+  publicationAttachmentId?: string;
   type?: EventType;
   requestId?: string;
   messageId?: string;
@@ -535,6 +537,10 @@ export async function dispatchNotices(
                 ],
               );
             }
+            await enqueuePublicationFiles(exec, actor.profile.id, n.key, type, {
+              publicationId: n.publicationId, financialVersionId: n.financialVersionId,
+              scope: n.scope, buildingIds: n.buildingIds,
+            }, 1);
           }
         }
         await exec.query("update outbox set processed_at=now() where id=$1", [

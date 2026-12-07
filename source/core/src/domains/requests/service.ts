@@ -1,10 +1,14 @@
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import { recordReportResponse } from "../reports/history.ts";
 import type { NoticeText } from "../../templates/notice.ts";
 import { startConfirmationTimers } from "./timers.ts";
 import { cancelParentTasks } from "../tasks/cancellation.ts";
-import { lockRequestWorks, requestResultSnapshot } from "../tasks/results.ts";
+import { lockRequestWorks, requestResultSnapshot, selectResultReport } from "../tasks/results.ts";
 import { requestRegisteredNotice, requestStatusNotice } from "./notices.ts";
+import { canAskTaskClarification, requireTask } from "../tasks/access.ts";
+import { readTaskActivity } from "../tasks/activity.ts";
 import type { Actor } from "../../pdp/types.ts";
+import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -501,16 +505,18 @@ export async function getRequest(
   return deps.db.transaction(async (exec) => {
     const row = await requireRequest(exec, actor, id);
     const [place] = await exec.query<
-      { label: string | null; active_author: boolean; is_apartment: boolean; author_name: string | null }
+      { building_name: string | null; premises_kind: string | null; premises_number: string | null; active_author: boolean; is_apartment: boolean; author_name: string | null }
     >(
       `select
       (select full_name from person where id=$3) author_name,
-      (select concat_ws(', ',b.name,case p.kind when 'apartment' then 'квартира' when 'commercial' then 'коммерческое помещение' when 'parking_slot' then 'парковочное место' when 'storage' then 'кладовка' end,p.number) from building b left join premises p on p.id=$2 where b.id=$1) label,
+      (select coalesce(nullif(name,''),code) from building_with_address where id=$1) building_name,
+      (select kind from premises where id=$2) premises_kind,
+      (select number from premises where id=$2) premises_number,
       case when $2::uuid is null then exists(select 1 from profile pr join person n on n.id=pr.person_id where pr.person_id=$3 and pr.archived_at is null and n.status='active') else exists(select 1 from connection where person_id=$3 and status='active' and premises_id=$2) end active_author,exists(select 1 from premises where id=$2 and kind='apartment') is_apartment`,
       [row.building_id, row.premises_id, row.author_person_id],
     );
     row.author_name = place?.author_name ?? null;
-    row.place_label = place?.label || row.location_text || "Общая территория";
+    row.place_label = formatPremisesAddress(place?.building_name, place?.premises_kind, place?.premises_number) || row.location_text || "Общая территория";
     row.can_act_as_author = row.author_person_id === actor.person.id &&
       !!place?.active_author;
     row.can_share = row.can_act_as_author && row.premises_id !== null &&
@@ -545,15 +551,31 @@ export async function getRequest(
       [id],
     );
     const logs = await exec.query(
-      `select id,from_state,to_state,actor_person_id,at,case when $2 then reason else null end as reason,case when $2 then meta else '{}'::jsonb end as meta from request_log where request_id=$1 order by at,id`,
+      `select l.id,l.from_state,l.to_state,l.actor_person_id,l.at,case when $2 then p.full_name else null end as actor_name,
+         case when $2 then l.reason else null end as reason,case when $2 then l.meta else '{}'::jsonb end as meta
+         from request_log l left join person p on p.id=l.actor_person_id where l.request_id=$1 order by l.at,l.id`,
       [id, manager],
     );
+    const tasks = manager ? await exec.query<{ id: string; is_test: boolean } & Row>(
+      `select t.id,t.number,t.title,t.instruction,t.template_id,t.state,t.due_at,t.created_at,t.is_test,
+         t.assignee_person_id,a.full_name as assignee_name,p.full_name as creator_name
+       from task t left join person a on a.id=t.assignee_person_id left join person p on p.id=t.created_by
+       where t.request_id=$1 order by t.created_at,t.id`, [id],
+    ) : [];
+    const activityIds = new Set(tasks.filter(task => can(actor, "task.manage", {
+      taskAccess: { buildingIds: row.building_id ? [row.building_id] : [], assigneeId: null, isTest: task.is_test },
+    }).allow).map(task => task.id));
+    const taskActivity = await readTaskActivity(exec, [...activityIds]);
+    const confirmationPayload = confirmation ? { ...jsonValue<Row>(confirmation.payload) } : null;
+    if (!manager && confirmationPayload) delete confirmationPayload.selected_task_report_id;
     return {
       ...await publicRequest(exec, actor, row),
       ...(manager ? {
-        tasks: await exec.query(
-          `select t.id,t.number,t.state,t.due_at,a.full_name as assignee_name from task t left join person a on a.id=t.assignee_person_id where t.request_id=$1 order by t.created_at,t.id`, [id],
-        ),
+        tasks: tasks.map(({ is_test: _isTest, ...task }) => activityIds.has(task.id) ? {
+          ...task,
+          log: taskActivity.log.filter(entry => entry.task_id === task.id),
+          reports: taskActivity.reports.filter(report => report.task_id === task.id),
+        } : task),
         delivery_failures: await exec.query(
         "select n.id,n.last_error,f.state as followup_state from notification n left join notification_followup f on f.notification_id=n.id where n.request_id=$1 and n.state='failed' and n.is_test=$2 order by n.created_at desc limit 50", [id,actor.person.isTest],
       ) } : {}),
@@ -561,7 +583,7 @@ export async function getRequest(
       attachments,
       participants,
       confirmation: confirmation
-        ? { ...confirmation, payload: jsonValue(confirmation.payload) }
+        ? { ...confirmation, payload: confirmationPayload }
         : null,
       rating: rating ?? null,
       log: logs.map((l) => ({ ...l, meta: jsonValue(l.meta) })),
@@ -722,6 +744,40 @@ export async function transitionRequest(
   return deps.db.transaction((exec) => transitionRequestInTransaction(deps, exec, actor, id, input, key));
 }
 
+export async function askTaskClarification(
+  deps: RegistryDeps,
+  actor: Actor,
+  taskId: string,
+  input: Row,
+  key: unknown,
+) {
+  return deps.db.transaction(exec => idempotent(
+    exec,
+    actor,
+    `task:${taskId}:clarification`,
+    key,
+    input,
+    async () => {
+      const initial = await requireTask(exec, actor, taskId, "task.execute");
+      if (!initial.request_id) throw new ApiError("INVALID_TRANSITION");
+      const [request] = await exec.query<RequestRow>("select * from request where id=$1 for update", [initial.request_id]);
+      const task = await requireTask(exec, actor, taskId, "task.execute", true);
+      if (!request || !await canAskTaskClarification(exec, actor, task, request)) {
+        throw new ApiError("FORBIDDEN", "Уточнение по этому заданию недоступно");
+      }
+      const question = content(input.question, "конкретный вопрос");
+      await transitionRequestInTransaction(deps, exec, actor, request.id, {
+        action: "ask_clarification",
+        expected_version: request.version,
+        reason: question,
+        payload: { question, source_task_id: task.id },
+      }, undefined, request);
+      return { requested: true };
+    },
+    () => requireTask(exec, actor, taskId, "task.execute"),
+  ));
+}
+
 /** Составные операции используют уже открытую транзакцию. */
 export async function transitionRequestInTransaction(
   deps: RegistryDeps,
@@ -730,6 +786,7 @@ export async function transitionRequestInTransaction(
   id: string,
   input: Row,
   key?: string,
+  authorizedTaskClarification?: RequestRow,
 ): Promise<Row> {
     const operation = async () => {
       const action = content(input.action, "действие");
@@ -750,7 +807,9 @@ export async function transitionRequestInTransaction(
       if (["submit_result", "confirm_result", "admin_close"].includes(action)) {
         await lockRequestWorks(exec, id);
       }
-      const row = await requireRequest(exec, actor, id, permission, true);
+      const row = action === "ask_clarification" && authorizedTaskClarification?.id === id
+        ? authorizedTaskClarification
+        : await requireRequest(exec, actor, id, permission, true);
       checkVersion(row.version, input.expected_version);
       let state = nextState(row.state, action);
       const p = input.payload && typeof input.payload === "object" &&
@@ -810,15 +869,24 @@ export async function transitionRequestInTransaction(
       }
       const needsWork = row.kind === "request" ||
         row.work_execution_required === true;
-      const workSnapshot = ["submit_result", "confirm_result", "admin_close"].includes(action)
-        ? await requestResultSnapshot(exec, id, needsWork)
-        : { task_report_ids: [], task_results: [], document_versions: [] };
-      if (["confirm_result", "admin_close"].includes(action)) {
+      const checkingResult = ["confirm_result", "admin_close"].includes(action);
+      const submittingResult = action === "submit_result";
+      let savedPayload: Row | undefined;
+      if (checkingResult) {
         const [active] = await exec.query(
           "select payload from request_confirmation where request_id=$1 and version=$2 and superseded_at is null",
           [id, row.confirmation_version],
         );
-        const savedPayload = active ? jsonValue<Row>(active.payload) : undefined;
+        savedPayload = active ? jsonValue<Row>(active.payload) : undefined;
+      }
+      if (submittingResult) {
+        content((p.confirmation_payload as Row | undefined)?.summary, "итоговый ответ жителю");
+        await cancelParentTasks(deps, exec, actor, "request", id, "Отправлен итоговый ответ", "request_result_sent");
+      }
+      const workSnapshot = submittingResult || checkingResult
+        ? await requestResultSnapshot(exec, id, needsWork, submittingResult || savedPayload?.allow_canceled_local_tasks === true)
+        : { task_report_ids: [], task_results: [], document_versions: [] };
+      if (checkingResult) {
         const saved = savedPayload?.task_report_ids;
         if (
           !Array.isArray(saved) ||
@@ -833,9 +901,8 @@ export async function transitionRequestInTransaction(
         }
       }
       let confirmation = row.confirmation_version;
-      if (action === "submit_result") {
-        const payload = p.confirmation_payload as Row | undefined;
-        content(payload?.summary, "итоговый ответ жителю");
+      if (submittingResult) {
+        const payload = p.confirmation_payload as Row;
         if (
           (payload?.document_version_ids as unknown[] | undefined)?.length
         ) invalid("Состав комплекта документов формируется сервером");
@@ -847,6 +914,7 @@ export async function transitionRequestInTransaction(
                 [...(workSnapshot.task_report_ids as string[])].sort(),
               ))
         ) invalid("Состав отчётов не совпадает с принятым объёмом");
+        const selectedReportId = await selectResultReport(exec, actor, row, payload.selected_task_report_id);
         confirmation++;
         const wait = await ruleDeadline(exec, "request_admin_close_wait");
         await exec.query(
@@ -855,9 +923,11 @@ export async function transitionRequestInTransaction(
             id,
             confirmation,
             JSON.stringify({
-              summary: payload!.summary,
+              summary: payload.summary,
+              allow_canceled_local_tasks: true,
               document_version_ids: [],
               ...workSnapshot,
+              ...(selectedReportId ? { selected_task_report_id: selectedReportId } : {}),
             }),
             wait.due.toISOString(),
           ],
@@ -941,7 +1011,9 @@ export async function transitionRequestInTransaction(
       if (action === "reject" && row.work_started_at) {
         content(p.stop_resolution, "остановку начатых работ и обязательства");
       }
-      if (action === "reject") content(p.route, "дальнейший маршрут");
+      const rejectRoute = action === "reject" && p.route != null
+        ? content(p.route, "дальнейший маршрут")
+        : null;
       if (action === "uphold_appeal" && !row.appeal_by_chairman) {
         throw new ApiError("INVALID_TRANSITION", "Нет оспаривания автора");
       }
@@ -1018,7 +1090,7 @@ export async function transitionRequestInTransaction(
           : action === "answer_clarification"
           ? content(p.answer ?? reason, "ответ")
           : action === "reject"
-          ? `${reason}\n${p.route}`
+          ? [reason, rejectRoute].filter(Boolean).join("\n")
           : String(p.plan);
         const previous = p.existing_message_id
           ? await exec.query(

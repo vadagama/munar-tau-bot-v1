@@ -27,7 +27,7 @@ beforeEach(() => {
   exec = { query: vi.fn(async (sql: string, params?: readonly unknown[]) => {
     if (sql.startsWith("select request_hash")) return records;
     if (sql.startsWith("insert into idempotency_key")) records.push({ request_hash: params![2], response: JSON.parse(String(params![3])) });
-    if (sql.startsWith("select concat_ws")) return [{ label: "Дом 1, квартира, 4" }];
+    if (sql.includes("building_name,p.kind,p.number")) return [{ building_name: "100/12 к.1", kind: "apartment", number: "4" }];
     return [];
   }) } as DbExecutor;
   deps = { db: { transaction: async (fn: (tx: DbExecutor) => Promise<unknown>) => {
@@ -42,7 +42,7 @@ it("создаёт обязательное задание и переход в 
   const first = await startRequestWork(deps, actor, "r", input, "key");
   expect(committed).toBe(true);
   expect(createTaskInTransaction).toHaveBeenCalledWith(deps, exec, actor, expect.objectContaining({
-    request_id: "r", title: "Обращение З-1", instruction: "Дом 1, квартира, 4\n\nУстранить течь", assignee_person_id: "worker", is_required: true,
+    request_id: "r", title: "Обращение З-1", instruction: "100/12 корпус 1, квартира 4\n\nУстранить течь", assignee_person_id: "worker", is_required: true,
   }));
   expect(transitionRequestInTransaction).toHaveBeenCalledWith(deps, exec, actor, "r", expect.objectContaining({ action: "start_work", expected_version: 4, payload: { plan: input.plan, task_id: "t" } }));
   expect(await startRequestWork(deps, actor, "r", input, "key")).toEqual(first);
