@@ -1,3 +1,4 @@
+import { formatPremisesAddress } from "../../../core/src/locales/registry";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { mapBuildings, resolveMapBuilding } from "./estate-map/buildings";
@@ -52,6 +53,7 @@ const LABELS: Record<string, string> = {
   basis: "Основание",
   created_at: "Дата",
   building_code: "Здание",
+  premises_address: "Помещение",
   comment: "Служебная заметка",
   entrance: "Подъезд / секция",
   floor: "Этаж",
@@ -241,7 +243,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
   const [manualFilters, setFilters] = useState<RegistryFilterValues>(EMPTY_REGISTRY_FILTERS);
-  const corpusCode = entity === "premises" ? entityQuery.get("corpus") : null;
+  const corpusCode = entity === "premises" || entity === "connections" ? entityQuery.get("corpus") : null;
   const corpus = mapBuildings.find(item => item.code === corpusCode);
   const mapBuildingId = resolveMapBuilding(corpus, buildings);
   const filters = corpusCode ? { ...manualFilters, building: mapBuildingId } : manualFilters;
@@ -386,7 +388,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
           ? users
             ? ["full_name", "phone_e164", "telegram_username", "comment"]
             : ["full_name", "phone_e164", "comment"]
-          : ["full_name", "phone_e164", "building_code", "kind", "number", "role", "basis", "created_at", "status"];
+          : ["full_name", "phone_e164", "premises_address", "role", "basis", "created_at", "status"];
   const remove = async (row: Row) => {
     try {
       setDeleting(String(row.id));
@@ -440,14 +442,28 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
           )}
         </Space>
       );
+  const personById = new Map(persons.map(row => [row.id, row]));
+  const recordLink = (path: string, id: unknown, label: string) =>
+    typeof id === "string" && id
+      ? <Link className="inline-block" to={`${path}?${new URLSearchParams({ entity: id, entity_page: "1" })}`}>{label}</Link>
+      : label;
+  const connectionResident = (row: Row) => {
+    const name = String(row.full_name ?? "—");
+    const roles = personById.get(row.person_id)?.staff_roles;
+    return Array.isArray(roles) && roles.length ? name : recordLink("/users/residents", row.person_id, name);
+  };
+  const connectionPremises = (row: Row) => recordLink("/registry/premises", row.premises_id,
+    formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number) || "—");
   const columns = [
     ...(users === "staff" ? [{ title: "Роли", dataIndex: "staff_roles", render: (roles: string[]) => roles.map(role => ROLE_LABELS[role] ?? role).join(", ") }] : []),
     ...keys.filter(key => entity !== "premises" || !["entrance", "floor"].includes(key)).map((key) => ({
       title: LABELS[key],
-      dataIndex: key,
+      dataIndex: key === "premises_address" ? undefined : key,
       key,
       render: (v: unknown, row: Row) =>
-        key === "construction_phase" ? (
+        key === "premises_address" ? connectionPremises(row)
+        : key === "full_name" && entity === "connections" ? connectionResident(row)
+        : key === "construction_phase" ? (
           v == null ? "Не указана" : `${v}-я очередь`
         ) : key === "building_code" ? (
           String(row.building_name ?? v ?? "—")
@@ -490,7 +506,6 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     </Form.Item>
   );
   const buildingById = new Map(buildings.map(row => [row.id, row]));
-  const personById = new Map(persons.map(row => [row.id, row]));
   const directoryRows = rows.map(row => {
     const building = buildingById.get(row.building_id);
     const person = personById.get(row.person_id);
@@ -570,14 +585,14 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         dataSource={visibleRows}
         columns={columns}
         mobileRender={row => <div className="mobile-summary">
-          <Typography.Text strong>{String(row.full_name ?? row.name ?? `${row.building_name ?? row.building_code ?? ""} · ${displayKind(row.kind)} ${row.number ?? ""}`)}</Typography.Text>
+          <Typography.Text strong>{entity === "connections" ? connectionResident(row) : String(row.full_name ?? row.name ?? `${row.building_name ?? row.building_code ?? ""} · ${displayKind(row.kind)} ${row.number ?? ""}`)}</Typography.Text>
           {users === "residents" && <Tag>{REGISTRATION_STATES[String(row.registration_state ?? "none")] ?? String(row.registration_state)}</Tag>}
           {row.phone_e164 != null && <div>{String(row.phone_e164)}</div>}
           {row.telegram_username != null && <TelegramHandle username={row.telegram_username} />}
           {users === "residents" && <div>{linkedPremises(row).length ? linkedPremises(row).map((p, i) => <div key={String(p.id ?? i)}>{String(p.building_name ?? p.building_code ?? "—")} · {displayKind(p.kind)} {String(p.number)} · {displayRole(p.role)}</div>) : "Помещения не привязаны"}</div>}
           {row.comment ? <Typography.Paragraph>{String(row.comment)}</Typography.Paragraph> : null}
           {entity === "buildings" && <Typography.Text type="secondary">{row.construction_phase == null ? "Очередь не указана" : `${row.construction_phase}-я очередь`}</Typography.Text>}
-          {entity === "connections" && <><div>{String(row.building_name ?? row.building_code ?? "")} · {displayKind(row.kind)} {String(row.number ?? "")}</div><div>{displayRole(row.role)} · {displayBasis(row.basis)}</div><Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text></>}
+          {entity === "connections" && <><div>{connectionPremises(row)}</div><div>{displayRole(row.role)} · {displayBasis(row.basis)}</div><Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text></>}
           {users !== "residents" && row.status != null && <div><Tag>{STATUS[String(row.status)] ?? String(row.status)}</Tag></div>}
           <div className="mobile-summary__actions">{renderActions(row)}</div>
         </div>}

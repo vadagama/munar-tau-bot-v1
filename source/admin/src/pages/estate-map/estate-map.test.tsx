@@ -9,17 +9,17 @@ vi.mock("../../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["cha
 vi.mock("../../lib/api", () => ({
   apiFetch: async (path: string) => ({ items: path.endsWith("buildings")
     ? [{ id: "a", code: "23F" }, { id: "b", name: "100/7", code: "Б-2" }]
-    : path.endsWith("premises") ? [
-      { id: "p1", building_id: "a", kind: "apartment", number: "101" },
-      { id: "p2", building_id: "b", kind: "apartment", number: "202" },
+    : path.endsWith("connections") ? [
+      { id: "c1", building_id: "a", kind: "apartment", number: "101", full_name: "Иван Петров", status: "active" },
+      { id: "c2", building_id: "b", kind: "apartment", number: "202", full_name: "Анна Соколова", status: "active" },
     ] : [] }),
 }));
 afterEach(cleanup);
 
-it("открывает реальные помещения выбранного корпуса и восстанавливает выделение", async () => {
+it("открывает привязки выбранного корпуса и восстанавливает выделение", async () => {
   render(<MemoryRouter initialEntries={["/registry/map"]}><Routes>
     <Route path="/registry/map" element={<EstateMapPage/>}/>
-    <Route path="/registry/premises" element={<RegistryPage section="premises"/>}/>
+    <Route path="/registry/connections" element={<RegistryPage section="connections"/>}/>
   </Routes></MemoryRouter>);
   const map = () => within(screen.getByRole("group", { name: "Интерактивные контуры корпусов" }));
   const first = "100/7 к.1 · 23F";
@@ -33,18 +33,18 @@ it("открывает реальные помещения выбранного 
   fireEvent.click(list.getByRole("button", { name: /100\/7 к.1.*23F/ }));
   expect(map().getByLabelText("100/4 к.0 · 4G2")).not.toHaveAttribute("aria-current");
   fireEvent.click(map().getByLabelText(first));
-  expect(await screen.findByText("101", {selector:"td"})).toBeVisible();
-  expect(screen.queryByText("202", {selector:"td"})).toBeNull();
+  expect(await screen.findByText("Иван Петров", {selector:"td"})).toBeVisible();
+  expect(screen.queryByText("Анна Соколова", {selector:"td"})).toBeNull();
   fireEvent.click(screen.getByRole("link", {name:/На карту/}));
   expect(map().getByLabelText(first)).toHaveAttribute("aria-current","true");
   fireEvent.click(map().getByLabelText("100/7 к.0 · 24F1"));
-  expect(await screen.findByText("202", {selector:"td"})).toBeVisible();
-  expect(screen.queryByText("101", {selector:"td"})).toBeNull();
+  expect(await screen.findByText("Анна Соколова", {selector:"td"})).toBeVisible();
+  expect(screen.queryByText("Иван Петров", {selector:"td"})).toBeNull();
   fireEvent.click(screen.getByRole("link", {name:/На карту/}));
   fireEvent.click(map().getByLabelText("21C"));
   expect(await screen.findByText(/нет однозначного соответствия/)).toBeVisible();
-  expect(screen.queryByText("101", {selector:"td"})).toBeNull();
-  expect(screen.queryByText("202", {selector:"td"})).toBeNull();
+  expect(screen.queryByText("Иван Петров", {selector:"td"})).toBeNull();
+  expect(screen.queryByText("Анна Соколова", {selector:"td"})).toBeNull();
 });
 
 it("разбирает обозначение из XLSX и отклоняет неоднозначное соответствие", () => {

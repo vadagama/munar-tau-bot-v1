@@ -1,4 +1,4 @@
-.estate-map { display:grid;grid-template-columns:210px minmax(0,1fr);overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:var(--radius) }
+.estate-map { display:grid;grid-template-columns:273px minmax(0,1fr);overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:var(--radius) }
 .estate-map aside,.estate-map__viewer { display:flex;flex-direction:column;min-height:0;min-width:0 }
 .estate-map aside { padding:12px;gap:10px;border-right:1px solid var(--border) }
 .estate-map__heading,.estate-map__tools,.estate-map footer,.estate-map nav button { display:flex;align-items:center;justify-content:space-between }

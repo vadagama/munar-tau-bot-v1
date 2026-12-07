@@ -16,7 +16,7 @@ function StaffQueue() {
   const [task, setTask] = useState<typeof records[number]>();
   return <>
     <h2>Мои задания</h2>
-    <Table rowKey="number" dataSource={records} batchSize={2} columns={[
+    <Table rowKey="number" dataSource={records} columns={[
       withColumnSorting({ key: "number", title: "Номер", dataIndex: "number", render: (_, row: typeof records[number]) =>
         <Button variant="link" onClick={() => setTask(row)}>{row.number}</Button> }),
       withColumnSorting({ key: "title", title: "Работа", dataIndex: "title" }),
@@ -31,7 +31,7 @@ function StaffQueue() {
 
 export default { id: "staff-queue", title: "Сотрудник/Список заданий", component: StaffQueue } satisfies Meta<typeof StaffQueue>;
 export const ListAndDetails: StoryObj<typeof StaffQueue> = {
-  name: "Сортировка, подгрузка и карточка",
+  name: "Сортировка и карточка",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const document = within(canvasElement.ownerDocument.body);
