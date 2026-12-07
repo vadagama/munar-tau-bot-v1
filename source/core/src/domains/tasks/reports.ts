@@ -1,4 +1,5 @@
 import { lockCommonParents, syncCommonWork } from "./common.ts";
+import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
@@ -13,7 +14,7 @@ import {
   type WorkReport,
 } from "./report.ts";
 
-export function reportInput(input: Row): WorkReport {
+export function reportInput(input: Row): WorkReport & { additionalAttachmentIds: string[] } {
   if (!Array.isArray(input.evidence) || input.evidence.length > 30) {
     invalid("Укажите доказательства по чек-листу");
   }
@@ -34,7 +35,11 @@ export function reportInput(input: Row): WorkReport {
         : { missingReason: content(r.missing_reason) }),
     };
   });
-  const files = evidence.flatMap((e) => e.attachmentIds);
+  const additionalAttachmentIds = input.additional_attachment_ids === undefined ? [] : input.additional_attachment_ids;
+  if (!Array.isArray(additionalAttachmentIds) || additionalAttachmentIds.some((id) => typeof id !== "string")) {
+    invalid("Некорректный список вложений отчёта");
+  }
+  const files = [...evidence.flatMap((e) => e.attachmentIds), ...additionalAttachmentIds];
   if (files.length > 10 || new Set(files).size !== files.length) {
     invalid("До 10 файлов без повторов на отчёт");
   }
@@ -47,6 +52,7 @@ export function reportInput(input: Row): WorkReport {
     result: content(input.result),
     limitations: input.limitations.trim(),
     evidence,
+    additionalAttachmentIds,
   };
 }
 export async function submitTaskReport(
@@ -75,11 +81,11 @@ export async function submitTaskReport(
           : ["completed", "canceled"].includes(String(parent.state)))
       ) invalid("Обращение завершено или результат уже передан");
       const state = nextTaskState(row.state, "report");
-      const report = reportInput(input),
-        ids = report.evidence.flatMap((e) => e.attachmentIds);
+      const report = reportInput(input);
+      const ids = [...report.evidence.flatMap((e) => e.attachmentIds), ...report.additionalAttachmentIds];
       // completeFile уже сверил фактический объект Storage. Файл должен принадлежать этому исполнителю и заданию.
       const files = await exec.query<{ id: string; mime: string }>(
-        "select id,mime from attachment where id=any($1::uuid[]) and task_id=$2 and owner_type='task' and task_report_id is null and uploaded_by=$3 and status='complete' for update",
+        "select id,mime from attachment where id=any($1::uuid[]) and task_id=$2 and owner_type='task' and task_report_id is null and uploaded_by=$3 and status='complete' and discarded_at is null for update",
         [ids, id, actor.person.id],
       );
       const requirements = jsonValue<EvidenceRequirement[]>(
@@ -90,6 +96,7 @@ export async function submitTaskReport(
         requirements,
         new Set(files.map((f) => f.id)),
       );
+      if (files.length !== ids.length) invalid("Вложение отчёта не загружено или недоступно");
       for (
         const requirement of requirements.filter((r) => r.kind === "photo")
       ) {
@@ -146,4 +153,21 @@ export async function submitTaskReport(
       await requireTask(exec, actor, id, "task.execute");
     })
   );
+}
+
+export async function discardTaskReportFile(deps: RegistryDeps, actor: Actor, taskId: string, fileId: string) {
+  return deps.db.transaction(async (exec) => {
+    const task = await requireTask(exec, actor, taskId, "task.execute", true);
+    if (task.state !== "in_progress") throw new ApiError("INVALID_TRANSITION");
+    const [file] = await exec.query(
+      `update attachment a set discarded_at=coalesce(a.discarded_at,now())
+       where a.id=$1 and a.task_id=$2 and a.owner_type='task' and a.uploaded_by=$3 and a.task_report_id is null
+       and not exists (select 1 from task_log l where l.task_id=$2
+         and l.meta->>'action'='found_problem' and (l.meta->'attachment_ids') ? a.id::text)
+       returning a.id`,
+      [fileId, taskId, actor.person.id],
+    );
+    if (!file) throw new ApiError("NOT_FOUND");
+    return { discarded: true };
+  });
 }

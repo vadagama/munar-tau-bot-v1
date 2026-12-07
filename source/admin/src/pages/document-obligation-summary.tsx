@@ -1,6 +1,7 @@
-import { Alert, List, Spin, Typography } from "../display-ui";
+import { Alert, List, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useState } from "react";
 
+import { DetailSection } from "../components/detail-section";
 import { apiFetch } from "../lib/api";
 type Row = Record<string, unknown>;
 
@@ -14,15 +15,17 @@ export function DocumentObligationSummary({ kind, id, actRequired = false }: { k
       .then(r => { if (active) setItems(r.items); }, e => { if (active) setError(e instanceof Error ? e.message : "Не удалось проверить комплект"); });
     return () => { active = false; };
   }, [id, kind]);
-  if (error) return <Alert type="error" message={error} />;
-  if (!items) return <Spin aria-label="Загрузка комплекта документов" />;
-  return <>
-    {actRequired && !items.some(o => o.kind === "act" && o.phase === "before_acceptance") && <Alert type="warning" message="Приёмка заблокирована: для обязательного акта не настроено документальное обязательство." />}
-    <List dataSource={items} locale={{ emptyText: "Документальные обязательства не назначены" }} renderItem={o => <List.Item><div>
-      <Typography.Text>{String(o.basis)}</Typography.Text>
-      <div>{o.phase === "before_acceptance" ? "До приёмки" : "После приёмки"} · {String(o.prepared_name)} · {new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Almaty" }).format(new Date(String(o.due_at)))}</div>
-      <Typography.Text type={o.completed_at ? "success" : "warning"}>{o.completed_at ? "Проверенный комплект указан" : "Не готово: требуется проверенная версия документа"}</Typography.Text>
-    </div></List.Item>} />
-    <Typography.Link href="/documents">Перейти к документам и обязанностям</Typography.Link>
-  </>;
+  if (items?.length === 0 && !actRequired) return null;
+  if (!items && !error) return <LoadingPlaceholder label="Загрузка комплекта документов" />;
+  const content = error ? <Alert type="error" message={error} />
+    : items && <>
+      {actRequired && !items.some(o => o.kind === "act" && o.phase === "before_acceptance") && <Alert type="warning" message="Приёмка заблокирована: для обязательного акта не настроено документальное обязательство." />}
+      {items.length > 0 && <List dataSource={items} renderItem={o => <List.Item><div>
+        <Typography.Text>{String(o.basis)}</Typography.Text>
+        <div>{o.phase === "before_acceptance" ? "До приёмки" : "После приёмки"} · {String(o.prepared_name)} · {new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Almaty" }).format(new Date(String(o.due_at)))}</div>
+        <Typography.Text type={o.completed_at ? "success" : "warning"}>{o.completed_at ? "Проверенный комплект указан" : "Не готово: требуется проверенная версия документа"}</Typography.Text>
+      </div></List.Item>} />}
+      <Typography.Link href="/documents">Перейти к документам и обязанностям</Typography.Link>
+    </>;
+  return <DetailSection title="Комплект документов">{content}</DetailSection>;
 }

@@ -58,3 +58,40 @@
 .board-card--selected .board-card__hint {
   opacity: 1;
 }
+.board-empty-column[data-collapsed=true] {
+  flex: 0 0 44px;
+}
+
+.board-empty-column__toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.board-empty-column__toggle:hover { background: var(--accent); }
+.board-empty-column__toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.board-empty-column[data-collapsed=true] .board-empty-column__toggle {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 112px;
+  padding: 12px 8px;
+  margin: 0;
+}
+
+.board-empty-column[data-collapsed=true] .board-empty-column__label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}

@@ -41,7 +41,7 @@ const actor = {
   profile: { id: "profile", language: "ru" },
   assignments: [{ role: "administrator" }],
 } as Actor;
-function harness() {
+function harness(houses: { id: string; name: string }[] = []) {
   let state = {};
   const query: DbExecutor["query"] = async <T>(
     sql: string,
@@ -52,6 +52,7 @@ function harness() {
     }
     if (sql.startsWith("update bot_dialog")) state = JSON.parse(String(p[1]));
     if (sql.startsWith("select id from request")) return [{ id: "r" }] as T[];
+    if (sql.startsWith("select id,name,code from building_with_address")) return houses as T[];
     return [];
   };
   return {
@@ -97,6 +98,20 @@ describe("staff request UI", () => {
     expect(reply.buttons?.flat().some((b) => b.text === "Без заданий")).toBe(
       true,
     );
+  });
+  it("sorts buildings by the displayed address and keeps their filter IDs aligned", async () => {
+    const h = harness([
+      { id: "b10", name: "100/13 к.10" },
+      { id: "b2", name: "100/13 к.2" },
+      { id: "b1", name: "100/13 к.1" },
+    ]);
+    await staffRequestStep(h.deps, "1", "/staffrequests", actor);
+    const { token } = h.state() as { token: string };
+    const reply = await staffRequestStep(h.deps, "1", `/sr ${token} building`, actor);
+    expect(reply.buttons.flat().slice(0, 3).map(button => button.text)).toEqual([
+      "100/13 корпус 1", "100/13 корпус 2", "100/13 корпус 10",
+    ]);
+    expect(h.state()).toMatchObject({ building_ids: ["b1", "b2", "b10"] });
   });
   it("escapes request data and does not show creation or arbitrary status changes", async () => {
     const h = harness();

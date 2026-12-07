@@ -28,6 +28,7 @@ import {
   uploadFile,
 } from "../../src/domains/requests/files.ts";
 import { requestStep } from "../../src/bot/requests.ts";
+import { createTask } from "../../src/domains/tasks/service.ts";
 async function setup(db: DbClient) {
   const premises = crypto.randomUUID();
   const participantId = crypto.randomUUID();
@@ -123,6 +124,22 @@ describeWithDb("VS-3 REQ/SHR/MSG/RAT/FIL", (getDb) => {
       .toEqual([]);
     expect((await listRequests(deps, author, { states: ["new"], limit: 1 })).map(r => r.id))
       .toEqual([active.id]);
+  });
+
+  it.each([undefined, "Горячая линия УК"])("WRK-14: автор получает отказ с маршрутом или без него (%s)", async route => {
+    const { deps, author, admin, input } = await setup(getDb());
+    const request = await createRequest(deps, author, input, "reject-message");
+    const reason = "Не относится к ОСИ";
+    const result = await transitionRequest(deps, admin, String(request.id), {
+      action: "reject",
+      expected_version: request.version,
+      reason,
+      ...(route ? { payload: { route } } : {}),
+    });
+    expect(result.state).toBe("rejected");
+    expect((await getRequest(deps, author, String(request.id))).messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ channel: "resident", text: route ? `${reason}\n${route}` : reason }),
+    ]));
   });
 
   it("REQ-05: параллельная отправка одна; другой payload — 409; черновик приватен", async () => {
@@ -446,6 +463,43 @@ describeWithDb("VS-3 REQ/SHR/MSG/RAT/FIL", (getDb) => {
     },
     180000,
   );
+  it("итоговый ответ отменяет незавершённые локальные задания и сохраняет принятый отчёт", async () => {
+    const db = getDb();
+    const { deps, author, admin, input } = await setup(db);
+    let row = await createRequest(deps, author, { ...input, kind: "request" }, "final-response");
+    const id = String(row.id);
+    row = await transitionRequest(deps, admin, id, { action: "start_review", expected_version: row.version });
+    const task = {
+      request_id: id, instruction: "Проверить объект",
+      due_at: new Date(Date.now() + 86400000).toISOString(),
+    };
+    const open = await createTask(deps, admin, { ...task, title: "Незавершённое" }, "final-response-open");
+    const optional = await createTask(deps, admin, { ...task, title: "Дополнительное", is_required: false }, "final-response-optional");
+    const accepted = await createTask(deps, admin, { ...task, title: "Принятое" }, "final-response-accepted");
+    await db.query("update task set state='accepted_admin' where id=$1", [accepted.id]);
+    const [report] = await db.query<{ id: string }>(
+      "insert into task_report(task_id,version,performed_work,performed_at,result,created_by) values($1,1,'Проверка',now(),'Готово',$2) returning id",
+      [accepted.id, admin.person.id],
+    );
+    const response = { action: "submit_result", expected_version: row.version, payload: { confirmation_payload: { summary: "Проверку провели" } } };
+    await expect(transitionRequest(deps, admin, id, {
+      ...response,
+      payload: { confirmation_payload: { summary: "Проверку провели", task_report_ids: [] } },
+    })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(await db.query("select state from task where id=$1", [open.id])).toEqual([{ state: "created" }]);
+    row = await transitionRequest(deps, admin, id, response);
+    expect(row.state).toBe("awaiting_confirmation");
+    expect(await db.query("select id from task where request_id=$1 and state='canceled'", [id]))
+      .toEqual(expect.arrayContaining([{ id: open.id }, { id: optional.id }]));
+    expect(await db.query("select state from task where id=$1", [accepted.id])).toEqual([{ state: "accepted_admin" }]);
+    expect(await db.query("select reason from task_log where task_id=$1 and to_state='canceled'", [open.id]))
+      .toEqual([{ reason: "Отправлен итоговый ответ" }]);
+    expect((await getRequest(deps, admin, id)).confirmation).toMatchObject({ payload: { task_report_ids: [report!.id] } });
+    expect(await transitionRequest(deps, author, id, {
+      action: "confirm_result", expected_version: row.version,
+      payload: { confirmation_version: row.confirmation_version },
+    })).toMatchObject({ state: "closed" });
+  });
   it("бот и эмуляция: черновик → отправка → статус через общий сервис", async () => {
     const { deps, author } = await setup(getDb());
     const repo = new SqlAdminRepo();

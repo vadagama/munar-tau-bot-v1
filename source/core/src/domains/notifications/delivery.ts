@@ -23,6 +23,8 @@ import {
   recipientActor,
 } from "./service.ts";
 import { type EventType, retryPolicy } from "./policy.ts";
+import { resolvePublicationFile, type PublicationDeliveryFile } from "./publication-files.ts";
+import type { FileStorage } from "../requests/files.ts";
 /** Отправка с необязательной разметкой клавиатуры (срез UX B). */
 export interface TelegramSender {
   (
@@ -38,6 +40,7 @@ export async function sendNotifications(
   send: TelegramSender,
   deadline = Date.now() + 45000,
   syncCommands?: ChatMenuSync,
+  publicationFiles?: { storage: FileStorage; send: (chatId: string, bot: BotKind, file: PublicationDeliveryFile) => Promise<void> },
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -61,15 +64,12 @@ export async function sendNotifications(
     });
     if (!row) break;
     try {
+      const ref = jsonValue<NoticeOptions & { items?: DigestItem[]; day?: string }>(row.event_ref ?? {});
+      let actor: Awaited<ReturnType<typeof recipientActor>> = null;
       if (row.recipient_person_id) {
-        const actor = await recipientActor(
+        actor = await recipientActor(
           deps.db,
           String(row.recipient_person_id),
-        );
-        const ref = jsonValue<
-          NoticeOptions & { items?: DigestItem[]; day?: string }
-        >(
-          row.event_ref,
         );
         if (
           !actor || !await noticeAllowed(deps.db, actor, {
@@ -153,12 +153,20 @@ export async function sendNotifications(
         // Сообщение без своей разметки уносит REMOVE_KEYBOARD: у клиентов со
         // старых версий оставалось постоянное reply-меню. Когда клавиатуры нет,
         // это no-op, поэтому безопасно для каждого сообщения.
-        await send(
-          String(row.telegram_user_id),
-          String(row.text),
-          (row.bot as BotKind) ?? "resident",
-          row.reply_markup ?? REMOVE_KEYBOARD,
-        );
+        const chatId = String(row.telegram_user_id);
+        const bot = (row.bot as BotKind) ?? "resident";
+        if (ref.publicationAttachmentId) {
+          if (!publicationFiles || !actor) throw new Error("PUBLICATION_FILE_DELIVERY_UNAVAILABLE");
+          const file = await resolvePublicationFile(deps, publicationFiles.storage, actor, ref);
+          if (!file) {
+            await deps.db.query(
+              "update notification set state='canceled',last_error='PUBLICATION_FILE_UNAVAILABLE',lease_token=null where id=$1 and lease_token=$2",
+              [row.id, token],
+            );
+            continue;
+          }
+          await publicationFiles.send(chatId, bot, file);
+        } else await send(chatId, String(row.text), bot, row.reply_markup ?? REMOVE_KEYBOARD);
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
@@ -166,7 +174,7 @@ export async function sendNotifications(
         "update notification set state='sent',sent_at=now(),last_error=null,lease_token=null where id=$1 and lease_token=$2",
         [row.id, token],
       );
-      if (directDelivery && row.bot === "resident" && syncCommands) {
+      if (directDelivery && !ref.publicationAttachmentId && row.bot === "resident" && syncCommands) {
         // Нативное меню команд чата подводим к состоянию регистрации после
         // успешной доставки (REG-01/02). Синк вне транзакции и после записи
         // sent: сбой не ретраит уведомление и не теряет его статус, флаг

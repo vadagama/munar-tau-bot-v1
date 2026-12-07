@@ -1,5 +1,6 @@
 import { Fragment, isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { Empty, Spin } from "./status";
+import { LoadingPlaceholder } from "@munar/ui";
+import { Empty } from "./status";
 
 interface ListProps<T> {
   dataSource?: readonly T[];
@@ -14,7 +15,7 @@ interface ListProps<T> {
 export function List<T>({ dataSource = [], renderItem, header, loading, locale, size, "aria-label": label }: ListProps<T>) {
   return <div data-ui="list" data-density={size} aria-busy={loading || undefined}>
     {header && <div className="cabinet-list-header">{header}</div>}
-    {loading && <Spin />}
+    {loading && <LoadingPlaceholder compact={dataSource.length > 0} />}
     {dataSource.length > 0 ? <ul aria-label={label} className="cabinet-list">
       {dataSource.map((row, index) => {
         const content = renderItem(row, index);

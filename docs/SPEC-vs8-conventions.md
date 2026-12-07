@@ -71,11 +71,12 @@ postgres.js, React 18 + Refine Core v4 + Ant Design 5 + Vite.
 правила из `source/core/src/domains/tasks/access.ts`:
 
 ```ts
-/** ROL-02d: совмещение ролей не разрешает приёмку собственного результата. */
-export function canAcceptTaskReport(actor:Actor,row:TaskRow,reportAuthorId:unknown):boolean {
- return row.state === "on_review" && typeof reportAuthorId === "string" &&
-  reportAuthorId !== actor.person.id && row.assignee_person_id !== actor.person.id &&
-  can(actor,"task.manage",taskResource(row)).allow;
+/** ROL-02d: принять собственный отчёт по заданию может председатель. */
+export function canAcceptTaskReport(actor: Actor, row: TaskRow, reportAuthorId: unknown): boolean {
+  if (row.state !== "on_review" || typeof reportAuthorId !== "string" ||
+    !can(actor, "task.manage", taskResource(row)).allow) return false;
+  return actor.assignments.some(assignment => assignment.role === "chairman") ||
+    (reportAuthorId !== actor.person.id && row.assignee_person_id !== actor.person.id);
 }
 ```
 

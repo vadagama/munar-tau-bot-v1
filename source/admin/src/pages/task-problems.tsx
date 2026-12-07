@@ -6,6 +6,8 @@ import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
+import { Image } from "lucide-react";
+import { TASK_ACTION_ICONS } from "./task-action-icons";
 type Row = Record<string, unknown>;
 export function TaskProblems(
   { task, onSaved }: { task: Row; onSaved: () => Promise<void> },
@@ -80,6 +82,7 @@ export function TaskProblems(
                   {((meta.attachment_ids as string[]) ?? []).map((id) => (
                     <Button
                       key={id}
+                      icon={<Image aria-hidden />}
                       onClick={() =>
                         void apiFetch<{ url: string }>(`/v1/files/${id}/url`)
                           .then((r) =>
@@ -98,6 +101,7 @@ export function TaskProblems(
                   )
                   : !!task.can_manage && (
                     <Button
+                      icon={TASK_ACTION_ICONS.replace_canceled}
                       disabled={busy || editing}
                       onClick={() => void begin(p)}
                     >
@@ -145,7 +149,7 @@ export function TaskProblems(
           >
             <Input.TextArea />
           </Form.Item>
-          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} type="primary" htmlType="submit" loading={busy}>
+          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} type="primary" htmlType="submit" icon={TASK_ACTION_ICONS.replace_canceled} loading={busy}>
             Связать
           </Button>
         </Form>

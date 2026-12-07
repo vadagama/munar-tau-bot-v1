@@ -8,6 +8,8 @@ import { BotTemplateError } from "./bot-errors.ts";
 import { loadTemplateStore, type TemplateStore } from "../templates/store.ts";
 import {
   buildingLabels,
+  formatBuildingAddress,
+  formatPremisesAddress,
   label,
   premiseLabels,
   roleLabels,
@@ -36,7 +38,7 @@ import { ScenarioRegistry } from "./registry.ts";
 import { menuCommand, registrationHelp, welcomeText } from "./help.ts";
 import { type BotReply, btn, copyBtn, type InlineButton } from "./keyboard.ts";
 import {
-  buildingCodeMatches,
+  findBuilding,
   esc,
   fmtDate,
   type Lang,
@@ -112,9 +114,7 @@ function premisesAddress(r: Row, L: Lang, store?: TemplateStore): string {
   if (!r.premises_id) {
     return esc(message(store, L, "registration.pomeschenie_ne_ukazano"));
   }
-  return `${esc(label(buildingLabels, "house", L, "Дом"))} ${esc(r.code ?? "—")}, ${
-    esc(label(premiseLabels, r.kind, L, "помещение"))
-  } ${esc(r.number ?? "—")}`;
+  return esc(formatPremisesAddress(r.name ?? r.code ?? "—", r.kind, r.number ?? "—", L));
 }
 
 /** Строка анкеты: состояние, анкетные данные, помещение, роль, причина. */
@@ -162,7 +162,7 @@ async function registeredStatus(
   const personId = main.person_id ?? opts.actor?.person.id ?? null;
   const connections = personId
     ? await exec.query<Row>(
-      "select c.premises_id,p.kind,p.number,b.code from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.status='active' order by b.code,p.number",
+      "select c.premises_id,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' order by b.code,p.number",
       [personId],
     )
     : [];
@@ -257,8 +257,8 @@ export async function registrationStep(
     }
     if (cmd === "/status") {
       const rows = await exec.query<Row>(
-        `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.decided_at,r.created_at,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code
-        from registration r left join premises p on p.id=r.premises_id left join building b on b.id=p.building_id
+        `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.decided_at,r.created_at,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code,b.name
+        from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
         where (r.telegram_user_id=$1 or r.person_id=$2) and r.superseded_by is null order by r.created_at desc limit 20`,
         [telegramId, actor?.person.id ?? null],
       );
@@ -466,7 +466,7 @@ export async function registrationStep(
       const rows = await exec.query<Row>(
         // Показываем только подтверждённые связи: прекращённые (REG-08a) и
         // неподтверждённые (анкета ещё в работе) в списке жителя не участвуют.
-        "select c.id,c.premises_id,c.role,c.status,p.kind,p.number,b.code from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.status='active'",
+        "select c.id,c.premises_id,c.role,c.status,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active'",
         [actor.person.id],
       );
       if (!rows.length) {
@@ -639,7 +639,7 @@ export async function registrationStep(
       if (!parts[2]) {
         // Помещения, где актор — действующий собственник (как в /objects).
         const rows = await exec.query<Row>(
-          "select c.premises_id,p.kind,p.number,b.code from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.role='owner' and c.status='active'",
+          "select c.premises_id,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.role='owner' and c.status='active'",
           [actor.person.id],
         );
         if (!rows.length) {
@@ -674,7 +674,11 @@ export async function registrationStep(
                 L,
                 "message.registration.bind_premises",
                 "premise",
-                { code: r.code, number: r.number },
+                {
+                  code: formatBuildingAddress(r.name ?? r.code),
+                  kind: label(premiseLabels, r.kind, L, L === "kk" ? "үй-жай" : "помещение").toLowerCase(),
+                  number: r.number,
+                },
               ),
               `/bind ${parts[1]} ${i + 1}`,
             ),
@@ -737,7 +741,7 @@ export async function registrationStep(
           role,
         });
         const [info] = await exec.query<Row>(
-          "select n.full_name,p.kind,p.number,b.code from connection c join person n on n.id=c.person_id join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.id=$1",
+          "select n.full_name,p.kind,p.number,b.code,b.name from connection c join person n on n.id=c.person_id join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.id=$1",
           [String(connection.id)],
         );
         for (const key of Object.keys(state)) delete state[key];
@@ -745,7 +749,7 @@ export async function registrationStep(
           text: message(deps.templates, L, "message.registration.bind_done", {
             full_name: String(info?.full_name ?? "—"),
             building: label(buildingLabels, "house", L, "Дом"),
-            code: info?.code ?? "—",
+            code: formatBuildingAddress(info?.name ?? info?.code ?? "—"),
             kind: label(premiseLabels, String(info?.kind ?? "apartment"), L),
             number: info?.number ?? "—",
             role: label(roleLabels, role, L),
@@ -935,8 +939,8 @@ export async function registrationStep(
       // импорт не подтверждает доступ автоматически), без действующей связи
       // и без анкеты в работе — их и предлагаем списком.
       const rows = await exec.query<Row>(
-        `select c.premises_id,c.role,p.kind,p.number,b.code
-        from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id
+        `select c.premises_id,c.role,p.kind,p.number,b.code,b.name
+        from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id
         where c.person_id=$1 and c.status='pending' and p.status='active' and p.is_test=$2
         and not exists(select 1 from connection a where a.person_id=c.person_id and a.premises_id=c.premises_id and a.status='active')
         and not exists(select 1 from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state in ('pending_review','need_clarification','approved','disputed'))
@@ -976,7 +980,11 @@ export async function registrationStep(
                 L,
                 "message.registration.add_select",
                 "premise",
-                { code: r.code, number: r.number },
+                {
+                  code: formatBuildingAddress(r.name ?? r.code),
+                  kind: label(premiseLabels, r.kind, L, L === "kk" ? "үй-жай" : "помещение").toLowerCase(),
+                  number: r.number,
+                },
               ),
               String(i + 1),
             ),
@@ -1025,8 +1033,8 @@ export async function registrationStep(
       // Добавление ещё одного помещения — /add, у него отдельная ветка выше.
       if (cmd === "/register") {
         const rows = await exec.query<Row>(
-          `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.review_stage,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code,r.created_at
-          from registration r left join premises p on p.id=r.premises_id left join building b on b.id=p.building_id
+          `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.review_stage,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code,b.name,r.created_at
+          from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
           where (r.telegram_user_id=$1 or r.person_id=$2)
           and r.superseded_by is null and r.state in ('pending_review','need_clarification','approved','rejected')
           order by r.created_at desc limit 20`,
@@ -1294,8 +1302,8 @@ export async function registrationStep(
         // Роль и помещение берём заново: связи могли измениться между /add
         // и выбором номера. Роль связи сохраняется в анкете.
         const [conn] = await exec.query<Row>(
-          `select c.role,p.kind,p.number,b.code from connection c
-          join premises p on p.id=c.premises_id join building b on b.id=p.building_id
+          `select c.role,p.kind,p.number,b.code,b.name from connection c
+          join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id
           where c.person_id=$1 and c.premises_id=$2 and c.status='pending'`,
           [actor?.person.id ?? null, id],
         );
@@ -1335,7 +1343,7 @@ export async function registrationStep(
                 phone: state.phone_e164,
                 building: label(buildingLabels, "house", L, "Дом"),
                 kind: label(premiseLabels, state.kind, L),
-                code: conn.code,
+                code: formatBuildingAddress(conn.name ?? conn.code),
                 number: conn.number,
                 role: label(roleLabels, state.role, L),
               },
@@ -1348,10 +1356,10 @@ export async function registrationStep(
       case "building": {
         // Номер дома текстом с автопроверкой (REG-11): «/», «-» и пробелы
         // равнозначны; при ошибке показываем дома по очередям.
-        const buildings = await exec.query<Row>("select id,code,construction_phase from building order by construction_phase nulls last,code");
-        const selected = buildings.find((b) =>
-          String(b.id) === input.trim() || buildingCodeMatches(b.code, input)
-        );
+        const buildings = await exec.query<Row>(`select id,code,construction_phase,name,
+          (select name from construction_phase where id=building_with_address.construction_phase) as construction_phase_name
+          from building_with_address order by construction_phase nulls last,code`);
+        const selected = findBuilding(buildings, input);
         if (!selected) {
           return save(await askBuilding(exec, state, L, deps.templates, buildings, deps.residentBotUsername));
         }
@@ -1486,7 +1494,7 @@ export async function registrationStep(
         // Полный адрес для согласия: дом и номер берём из БД, а не из
         // состояния — помещение могло быть переименовано между шагами.
         const [premises] = await exec.query<Row>(
-          "select p.number,b.code from premises p join building b on b.id=p.building_id where p.id=$1 and p.status='active'",
+          "select p.number,b.code,b.name from premises p join building_with_address b on b.id=p.building_id where p.id=$1 and p.status='active'",
           [state.premises_id],
         );
         if (!premises) throw new ApiError("NOT_FOUND");
@@ -1500,7 +1508,7 @@ export async function registrationStep(
               full_name: state.full_name,
               phone: state.phone_e164,
               building: label(buildingLabels, "house", L, "Дом"),
-              code: premises.code,
+              code: formatBuildingAddress(premises.name ?? premises.code),
               kind: label(premiseLabels, state.kind, L),
               number: premises.number,
               role: label(roleLabels, state.role, L),

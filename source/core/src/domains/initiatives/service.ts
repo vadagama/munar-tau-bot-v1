@@ -54,7 +54,7 @@ export async function transitionInitiative(deps:RegistryDeps,actor:Actor,id:stri
           if(pending.length)throw new ApiError("INVALID_TRANSITION","Дождитесь сохранения фотографий или исключите незавершённые");
           const author=await initiativeAudience(exec,row.author_person_id,row.is_test);
           if(!author.active || !row.requested_building_ids.every(id=>author.building_ids.includes(id)))throw new ApiError("INVALID_TRANSITION");
-          const ids=initiativeBuildings(input.building_ids),buildings=await exec.query<{id:string}>("select id from building order by id");
+          const ids=initiativeBuildings(input.building_ids),buildings=await exec.query<{id:string}>("select id from building_with_address order by id");
           if(!ids.every(id=>buildings.some(b=>b.id===id)))invalid("Дом инициативы не найден");
           const chairman=actor.assignments.some(a=>a.role==="chairman");
           const expanded=ids.some(id=>!row.requested_building_ids.includes(id)),wholeOsi=buildings.every(b=>ids.includes(b.id));

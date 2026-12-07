@@ -1,28 +1,26 @@
-import { Alert, Badge, Card, Descriptions, Empty, List, Skeleton, Space, Tag, Typography } from "../display-ui";
+import { formatBuildingAddress } from "../../../core/src/locales/registry";
+import { Alert, Badge, Card, Empty, List, LoadingPlaceholder, Space, Tag, Typography } from "../display-ui";
 import { useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { Modal } from "../interactive-ui";
+import { Modal, Segmented } from "../interactive-ui";
 import { Select, Switch } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { Settings, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { PageLayout } from "../components/page-layout";
-import { useDashboardIdentity, useDashboardResource, parseDashboardPreferences, moveWidget, type DashboardPreferences, type DashboardResponse } from "../lib/dashboard";
+import { dashboardPeriodOptions, useDashboardIdentity, useDashboardResource, parseDashboardPreferences, moveWidget, type DashboardPreferences, type DashboardResponse } from "../lib/dashboard";
 import { AssistantPanel } from "../assistant/assistant-panel";
 import { DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
-import { formatDateTime } from "../lib/format-date";
 import "./home.css";
 
 const states: Record<string, string> = { new: "Новое", reviewing: "На рассмотрении", need_clarification: "Нужно уточнение", in_work: "В работе", on_hold: "Отложено", awaiting_confirmation: "Ожидает подтверждения", rework: "На доработке", pending_review: "На проверке", disputed: "Оспаривается", created: "Ожидает назначения", awaiting_acceptance: "Ожидает принятия", on_review: "На проверке", signal_check: "Проверка сигнала", confirmed: "Подтверждена", mitigation: "Устранение", recovery_check: "Проверка устранения" };
 
 export function HomePage() {
   const { identity, key } = useDashboardIdentity();
-  if (!identity) return <Skeleton active />;
+  if (!identity) return <LoadingPlaceholder />;
   return <Dashboard key={key} storageKey={`dashboard:v1:${identity.me.profile.id}:${identity.me.person.id}:${identity.me.person.is_test}`} />;
 }
 function Dashboard({ storageKey }: { storageKey: string }) {
-  const { identity } = useDashboardIdentity();
-  const session = identity?.me.session;
   const result = useDashboardResource<DashboardResponse>("/v1/dashboard");
   const [preferences, setPreferences] = useState(() => {
     try { return parseDashboardPreferences(localStorage.getItem(storageKey)); } catch { return parseDashboardPreferences(null); }
@@ -31,6 +29,7 @@ function Dashboard({ storageKey }: { storageKey: string }) {
   const [storageError, setStorageError] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const { period } = preferences;
   function save(next: DashboardPreferences) {
     setPreferences(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); setStorageError(false); } catch { setStorageError(true); }
@@ -49,9 +48,13 @@ function Dashboard({ storageKey }: { storageKey: string }) {
     save({ ...preferences, order: moveWidget(preferences.order, id, target) });
     setAnnouncement(`Виджет «${available.find(w => w.id === id)?.title}» перемещён`);
   }
-  return <PageLayout title="Главная" extra={<Button icon={<Settings />} aria-label="Настроить виджеты" onClick={() => setSettings(true)} disabled={!result.data} />}>
-    {result.error && <Alert type="error" showIcon message="Не удалось загрузить главную" description={result.error} action={<Button onClick={() => void result.reload()}>Повторить</Button>} />}
-    {result.loading && <Skeleton active />}
+  return <PageLayout title="Главная" extra={<div className="home-header-controls">
+    {result.data?.analytics && <Segmented aria-label="Период графиков" value={period}
+      options={dashboardPeriodOptions} onChange={nextPeriod => save({ ...preferences, period: nextPeriod })} />}
+    <Button icon={<Settings />} aria-label="Настроить виджеты" onClick={() => setSettings(true)} disabled={!result.data} />
+  </div>}>
+    {result.error && <Alert type={result.data ? "warning" : "error"} showIcon message={result.data ? "Не удалось обновить главную" : "Не удалось загрузить главную"} description={result.error} action={<Button onClick={() => void result.reload()}>Повторить</Button>} />}
+    {result.loading && <LoadingPlaceholder />}
     {storageError && <Alert type="warning" message="Настройки применены. Браузер не позволил сохранить их для следующего посещения." />}
     <AssistantPanel />
     <span className="home-sr-only" role="status">{announcement}</span>
@@ -76,26 +79,27 @@ function Dashboard({ storageKey }: { storageKey: string }) {
               <List dataSource={widget.items.slice(0, preferences.limits[id] ?? 5)} locale={{ emptyText: "Нет записей, требующих внимания" }} renderItem={item => <List.Item key={item.id}>
                 <div className="home-item"><Link to={item.href}>{item.label}</Link>
                   <Space wrap size="small"><Typography.Text type="secondary">{states[item.state] ?? item.state}</Typography.Text>{item.overdue && <Tag color="error">Просрочено</Tag>}</Space>
-                  <Space wrap size="small">{[item.building, item.premises].filter(Boolean).map((place, i) => place!.href ? <Link key={i} to={place!.href!}>{place!.label}</Link> : <Typography.Text key={i} type="secondary">{place!.label}</Typography.Text>)}</Space>
+                  <Space wrap size={4}>{[item.building, item.premises].map((place, index) => {
+                    if (!place) return null;
+                    const label = index === 0
+                      ? formatBuildingAddress(place.label) + (item.premises ? "," : "")
+                      : item.building ? place.label.replace(/^./u, first => first.toLowerCase()) : place.label;
+                    return place.href ? <Link key={index} to={place.href}>{label}</Link> : <Typography.Text key={index} type="secondary">{label}</Typography.Text>;
+                  })}</Space>
                 </div>
               </List.Item>} />
               <Link to={widget.href}>Открыть список ({widget.total}) →</Link>
-            </> : id === "flow" || id === "kinds" ? <DashboardChart kind={id === "flow" ? "flow" : "kinds"} />
-              : id === "task-flow" || id === "task-states" ? <DashboardTasksChart kind={id === "task-flow" ? "task-flow" : "task-states"} />
-              : id === "lead" || id === "overdue" || id === "rating" ? <DashboardQualityChart kind={id as "lead" | "overdue" | "rating"} />
+            </> : id === "flow" || id === "kinds" ? <DashboardChart kind={id} period={period} />
+              : id === "task-flow" || id === "task-states" ? <DashboardTasksChart kind={id} period={period} />
+              : id === "lead" || id === "overdue" || id === "rating" ? <DashboardQualityChart kind={id} period={period} />
               : id === "task-load" ? <DashboardTasksWorkload />
-              : id === "incident-flow" ? <DashboardIncidentsChart />
-              : <DashboardRegistrationsChart />}
+              : id === "incident-flow" ? <DashboardIncidentsChart period={period} />
+              : <DashboardRegistrationsChart period={period} />}
           </Card>
         </section>;
       })}
     </div>
     {result.data && visible.length === 0 && <Empty description={available.length ? "Все виджеты скрыты. Выберите их в настройках." : "Для ваших полномочий нет доступных виджетов."} />}
-    {session && <details className="home-session"><summary>Сеанс</summary><Descriptions column={1} size="small" items={[
-      { key: "started", label: "Начат", children: formatDateTime(session.started_at) },
-      { key: "total", label: "Предел всего сеанса", children: `${Math.round(session.total_limit_seconds / 3600)} ч` },
-      { key: "idle", label: "Бездействие до завершения", children: `${Math.round(session.idle_limit_seconds / 60)} мин` },
-    ]} /></details>}
     <Modal title="Настройки главной" open={settings} onCancel={() => setSettings(false)} footer={<Button type="primary" onClick={() => setSettings(false)}>Готово</Button>}>
       <Typography.Paragraph type="secondary">Изменения сохраняются автоматически в этом браузере. Доступные виджеты определяются вашими полномочиями. Переключатель показывает и скрывает виджет, порядок можно менять перетаскиванием или стрелками.</Typography.Paragraph>
       <List dataSource={available} renderItem={w => <List.Item

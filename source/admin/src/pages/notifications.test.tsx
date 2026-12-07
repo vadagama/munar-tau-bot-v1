@@ -45,7 +45,7 @@ it(
     render(<NotificationsPage section="failures" />);
     expect(await screen.findByText("Тестовый житель")).toBeInTheDocument();
     expect(vi.mocked(apiFetch).mock.calls.some(([path]) => path.includes("preferences"))).toBe(false);
-    fireEvent.click(await screen.findByText("Записать результат связи"));
+    fireEvent.click(await screen.findByRole("button", { name: "Записать результат связи" }));
     fireEvent.change(screen.getByLabelText("Что удалось выяснить"), {
       target: { value: "Не ответил; повторить звонок завтра" },
  });

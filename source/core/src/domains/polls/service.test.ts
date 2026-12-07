@@ -1,6 +1,36 @@
 import { expect, it } from "vitest";
-import { answerPoll, getPoll, openPoll, savePoll } from "./service.ts";
+import { answerPoll, getPoll, openPoll, remindPoll, savePoll } from "./service.ts";
 import { actor, body, harness, pollId, t } from "./poll.test-support.ts";
+it("напоминание только для открытого опроса и только тем, кто не отвечал",async()=>{
+  const h=harness();await h.opened();
+  const input={expected_version:2};
+  expect(await remindPoll(h.deps,actor,pollId,input,"remind")).toEqual({queued:true});
+  expect(await remindPoll(h.deps,actor,pollId,input,"remind")).toEqual({queued:true});
+  expect(h.s.notices.filter(n=>n.pollEvent==="reminder")).toEqual([expect.objectContaining({
+    personId:actor.person.id,pollId,template:"notices.polls.reminder",
+  })]);
+  expect(h.s.poll?.version).toBe(2);
+
+  await answerPoll(h.deps,actor,pollId,{option_key:"private_sat",expected_version:0},"vote");
+  expect(await remindPoll(h.deps,actor,pollId,input,"again")).toEqual({queued:false});
+  expect(h.s.notices.filter(n=>n.pollEvent==="reminder")).toHaveLength(1);
+  h.s.now=Number(h.s.poll!.closes_us);
+  await expect(remindPoll(h.deps,actor,pollId,input,"late")).rejects.toMatchObject({code:"INVALID_TRANSITION"});
+});
+it("открытие ставит одно приглашение жителю аудитории, повтор запроса его не дублирует",async()=>{
+  const h=harness();
+  await h.opened();
+  await openPoll(h.deps,actor,pollId,{expected_version:1,reason:"Открываем"},"open");
+  expect(h.s.notices).toEqual([expect.objectContaining({
+    personId:actor.person.id,pollId,pollEvent:"opened",bot:"resident",
+    template:"notices.polls.opened",isTest:false,
+    vars:expect.objectContaining({question:body.question}),
+  })]);
+
+  const outside=harness(false);
+  await outside.opened();
+  expect(outside.s.notices).toEqual([]);
+});
 it("после открытия параметры неизменны; версия черновика защищает устаревшую форму",async()=>{
   const h=harness();await savePoll(h.deps,actor,null,body,"create");
   await expect(savePoll(h.deps,actor,pollId,{question:"Другое",reason:"Правка",expected_version:0},"old")).rejects.toMatchObject({code:"CONCURRENT_MODIFICATION"});

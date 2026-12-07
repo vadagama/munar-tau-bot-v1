@@ -1,0 +1,2266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Интерактивная карта состояний — ОСИ «Мунар Тау»</title>
+<meta name="description" content="Интерактивная карта состояний и переходов для жителей, исполнителей, администраторов и председателя ОСИ «Мунар Та</title>у».">
+<style>
+  :root {
+    --bg: #f6f7f8;
+    --fg: #24292f;
+    --muted: #57606a;
+    --card: #ffffff;
+    --primary: #244c43;
+    --primary-2: #2e5f54;
+    --accent: #e9f2ee;
+    --border: #d9dce0;
+    --ring: #2e5f54;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 8px 24px rgba(16, 24, 40, .06);
+    --mixed: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--primary); text-underline-offset: 2px; }
+  a:hover { text-decoration-thickness: 2px; }
+  h1, h2, h3, h4 { line-height: 1.2; margin: 0; }
+  p { margin: 0; }
+  button { font: inherit; }
+
+  .skip {
+    position: absolute; left: 12px; top: -60px; z-index: 100;
+    background: var(--card); color: var(--primary); padding: 10px 14px;
+    border-radius: 10px; border: 1px solid var(--border);
+  }
+  .skip:focus { top: 12px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  /* Шапка */
+  .top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(246, 247, 248, .93);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .top-inner {
+    max-width: 1680px; margin: 0 auto; padding: 14px 22px;
+    display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  }
+  .brand { display: flex; gap: 14px; align-items: center; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; background: var(--primary);
+    color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; letter-spacing: .5px;
+    flex: none;
+  }
+  h1 { font-size: 19px; letter-spacing: -.01em; }
+  .eyebrow {
+    margin: 0 0 2px; font-size: 11px; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+
+  .roles { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .roles-label { font-size: 12px; color: var(--muted); }
+  .seg {
+    display: flex; gap: 4px; background: #eceff1; border: 1px solid var(--border);
+    padding: 4px; border-radius: 12px;
+  }
+  .seg-btn {
+    border: 0; background: transparent; color: #39434b; font-size: 13px;
+    padding: 7px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  }
+  .seg-btn:hover { background: rgba(255, 255, 255, .7); }
+  .seg-btn.is-on {
+    background: var(--card); color: var(--primary); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .12);
+  }
+
+  /* Раскладка */
+  .layout {
+    max-width: 1680px; margin: 0 auto; padding: 22px;
+    display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 22px; align-items: start;
+  }
+  .side {
+    position: sticky; top: 90px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px; box-shadow: var(--shadow);
+    max-height: calc(100vh - 112px); display: flex; flex-direction: column;
+  }
+  .side-head {
+    padding: 2px 4px 10px; border-bottom: 1px solid #eef0f2; margin-bottom: 8px;
+  }
+  .side-head h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+  .coverage { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .nav { overflow: auto; padding-right: 4px; flex: 1; }
+  .nav-group { margin: 0 0 10px; }
+  .nav-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+    color: #8a939b; margin: 10px 6px 6px;
+  }
+  .nav-btn {
+    display: block; width: 100%; text-align: left;
+    border: 1px solid transparent; background: transparent; font-size: 13.5px; color: #2f373e;
+    padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  }
+  .nav-btn:hover { background: #f3f5f6; }
+  .nav-btn.is-on { background: var(--accent); border-color: #cfe3da; color: var(--primary); font-weight: 600; }
+  .nav-meta { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .nav-count {
+    font-size: 11px; color: var(--muted); background: #f0f2f4; border-radius: 999px;
+    padding: 1px 7px; font-variant-numeric: tabular-nums;
+  }
+  .side-foot { border-top: 1px solid #eef0f2; margin-top: 10px; padding: 10px 4px 0; font-size: 12px; color: var(--muted); }
+  .side-foot .link { display: inline-block; margin-bottom: 4px; font-weight: 600; }
+  .hint { margin: 8px 0 0; }
+
+  .content { min-width: 0; }
+
+  /* Заголовок сценария */
+  .scenario-head {
+    display: flex; gap: 18px; justify-content: space-between; align-items: flex-start;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 20px; box-shadow: var(--shadow);
+  }
+  .scenario-head h2 { font-size: 22px; letter-spacing: -.01em; margin-top: 2px; }
+  .lead { margin-top: 8px; color: #3d444b; font-size: 14px; max-width: 72ch; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; background: #f2f4f5; border: 1px solid #e3e6e9; color: #3c464e;
+    border-radius: 999px; padding: 3px 9px;
+  }
+  .chip a { color: inherit; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+  /* Карта и панель */
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 18px; margin-top: 18px; align-items: start; }
+  .map-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; min-width: 0;
+  }
+  .toolbar {
+    display: flex; gap: 14px; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid #eef0f2;
+  }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 12px; color: #4a545d; }
+  .lg { display: inline-flex; align-items: center; gap: 6px; }
+  .lg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .lg .line { width: 18px; height: 0; border-top: 2px solid #8ea0a8; border-radius: 0; }
+  .lg .line.dashed { border-top-style: dashed; }
+  .map-scroll {
+    overflow: auto; max-height: min(72vh, 760px); padding: 14px;
+    background-color: #fbfcfc;
+    background-image: radial-gradient(#e6eaec 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .map-inner { width: max-content; }
+  .map-inner svg { display: block; }
+  .map-hint {
+    margin: 0; padding: 9px 14px; border-top: 1px solid #eef0f2;
+    font-size: 12px; color: var(--muted); background: #fafbfb;
+  }
+  .zoom { display: flex; align-items: center; gap: 4px; }
+  .zoom button {
+    border: 1px solid var(--border); background: #fff; font-size: 12px;
+    padding: 4px 8px; border-radius: 8px; cursor: pointer; color: #39434b;
+  }
+  .zoom button:hover { background: #f4f6f7; }
+  #zoomLabel { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 16px; position: sticky; top: 90px;
+    max-height: calc(100vh - 112px); overflow: auto;
+  }
+  .panel h3 { font-size: 16px; }
+  .panel h4 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+    color: #7a838b; margin: 16px 0 8px;
+  }
+  .panel-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .key {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px;
+    color: #6b747c; background: #f3f5f6; border-radius: 6px; padding: 2px 6px;
+  }
+  .kind-tag {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+    border-radius: 999px; padding: 2px 8px; background: #f0f2f4; color: #4a545d;
+  }
+  .kind-tag.kind-wait { background: #fdf6e7; color: #7a5312; }
+  .kind-tag.kind-done { background: #eaf5ef; color: #1f6f4a; }
+  .kind-tag.kind-stop { background: #fdeeec; color: #96231b; }
+  .state-desc { margin-top: 8px; font-size: 13.5px; color: #39434b; }
+  .actions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .actions li { background: #f9fafb; border: 1px solid #eceff1; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .act-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .actor {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600;
+    border-radius: 999px; padding: 1px 7px; background: #f0f2f4; color: #39434b;
+  }
+  .goto {
+    border: 0; background: transparent; color: var(--primary); font-size: 13px; font-weight: 600;
+    padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .note { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .callout {
+    background: #fdf6e7; border: 1px solid #f0dcb4; border-radius: 10px;
+    padding: 10px 12px; font-size: 13px; color: #6b4b12; margin: 12px 0;
+  }
+  .empty { color: var(--muted); font-size: 13px; }
+  .panel ul.plain { margin: 0; padding-left: 18px; font-size: 13px; color: #39434b; }
+  .panel ul.plain li { margin: 4px 0; }
+
+  /* Таблица и правила */
+  details.table-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); margin-top: 18px;
+  }
+  details.table-card > summary {
+    cursor: pointer; padding: 14px 18px; font-weight: 600; font-size: 14px;
+    list-style: none; display: flex; justify-content: space-between; gap: 10px;
+  }
+  details.table-card > summary::-webkit-details-marker { display: none; }
+  details.table-card > summary::after { content: "▾"; color: var(--muted); transition: transform .15s; }
+  details.table-card[open] > summary::after { transform: rotate(180deg); }
+  .table-body { padding: 0 18px 18px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #eceff1; }
+  th {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    color: #7a838b; background: #fafbfb; white-space: nowrap;
+  }
+  tbody tr:hover { background: #fbfcfc; }
+  .rules { margin: 0; padding-left: 18px; font-size: 13px; color: #333b42; }
+  .rules li { margin: 4px 0; }
+
+  /* Обзор */
+  .hero {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; box-shadow: var(--shadow);
+  }
+  .hero h2 { font-size: 26px; letter-spacing: -.015em; }
+  .hero .lead { font-size: 15px; }
+  .role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; margin-top: 18px; }
+  .rolecard {
+    text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px; box-shadow: var(--shadow); cursor: pointer; color: inherit;
+  }
+  .rolecard:hover { border-color: #b9cdc5; }
+  .rolecard h3 { font-size: 15px; }
+  .rolecard p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .stat { display: flex; gap: 18px; margin-top: 12px; }
+  .stat b { font-size: 20px; display: block; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11.5px; color: var(--muted); }
+  .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 26px 0 12px; }
+  .scenario-group { margin-top: 20px; }
+  .scenario-group h3 { font-size: 15px; }
+  .scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-top: 10px; }
+  .card {
+    text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px; box-shadow: var(--shadow); cursor: pointer; color: inherit;
+  }
+  .card:hover { border-color: #b9cdc5; }
+  .card h4 { font-size: 14.5px; }
+  .card p { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .card .chips { margin-top: 10px; }
+  .card-meta { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+  /* SVG-карта */
+  .node { cursor: pointer; }
+  .node rect { fill: #fff; stroke: #cfd5d9; stroke-width: 1.5; transition: stroke .12s, filter .12s; }
+  .node.kind-start rect { fill: #f4f5f6; }
+  .node.kind-active rect { fill: #ffffff; stroke: #b9c6c1; }
+  .node.kind-wait rect { fill: #fdf6e7; stroke: #e3b872; }
+  .node.kind-done rect { fill: #eaf5ef; stroke: #8fbfa7; }
+  .node.kind-stop rect { fill: #fdeeec; stroke: #e0a29b; }
+  .node text { font-size: 13.5px; fill: #24292f; pointer-events: none; }
+  .node .badge { display: none; fill: var(--primary); stroke: #fff; stroke-width: 1.5; }
+  .node.has-own .badge { display: block; }
+  .node .halo { fill: none; stroke: var(--ring); stroke-width: 3; opacity: 0; pointer-events: none; }
+  .node.is-selected .halo { opacity: .9; }
+  .node:focus { outline: none; }
+  .node:focus-visible rect { stroke: var(--ring); stroke-width: 2.5; }
+  .node:hover rect { filter: drop-shadow(0 2px 6px rgba(16, 24, 40, .14)); }
+  .edge path { fill: none; stroke: #8ea0a8; stroke-width: 1.6; }
+  .edge-layer { pointer-events: none; }
+  .edge text {
+    font-size: 11.5px; fill: #3d444b; paint-order: stroke; stroke: #fbfcfc;
+    stroke-width: 3.5; stroke-linejoin: round; pointer-events: none;
+  }
+  .edge.level-other { opacity: .18; }
+  .edge.level-other text { display: none; }
+  .edge.level-inherited { opacity: .85; }
+  .edge.level-inherited path { stroke-dasharray: 6 4; }
+  .edge.is-hot path { stroke-width: 2.6; }
+  .edge.is-hot text { font-weight: 600; }
+  .edge.is-dim { opacity: .08; }
+  .edge.is-dim text { display: none; }
+  body.hide-labels .edge-layer.labels .edge:not(.is-hot) text { display: none; }
+  .toolbar-btn {
+    border: 1px solid var(--border); background: #fff; font-size: 12px;
+    padding: 4px 8px; border-radius: 8px; cursor: pointer; color: #39434b;
+  }
+  .toolbar-btn:hover { background: #f4f6f7; }
+
+  @media (max-width: 1180px) {
+    .work { grid-template-columns: minmax(0, 1fr); }
+    .panel { position: static; max-height: none; }
+  }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; max-height: none; }
+    .nav { max-height: 240px; }
+    .roles { width: 100%; }
+    .seg { flex-wrap: wrap; }
+  }
+  @media (max-width: 560px) {
+    .top-inner, .layout { padding-left: 14px; padding-right: 14px; }
+    .scenario-head { flex-direction: column; }
+    .hero { padding: 16px; }
+    .hero h2 { font-size: 22px; }
+    .seg-btn { padding: 7px 9px; font-size: 12.5px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+  @media print {
+    .top, .side, .toolbar, .map-hint { display: none !important; }
+    .layout { display: block; padding: 0; max-width: none; }
+    .work { display: block; }
+    .map-scroll { max-height: none; overflow: visible; background: #fff; }
+    .panel { position: static; max-height: none; box-shadow: none; border: 0; padding: 0; margin-top: 12px; }
+    .scenario-head, .map-card, details.table-card { box-shadow: none; }
+    details.table-card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">МТ</div>
+      <div>
+        <p class="eyebrow">Документация · флоу процессов</p>
+        <h1>Интерактивная карта состояний</h1></h1>
+        <p class="sub">Жители · исполнители · администраторы · председатель</p>
+      </div>
+    </div>
+    <nav class="roles" aria-label="Выбор роли">
+      <span class="roles-label" id="roleLabel">Ваша роль</span>
+      <div class="seg" id="roleTabs" role="group" aria-labelledby="roleLabel"></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="layout">
+  <aside class="side" aria-label="Сценарии">
+    <div class="side-head">
+      <h2>Сценарии</h2>
+      <span class="coverage" id="coverage"></span>
+    </div>
+    <nav class="nav" id="scenarioNav"></nav>
+    <div class="side-foot">
+      <a class="link" href="#" id="openAll">Обзор всех сценариев</a>
+      <p class="hint">
+        Состояния и переходы сверены с
+        <a href="../../request-lifecycle.md">моделью процессов</a>
+        и доменным кодом. При расхождении приоритет у спецификации.
+      </p>
+    </div>
+  </aside>
+
+  <section class="content" id="content"></section>
+</main>
+
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============ ДАННЫЕ ============ */
+  /* [key, label, col, kind, описание, row?] */
+  var st = function (key, label, col, kind, desc, row) {
+    return { key: key, label: label, col: col, kind: kind, desc: desc, row: row || 0 };
+  };
+  /* [from, to, действие, [акторы], примечание?] */
+  var tr = function (from, to, action, actors, note) {
+    return { from: from, to: to, action: action, actors: actors, note: note || '' };
+  };
+
+  /* DATA:BEGIN */
+  var ACTORS = {
+    resident: { label: 'Житель', color: '#2e7d6f' },
+    owner:    { label: 'Житель-собственник', color: '#6d28d9' },
+    executor: { label: 'Исполнитель', color: '#1d4ed8' },
+    admin:    { label: 'Администратор / заместитель', color: '#b45309' },
+    chairman: { label: 'Председатель', color: '#9d174d' },
+    system:   { label: 'Система', color: '#57606a' },
+    tech:     { label: 'Техадминистратор', color: '#374151' },
+    any:      { label: 'Любая роль', color: '#6b7280' }
+  };
+
+  var ROLES = {
+    all: {
+      label: 'Все роли', own: null, inherited: null,
+      note: 'Показаны действия всех участников процесса.'
+    },
+    resident: {
+      label: 'Житель', own: ['resident', 'owner', 'any'], inherited: [],
+      note: 'Включая права собственника помещения: приглашение, привязка и отзыв доступа.'
+    },
+    executor: {
+      label: 'Исполнитель', own: ['executor', 'any'], inherited: [],
+      note: 'Любой действующий сотрудник, назначенный на конкретное задание.'
+    },
+    admin: {
+      label: 'Администратор', own: ['admin', 'any'], inherited: [],
+      note: 'Администратор и заместитель наследуют дежурного, проверяющего документов и финансовую роль.'
+    },
+    chairman: {
+      label: 'Председатель', own: ['chairman', 'any'], inherited: ['admin'],
+      note: 'Выполняет действия администратора по всему ОСИ (ROL-02a); техполномочия не наследуются.'
+    }
+  };
+
+  var KINDS = {
+    start: 'Начало',
+    active: 'В работе',
+    wait: 'Ожидание',
+    done: 'Результат',
+    stop: 'Остановка'
+  };
+
+  var SCENARIOS = [
+    {
+      id: 'account',
+      group: 'resident',
+      title: 'Анкета и аккаунт жителя',
+      roles: ['resident', 'admin'],
+      summary: 'Житель заполняет анкету-минимум, сотрудник ОСИ подтверждает профиль. Исправление и удаление сохраняют историю; дом и помещение в основную анкету не входят.',
+      rules: [
+        'До согласия и подтверждения доступны только справка и аварийные контакты.',
+        'Одна действующая основная анкета — один Telegram-аккаунт; совпадение имени или телефона не объединяет людей.',
+        'Подтверждённая анкета при исправлении уходит на проверку, но прежние данные и доступ действуют (confirmed_draft).',
+        'Удаление прекращает сеансы, связи, приглашения и роли; обращения, задания и журнал сохраняются.',
+        'Повторная подача использует прежнюю запись; одобрение активирует личность, но не возвращает роли и связи.'
+      ],
+      sources: [
+        { label: 'Флоу жителя: анкета и аккаунт', href: '../resident/account.md' },
+        { label: 'Модель процессов: исправление анкеты', href: '../../request-lifecycle.md#исправление-основной-анкеты-и-прекращение-доступа-21102026' },
+        { label: 'Требования: REG-01/02/02a, PRV-01/02a', href: '../../requirements-v1.md' },
+        { label: 'ADR-015, ADR-016', href: '../../decisions/' }
+      ],
+      states: [
+        st('new', 'Не зарегистрирован', 0, 'start', 'Пользователь открыл бота: профиля ещё нет, доступны справка и аварийные контакты.'),
+        st('draft', 'Черновик анкеты', 1, 'start', 'Заполняются язык, имя, телефон и согласие. Дома, помещения и роли в анкете нет.'),
+        st('pending_review', 'На проверке ОСИ', 2, 'wait', 'Анкета отправлена сотруднику; срок рассмотрения считается по регламенту.'),
+        st('approved', 'Анкета подтверждена', 3, 'done', 'Профиль действует: можно подавать обращения и отдельно привязывать помещения.', 0),
+        st('need_clarification', 'Нужно уточнение', 3, 'wait', 'Задан конкретный вопрос; доступ не открыт, пока житель не ответит.', 1),
+        st('rejected', 'Отказ', 3, 'stop', 'Отказ с причиной: доступ не открыт, анкету можно исправить и отправить снова.', 2),
+        st('archived', 'Аккаунт архивирован', 4, 'stop', 'Сеансы, связи, приглашения и роли отозваны; обращения и журнал сохранены.'),
+        st('reactivating', 'Повторная подача', 4, 'wait', 'Повторно используется прежняя запись; до решения ОСИ архивный аккаунт закрыт.', 1)
+      ],
+      transitions: [
+        tr('new', 'draft', 'начинает регистрацию', ['resident']),
+        tr('draft', 'pending_review', 'отправляет анкету', ['resident']),
+        tr('pending_review', 'approved', 'подтверждает профиль', ['admin'], 'Решение принимает сотрудник в своей области.'),
+        tr('pending_review', 'need_clarification', 'запрашивает уточнение', ['admin']),
+        tr('pending_review', 'rejected', 'отказывает с причиной', ['admin']),
+        tr('need_clarification', 'pending_review', 'отвечает на вопрос', ['resident']),
+        tr('rejected', 'pending_review', 'исправляет и отправляет снова', ['resident']),
+        tr('approved', 'pending_review', 'исправляет данные', ['resident'], 'Прежние данные сохраняются в confirmed_draft и действуют до решения ОСИ.'),
+        tr('approved', 'archived', 'удаляет аккаунт', ['resident'], 'PRV-02a: доступ прекращается, история сохраняется.'),
+        tr('approved', 'archived', 'удаляет профиль по запросу', ['admin'], 'Администратор решает, что удалить и что сохранить, с основанием.'),
+        tr('archived', 'reactivating', 'подаёт анкету снова', ['resident']),
+        tr('reactivating', 'approved', 'подтверждает личность', ['admin']),
+        tr('reactivating', 'rejected', 'отказывает', ['admin'])
+      ]
+    },
+    {
+      id: 'connection',
+      group: 'resident',
+      title: 'Связь с помещением',
+      roles: ['resident', 'admin'],
+      summary: 'Связь жителя с помещением подтверждает собственник или ОСИ. Ожидание само по себе доступа не даёт, а прекращение связи закрывает новые открытия и уведомления.',
+      rules: [
+        'Ожидание 48 календарных часов не выдаёт доступ; по истечении запрос уходит администратору.',
+        'Возражение само по себе не блокирует доступ; решение принимает ОСИ.',
+        'Приглашение и связь — разные шаги: приглашение не выдаёт помещение и роль.',
+        'При продаже помещения прежние связи и выданные ими доступы прекращаются.',
+        'Связь с нежилым объектом не открывает жилые квартиры и их данные.'
+      ],
+      sources: [
+        { label: 'Флоу жителя: связь с помещением', href: '../resident/premises.md' },
+        { label: 'Флоу регистрации и связей', href: '../registration.md' },
+        { label: 'SPEC-invite-binding', href: '../../SPEC-invite-binding.md' },
+        { label: 'Требования: REG-03–08/11–14', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('none', 'Нет связи', 0, 'start', 'Житель не связан ни с одним помещением; обращение без привязки разрешено (REG-01).'),
+        st('pending', 'Ожидает подтверждения', 1, 'wait', 'Заявка арендатора ждёт собственника; через 48 часов дело передаётся администратору.'),
+        st('active', 'Связь действует', 2, 'done', 'Подтверждённая связь: житель видит помещение и может подавать адресные обращения.'),
+        st('revoked', 'Связь прекращена', 2, 'stop', 'Доступ отозван с причиной; новые открытия и уведомления прекращаются.', 1)
+      ],
+      transitions: [
+        tr('none', 'pending', 'подаёт заявку арендатора', ['resident'], 'Ожидание не выдаёт доступ.'),
+        tr('none', 'active', 'привязывает жильца', ['owner'], 'Собственник выбирает человека, помещение и роль; собственность не выдаётся.'),
+        tr('none', 'active', 'подтверждает связь по реестру', ['admin']),
+        tr('pending', 'active', 'подтверждает заявку', ['owner']),
+        tr('pending', 'active', 'подтверждает после ожидания', ['admin'], 'Если собственник не ответил за 48 часов, дело разбирает ОСИ.'),
+        tr('pending', 'revoked', 'отказывает', ['owner'], 'Причина отказа; доступа нет.'),
+        tr('pending', 'revoked', 'отказывает после разбора', ['admin']),
+        tr('active', 'revoked', 'отзывает свой доступ', ['owner'], 'Только лично приглашённый или подтверждённый доступ; права других собственников не затрагиваются.'),
+        tr('active', 'revoked', 'прекращает связь с причиной', ['admin'], 'Окончательное решение по спору принимает ОСИ.')
+      ]
+    },
+    {
+      id: 'invite',
+      group: 'resident',
+      title: 'Приглашение жильца',
+      roles: ['resident'],
+      summary: 'Собственник создаёт одноразовую ссылку. Регистрация по ней не делает человека собственником и не выдаёт помещение — привязка выполняется отдельным шагом.',
+      rules: [
+        'Приглашение одноразовое, срок — 72 календарных часа с создания.',
+        'По ссылке человек только регистрируется: помещение и роль не выдаются (ADR-020).',
+        'Привязку выполняет собственник, чьим приглашением зарегистрировался жилец.',
+        'Роль собственника не выдаётся ни приглашением, ни привязкой.',
+        'Отозвать приглашение может создавший его собственник, пока ссылка не использована.'
+      ],
+      sources: [
+        { label: 'Флоу жителя: приглашение', href: '../resident/premises.md' },
+        { label: 'SPEC-invite-binding', href: '../../SPEC-invite-binding.md' },
+        { label: 'ADR-020', href: '../../decisions/020-invite-binding.md' }
+      ],
+      states: [
+        st('active_invite', 'Приглашение активно', 0, 'start', 'Ссылка действует; собственник может отозвать её до использования.'),
+        st('used', 'Использовано', 1, 'done', 'Житель зарегистрировался по ссылке. Помещение и роль ещё не выданы — нужна отдельная привязка.'),
+        st('expired', 'Истекло', 1, 'stop', 'Прошло 72 часа; для доступа нужно новое приглашение.', 1),
+        st('revoked_invite', 'Отозвано', 1, 'stop', 'Собственник отозвал ссылку до использования.', 2)
+      ],
+      transitions: [
+        tr('active_invite', 'used', 'регистрируется по ссылке', ['resident'], 'Дальше — отдельная привязка помещения (сценарий «Связь с помещением»).'),
+        tr('active_invite', 'expired', 'прошло 72 часа', ['system']),
+        tr('active_invite', 'revoked_invite', 'отзывает приглашение', ['owner'])
+      ]
+    },
+    {
+      id: 'connection-dispute',
+      group: 'resident',
+      title: 'Спор о связи с помещением',
+      roles: ['resident', 'admin', 'chairman'],
+      summary: 'Спор о доступе проживающего не отзывает доступ автоматически. Решение принимает ОСИ, а конфликт интересов у проверяющего уходит председателю.',
+      rules: [
+        'Возражение не отзывает доступ: связь продолжает действовать до решения (REG-05).',
+        'Спор разбирает назначенный сотрудник; если он сам участвует в споре, дело передаётся председателю (CMP-02).',
+        'Собственники не оспаривают статус друг друга через доступ проживающего.',
+        'Эскалация без реакции: 12 рабочих часов на этапе, общий срок спора — 36 рабочих часов.',
+        'Детализация состояний спора соответствует доменному коду registrations; общие правила — в требованиях.'
+      ],
+      sources: [
+        { label: 'Требования: REG-05, REG-14, CMP-02', href: '../../requirements-v1.md' },
+        { label: 'Матрица прав: регистрация и связи', href: '../../access-matrix.md' },
+        { label: 'Код: registrations/service.ts', href: '../../../source/core/src/domains/registrations/service.ts' }
+      ],
+      states: [
+        st('active_conn', 'Связь действует', 0, 'start', 'Подтверждённый доступ проживающего; спор ещё не открыт.'),
+        st('disputed', 'Спор рассматривается', 1, 'wait', 'Связь сохраняется, назначен разбирающий сотрудник и сроки этапов.'),
+        st('chairman_review', 'У председателя', 2, 'wait', 'Разбирающий сам участвует в споре; решение принимает председатель.'),
+        st('kept', 'Связь сохранена', 3, 'done', 'Спор решён в пользу действующей связи; история сохранена.'),
+        st('revoked_conn', 'Связь прекращена', 3, 'stop', 'По итогам спора доступ проживающего прекращён.', 1)
+      ],
+      transitions: [
+        tr('active_conn', 'disputed', 'оспаривает доступ проживающего', ['owner']),
+        tr('active_conn', 'disputed', 'фиксирует спор', ['admin']),
+        tr('disputed', 'kept', 'оставляет связь', ['admin']),
+        tr('disputed', 'revoked_conn', 'прекращает связь', ['admin']),
+        tr('disputed', 'chairman_review', 'передаёт председателю', ['system'], 'Разбирающий — участник спора (CMP-02).'),
+        tr('chairman_review', 'kept', 'оставляет связь', ['chairman']),
+        tr('chairman_review', 'revoked_conn', 'прекращает связь', ['chairman'])
+      ]
+    },
+    {
+      id: 'request',
+      group: 'process',
+      title: 'Обращение жителя',
+      roles: ['resident', 'admin', 'chairman'],
+      summary: 'Основной путь обращения: от черновика до подтверждённого результата, включая уточнение, отсрочку, доработку, отмену и отказ. Каждый переход проверяется на сервере.',
+      rules: [
+        'Каждый переход проверяется по текущему состоянию и полномочиям; недопустимое действие отклоняется с объяснением и актуальным состоянием (FLOW-01).',
+        'Молчание автора не закрывает обращение: приходит напоминание, затем проверка администратором.',
+        'Подтверждается конкретная версия результата; оценка 1–5 необязательна и не возвращает обращение в работу.',
+        'Уточнение, отсрочка и смена исполнителя не обнуляют просрочку и возраст обращения.',
+        'Административное закрытие помечается отдельно и не входит в KPI подтверждений автора.',
+        'Оспаривание отказа не меняет статус: до решения председателя сохраняется «Отказано».',
+        'Закрытое обращение можно вернуть в доработку в течение 7 календарных дней; позже создаётся новое связанное обращение.'
+      ],
+      sources: [
+        { label: 'Модель процессов, раздел 4', href: '../../request-lifecycle.md#4-обращение-разрешённые-переходы' },
+        { label: 'Флоу обращения', href: '../requests.md' },
+        { label: 'Флоу жителя: обращение', href: '../resident/request.md' },
+        { label: 'Требования: REQ-01–09', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('draft', 'Черновик', 0, 'start', 'Личный ввод без номера и сроков. Виден только автору; удаление черновика не является отменой.'),
+        st('new', 'Новая', 1, 'active', 'Обращение сохранено, выдан номер; начался срок первого ответа и возраст обращения.'),
+        st('reviewing', 'На рассмотрении', 2, 'active', 'Администратор классифицирует обращение и организует ответ или работы. Принятие карточки не считается первым ответом жителю.'),
+        st('need_clarification', 'Нужно уточнение', 2, 'wait', 'Задан конкретный вопрос адресату; общий срок и просрочка не обнуляются.', 1),
+        st('in_work', 'В работе', 3, 'active', 'Есть план исполнения или готовится ответ; задания могут ждать принятия или визита.'),
+        st('on_hold', 'Отложена', 3, 'wait', 'Зафиксированы причина и дата следующего действия; наступление даты только напоминает.', 1),
+        st('awaiting_confirmation', 'Ожидает подтверждения', 4, 'wait', 'Итоговый ответ или отчёт предоставлен; подтверждается конкретная версия результата.'),
+        st('rework', 'На доработке', 4, 'active', 'Результат не принят: назначен отдельный цикл исправления; прежние сроки и отчёты сохраняются.', 1),
+        st('closed', 'Закрыта', 5, 'done', 'Результат подтверждён автором или закрыт администратором с основанием. Окно возврата — 7 календарных дней.'),
+        st('canceled', 'Отменена', 5, 'stop', 'Обращение прекращено и выполнением не считается; отмена после начала работ согласуется.', 1),
+        st('rejected', 'Отказано', 5, 'stop', 'Установлено отсутствие ответственности ОСИ и объяснён маршрут; оспаривание рассматривает председатель.', 2)
+      ],
+      transitions: [
+        tr('draft', 'new', 'отправка или регистрация', ['resident', 'admin'], 'Присваивается номер; администратор регистрирует внешнее обращение.'),
+        tr('new', 'reviewing', 'принимает разбор', ['admin'], 'Назначается конкретный сопровождающий.'),
+        tr('reviewing', 'in_work', 'организует план', ['admin'], 'План и срок сообщаются автору; исполнителям уходят задания.'),
+        tr('reviewing', 'awaiting_confirmation', 'готовит итоговый ответ', ['admin'], 'Обязательные задания приняты, документы проверены.'),
+        tr('in_work', 'awaiting_confirmation', 'работы приняты', ['admin'], 'Есть версия результата и доступная жителю формулировка.'),
+        tr('awaiting_confirmation', 'closed', 'подтверждает версию', ['resident']),
+        tr('awaiting_confirmation', 'closed', 'закрывает администратором', ['admin'], 'После проверки и с основанием (WRK-07/15); отдельная пометка.'),
+        tr('awaiting_confirmation', 'rework', 'не принимает результат', ['resident'], 'Исходный отчёт сохраняется.'),
+        tr('closed', 'rework', 'возвращает в окно 7 дней', ['resident'], 'Результат больше не считается окончательным; прежняя оценка исключается из текущей средней.'),
+        tr('rework', 'in_work', 'назначает исправления', ['admin']),
+        tr('awaiting_confirmation', 'in_work', 'отзывает ошибочный отчёт', ['admin'], 'Старое ожидание прекращается; отчёт не удаляется.'),
+        tr('new', 'need_clarification', 'задаёт вопрос жителю', ['admin']),
+        tr('reviewing', 'need_clarification', 'задаёт вопрос жителю', ['admin']),
+        tr('in_work', 'need_clarification', 'задаёт вопрос жителю', ['admin']),
+        tr('rework', 'need_clarification', 'задаёт вопрос жителю', ['admin']),
+        tr('need_clarification', 'reviewing', 'отвечает на вопрос', ['resident']),
+        tr('need_clarification', 'reviewing', 'снимает необходимость уточнения', ['admin'], 'Ответом жителя не считается; общий срок сохранён.'),
+        tr('reviewing', 'on_hold', 'откладывает', ['admin'], 'Причина, дата следующего действия и ответственный.'),
+        tr('in_work', 'on_hold', 'откладывает', ['admin']),
+        tr('need_clarification', 'on_hold', 'откладывает', ['admin']),
+        tr('rework', 'on_hold', 'откладывает', ['admin']),
+        tr('on_hold', 'reviewing', 'возобновляет', ['admin'], 'Наступление даты само работу не возобновляет.'),
+        tr('new', 'canceled', 'отменяет до работ', ['resident'], 'Причина обязательна.'),
+        tr('reviewing', 'canceled', 'отменяет до работ', ['resident']),
+        tr('need_clarification', 'canceled', 'отменяет до работ', ['resident']),
+        tr('in_work', 'canceled', 'согласует остановку', ['admin'], 'Проверяются начатые задания и обязательства по расчётам.'),
+        tr('on_hold', 'canceled', 'отменяет', ['admin']),
+        tr('rework', 'canceled', 'отменяет', ['admin']),
+        tr('awaiting_confirmation', 'canceled', 'отменяет', ['admin']),
+        tr('new', 'rejected', 'нет ответственности ОСИ', ['admin'], 'Объяснение и известный дальнейший маршрут.'),
+        tr('reviewing', 'rejected', 'нет ответственности ОСИ', ['admin']),
+        tr('need_clarification', 'rejected', 'нет ответственности ОСИ', ['admin']),
+        tr('in_work', 'rejected', 'нет ответственности ОСИ', ['admin'], 'Уже начатые локальные работы согласованно останавливаются.'),
+        tr('on_hold', 'rejected', 'нет ответственности ОСИ', ['admin']),
+        tr('rework', 'rejected', 'нет ответственности ОСИ', ['admin']),
+        tr('rejected', 'reviewing', 'оспаривание удовлетворено', ['chairman'], 'Назначается администратор; сохраняются основание и история прежних сроков.'),
+        tr('rejected', 'rejected', 'оспаривает отказ', ['resident'], 'Статус «Отказано» сохраняется до решения председателя.'),
+        tr('in_work', 'in_work', 'запрашивает отмену', ['resident'], 'После начала работ отмена — ожидающее решение администратора.'),
+        tr('closed', 'closed', 'ставит оценку 1–5', ['resident'], 'Оценка не меняет состояние; 1–2 уведомляет администратора.')
+      ]
+    },
+    {
+      id: 'task',
+      group: 'process',
+      title: 'Задание исполнителю',
+      roles: ['executor', 'admin', 'chairman'],
+      summary: 'Назначение, принятие, выполнение и приёмка конкретного объёма работ. Исполнителем может быть любой действующий сотрудник ОСИ. Собственный отчёт может принять только председатель.',
+      rules: [
+        'Исполнителем может быть любой действующий сотрудник независимо от роли и закреплённых домов (ROL-02e, ADR-013).',
+        'Молчание исполнителя не считается принятием назначения.',
+        'Назначение открывает только конкретное задание; переписка обращения и финансы проверяются отдельно.',
+        'Принять собственный отчёт по заданию может только председатель (ROL-02d).',
+        'Отмена обязательного задания не равна выполнению: нужна замена или согласованное изменение объёма.',
+        'Переназначение сохраняет выполненный объём и не стирает срок.'
+      ],
+      sources: [
+        { label: 'Модель процессов, раздел 5', href: '../../request-lifecycle.md#5-задания-и-общая-работа' },
+        { label: 'Флоу задания и визита', href: '../tasks-and-visits.md' },
+        { label: 'Требования: WRK-02/11/16–18', href: '../../requirements-v1.md' },
+        { label: 'ADR-013', href: '../../decisions/013-task-assignee-any-staff.md' }
+      ],
+      states: [
+        st('created', 'Создано', 0, 'start', 'Задание сформировано, исполнитель ещё не назначен.'),
+        st('awaiting_acceptance', 'Ожидает принятия', 1, 'wait', 'Назначение отправлено исполнителю; работа ещё не начата.'),
+        st('accepted', 'Принято', 2, 'active', 'Исполнитель явно принял задание; начало работы не подтверждено.'),
+        st('in_progress', 'Выполняется', 3, 'active', 'Условия старта выполнены; исполнитель работает.'),
+        st('suspended', 'Приостановлено', 3, 'wait', 'Зафиксированы причина, следующее действие и состояние возврата.', 1),
+        st('on_review', 'На проверке', 4, 'wait', 'Отчёт и комплект доказательств представлены администратору.'),
+        st('rework', 'На доработке', 4, 'active', 'Есть перечень замечаний и ожидаемый результат; исполнитель исправляет.', 1),
+        st('accepted_admin', 'Принято администратором', 5, 'done', 'Результат, чек-лист и документы проверены; приёмка задания не равна подтверждению обращения.'),
+        st('canceled', 'Отменено', 5, 'stop', 'Причина и проверка остановки; обязательный объём остаётся незакрытым до замены.', 1)
+      ],
+      transitions: [
+        tr('created', 'awaiting_acceptance', 'назначает исполнителя', ['admin'], 'Определены объём, срок, зависимости и инструкция.'),
+        tr('awaiting_acceptance', 'accepted', 'принимает задание', ['executor']),
+        tr('awaiting_acceptance', 'created', 'отказывается', ['executor'], 'Причина и уведомление администратору; история назначений сохраняется.'),
+        tr('awaiting_acceptance', 'created', 'снимает назначение', ['admin']),
+        tr('accepted', 'in_progress', 'начинает работу', ['executor'], 'Предшествующие обязательные задания приняты, доступ согласован.'),
+        tr('accepted', 'suspended', 'приостанавливает', ['admin']),
+        tr('in_progress', 'suspended', 'приостанавливает', ['admin']),
+        tr('accepted', 'suspended', 'просит остановку', ['executor'], 'Причина, следующее действие и дата; «нет доступа» — отдельное событие.'),
+        tr('in_progress', 'suspended', 'просит остановку', ['executor']),
+        tr('suspended', 'accepted', 'возобновляет', ['admin'], 'Проверены условия возобновления.'),
+        tr('suspended', 'in_progress', 'возобновляет', ['admin'], 'Возврат в записанное состояние.'),
+        tr('in_progress', 'on_review', 'отправляет отчёт', ['executor'], 'Объём, время, результат, доказательства и ограничения.'),
+        tr('on_review', 'accepted_admin', 'принимает результат', ['admin'], 'Принять собственный отчёт может только председатель.'),
+        tr('on_review', 'rework', 'возвращает с замечаниями', ['admin'], 'Замечания, ожидаемый результат и срок исправления.'),
+        tr('accepted_admin', 'rework', 'возвращает задание', ['admin'], 'Возврат автора или обнаруженный дефект; прежняя приёмка сохранена в истории.'),
+        tr('rework', 'in_progress', 'начинает исправление', ['executor']),
+        tr('in_progress', 'created', 'переназначает', ['admin'], 'Из любого незавершённого состояния; новое назначение проходит принятие.'),
+        tr('on_review', 'created', 'переназначает', ['admin']),
+        tr('in_progress', 'canceled', 'отменяет с причиной', ['admin'], 'Проверяется влияние на зависимые работы.'),
+        tr('created', 'canceled', 'отменяет', ['admin']),
+        tr('on_review', 'canceled', 'отменяет', ['admin'])
+      ]
+    },
+    {
+      id: 'visit',
+      group: 'process',
+      title: 'Визит исполнителя',
+      roles: ['resident', 'executor', 'admin', 'chairman'],
+      summary: 'Интервал визита предлагает исполнитель, подтверждает автор или совместный участник. Пока интервал не согласован, визит не считается назначенным.',
+      rules: [
+        'Подтвердить визит может автор или разрешённый совместный участник.',
+        'Новый интервал создаёт новое предложение, а прежнее помечается перенесённым.',
+        '«Нет доступа» и «исполнитель не пришёл» — события, а не отдельные статусы визита.',
+        'Сообщить о неявке может житель; проверку с основанием выполняет администратор.',
+        'Новый визит не переносит общий срок обращения: перенос оформляется отдельно.'
+      ],
+      sources: [
+        { label: 'Флоу жителя: визит', href: '../resident/visit.md' },
+        { label: 'Флоу задания и визита', href: '../tasks-and-visits.md' },
+        { label: 'Требования: WRK-03–05, TIM-06', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('none', 'Визит не назначен', 0, 'start', 'Интервал ещё не предложен.'),
+        st('proposed', 'Предложен', 1, 'wait', 'Исполнитель предложил дату и интервал; согласования нет.'),
+        st('confirmed', 'Согласован', 2, 'done', 'Визит назначен; работа начинается после получения доступа.'),
+        st('rescheduled', 'Перенесён', 2, 'wait', 'Прежнее предложение закрыто; требуется новый интервал.', 1),
+        st('missed', 'Не состоялся', 3, 'stop', 'После разбора администратором: визит не состоялся, нужен новый.')
+      ],
+      transitions: [
+        tr('none', 'proposed', 'предлагает интервал', ['executor']),
+        tr('proposed', 'confirmed', 'подтверждает визит', ['resident'], 'Автор или разрешённый участник.'),
+        tr('proposed', 'rescheduled', 'предлагает другой интервал', ['resident']),
+        tr('confirmed', 'rescheduled', 'переносит визит', ['resident']),
+        tr('confirmed', 'missed', 'фиксирует несостоявшийся визит', ['admin'], 'Проверяются обстоятельства неявки или отсутствия доступа.'),
+        tr('rescheduled', 'proposed', 'предлагает новый интервал', ['executor'], 'Это уже новый визит; прежний закрыт.')
+      ]
+    },
+    {
+      id: 'common-work',
+      group: 'process',
+      title: 'Общая работа',
+      roles: ['executor', 'admin', 'chairman'],
+      summary: 'Один объём работ закрывает общую причину нескольких обращений. Каждый автор сохраняет свой номер, переписку и сроки.',
+      rules: [
+        'Начало любого задания означает «Выполняется»; готовность обязательных заданий — «На проверке».',
+        'Администратор завершает работу только после приёмки всего необходимого объёма.',
+        'Возврат задания возобновляет работу и сохраняет прежнюю дату завершения в истории.',
+        'Отмена общей работы не отменяет связанные обращения автоматически — нужен разбор каждого.',
+        'Подтверждение одного автора не подтверждает результат за другого.'
+      ],
+      sources: [
+        { label: 'Модель процессов, раздел 5', href: '../../request-lifecycle.md#5-задания-и-общая-работа' },
+        { label: 'Флоу общей работы и аварии', href: '../common-work-and-incidents.md' },
+        { label: 'Требования: WRK-10–12', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('planned', 'Запланирована', 0, 'start', 'Общий объём создан, но ни одно задание ещё не начато.'),
+        st('in_progress', 'Выполняется', 1, 'active', 'Начато хотя бы одно задание либо есть задание в работе или на проверке.'),
+        st('on_review', 'На проверке', 2, 'wait', 'Все обязательные задания готовы или уже приняты; администратор проверяет объём.'),
+        st('completed', 'Завершена', 3, 'done', 'Необходимый объём принят. Локальные обращения переходят к подтверждению отдельно.'),
+        st('canceled', 'Отменена', 3, 'stop', 'Остановка с разбором всех связанных обращений и обязательств.', 1)
+      ],
+      transitions: [
+        tr('planned', 'in_progress', 'начато первое задание', ['executor']),
+        tr('in_progress', 'on_review', 'обязательные задания на проверке', ['system']),
+        tr('on_review', 'completed', 'принимает необходимый объём', ['admin']),
+        tr('on_review', 'in_progress', 'возвращает задание', ['admin']),
+        tr('completed', 'in_progress', 'возвращает задание', ['admin'], 'Работа возобновляется; прежняя дата завершения остаётся в истории.'),
+        tr('planned', 'canceled', 'отменяет', ['admin']),
+        tr('in_progress', 'canceled', 'отменяет с разбором', ['admin']),
+        tr('on_review', 'canceled', 'отменяет с разбором', ['admin'])
+      ]
+    },
+    {
+      id: 'incident',
+      group: 'process',
+      title: 'Общая авария',
+      roles: ['executor', 'admin', 'chairman'],
+      summary: 'Авария проходит путь от сигнала до проверенного восстановления по всему заявленному охвату. Первичный сигнал не означает подтверждения или выезда.',
+      rules: [
+        'Дежурство: 10 календарных минут основному дежурному, затем резервному, затем администратору.',
+        'Частичное восстановление фиксируется по зонам и не завершает инцидент.',
+        'Прогноз может быть «Уточняется» с временем следующего обновления.',
+        'Аварию нельзя завершить обычным таймером, оплатой или массовым подтверждением за жителей.',
+        'Остаточные неаварийные работы выделяются в задания с ответственными и сроками.'
+      ],
+      sources: [
+        { label: 'Модель процессов, раздел 6', href: '../../request-lifecycle.md#6-общая-авария-переходы' },
+        { label: 'Флоу общей работы и аварии', href: '../common-work-and-incidents.md' },
+        { label: 'Требования: EMG-01–07', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('signal', 'Получен сигнал', 0, 'start', 'Житель или сотрудник сообщил о возможной аварии; срочный маршрут до проверки.'),
+        st('signal_check', 'Проверка сигнала', 1, 'wait', 'Назначен ответственный, зафиксированы время, место и предполагаемый охват.'),
+        st('confirmed', 'Подтверждена', 2, 'active', 'Есть основание подтверждения, фактический охват и срочные меры.'),
+        st('not_confirmed', 'Не подтверждена', 2, 'wait', 'Опасность не подтверждена, обоснование сохранено; возможна перепроверка.', 1),
+        st('mitigation', 'Устранение', 3, 'active', 'Подтверждены исполнитель или внешняя служба и фактическое начало действий.'),
+        st('recovery_check', 'Восстановление проверяется', 4, 'wait', 'Есть сообщение о восстановлении и материалы проверки; частичное восстановление не завершает инцидент.'),
+        st('completed', 'Завершена', 5, 'done', 'Восстановление подтверждено по всему заявленному охвату; итоговый отчёт связанным обращениям.')
+      ],
+      transitions: [
+        tr('signal', 'signal_check', 'регистрирует сигнал', ['admin', 'resident'], 'Житель сообщает, администратор или дежурный регистрирует.'),
+        tr('signal_check', 'confirmed', 'подтверждает аварию', ['admin'], 'Основание, охват, меры, прогноз и время следующего обновления.'),
+        tr('signal_check', 'not_confirmed', 'не подтверждает', ['admin'], 'Если предупреждение уже опубликовано — корректирующее сообщение.'),
+        tr('not_confirmed', 'signal_check', 'получает новые сведения', ['admin']),
+        tr('confirmed', 'mitigation', 'действия начались', ['admin'], 'Одно уведомление или заявка внешней службе не считаются выездом.'),
+        tr('mitigation', 'recovery_check', 'сообщает о восстановлении', ['executor', 'admin'], 'Что и когда восстановлено, доказательства и ограничения.'),
+        tr('recovery_check', 'mitigation', 'проверка неуспешна', ['admin']),
+        tr('recovery_check', 'completed', 'весь охват восстановлен', ['admin'], 'Фактическое время, способ проверки и итоговый отчёт.'),
+        tr('completed', 'mitigation', 'ошибочное завершение', ['admin'], 'Причина возобновления и актуальный охват; прежняя история сохраняется.')
+      ]
+    },
+    {
+      id: 'payment',
+      group: 'money',
+      title: 'Платная услуга и оплата',
+      roles: ['resident', 'executor', 'admin', 'chairman'],
+      summary: 'Целевой процесс VS-6: согласование объёма и цены, предоплата при необходимости, выполнение, приёмка и отдельная ручная сверка квитанции Kaspi.',
+      rules: [
+        'Процесс целевой: в коде платные услуги ещё не включены.',
+        'Приёмка работы и подтверждение оплаты независимы: квитанция не подтверждает качество, приёмка не подтверждает поступление денег.',
+        'Каталог и цены утверждает председатель; индивидуальную смету — председатель или администратор с финансовым правом.',
+        'Согласие плательщика обязательно; дополнительные расходы согласуются до выполнения.',
+        'При предоплате нужен весь согласованный порог, а не первая произвольная сумма.',
+        'Оплату проверяет сотрудник вручную по квитанции; автоматической интеграции с банком нет.',
+        'Частичная оплата, несколько платежей и приёмка после смены жильца — открытый вопрос OQ-07.'
+      ],
+      sources: [
+        { label: 'Флоу платной услуги', href: '../paid-services.md' },
+        { label: 'Флоу жителя: оплата', href: '../resident/payment.md' },
+        { label: 'Требования: PAY-01–14', href: '../../requirements-v1.md' },
+        { label: 'Модель процессов, раздел 7', href: '../../request-lifecycle.md#7-документы-подтверждение-и-расчёты' }
+      ],
+      states: [
+        st('scope', 'Объём определён', 0, 'start', 'Известно, что нужно сделать; цена ещё не предложена.'),
+        st('price_offered', 'Цена предложена', 1, 'wait', 'Цена каталога или индивидуальная смета предложена плательщику.'),
+        st('payer_consent', 'Согласие плательщика', 2, 'wait', 'Плательщик согласовал объём, стоимость и условия.'),
+        st('awaiting_prepayment', 'Ожидает предоплату', 2, 'wait', 'Нужно подтверждённое поступление согласованного порога.', 1),
+        st('work_allowed', 'Работа разрешена', 3, 'active', 'Условия старта выполнены; исполнитель может начинать.'),
+        st('in_progress', 'Выполняется', 4, 'active', 'Работа идёт по согласованному заказу.'),
+        st('work_accepted', 'Результат принят', 5, 'wait', 'Приёмка по правилам заказа; расчёты ведутся отдельно.'),
+        st('awaiting_receipt', 'Ожидает квитанцию', 5, 'wait', 'Выставлен счёт или запрос оплаты; ждём квитанцию плательщика.', 1),
+        st('payment_verified', 'Оплата подтверждена', 6, 'done', 'Сотрудник вручную сверил поступление по квитанции.'),
+        st('discrepancy', 'Расхождение', 6, 'wait', 'Сумма или заказ не совпали; плательщик уведомлён.', 1),
+        st('refunded', 'Возврат', 6, 'stop', 'Возврат выполнен вне системы и подтверждён записью, суммой, датой и документом.', 2),
+        st('canceled', 'Отменено', 6, 'stop', 'Остановка с фиксацией выполненного объёма, расходов и расчёта возврата.', 3)
+      ],
+      transitions: [
+        tr('scope', 'price_offered', 'предлагает цену', ['admin', 'chairman'], 'Каталог утверждает председатель; смету — председатель или администратор с финансовым правом.'),
+        tr('price_offered', 'payer_consent', 'согласует объём и стоимость', ['resident']),
+        tr('payer_consent', 'awaiting_prepayment', 'требуется предоплата', ['admin']),
+        tr('payer_consent', 'work_allowed', 'предоплата не нужна', ['admin']),
+        tr('awaiting_prepayment', 'work_allowed', 'финансы подтвердили поступление', ['admin']),
+        tr('work_allowed', 'in_progress', 'условия старта выполнены', ['executor']),
+        tr('in_progress', 'work_accepted', 'принимает результат', ['resident']),
+        tr('work_accepted', 'awaiting_receipt', 'выставляет счёт', ['admin']),
+        tr('work_accepted', 'payment_verified', 'оплата уже подтверждена', ['admin']),
+        tr('awaiting_receipt', 'payment_verified', 'сверяет квитанцию', ['admin']),
+        tr('awaiting_receipt', 'discrepancy', 'фиксирует расхождение', ['admin']),
+        tr('discrepancy', 'awaiting_receipt', 'уточняет данные', ['resident']),
+        tr('discrepancy', 'refunded', 'подтверждает возврат', ['admin']),
+        tr('payer_consent', 'canceled', 'отменяет до работ', ['resident']),
+        tr('work_allowed', 'canceled', 'остановка и расчёт', ['admin']),
+        tr('in_progress', 'canceled', 'остановка и расчёт', ['admin'])
+      ]
+    },
+    {
+      id: 'poll',
+      group: 'community',
+      title: 'Опрос: жизненный цикл',
+      roles: ['admin'],
+      summary: 'Администратор готовит и публикует опрос. После публикации вопрос, варианты, аудитория и срок неизменяемы.',
+      rules: [
+        'После публикации вопрос, варианты, аудитория и срок неизменяемы.',
+        'Продление и досрочное подведение итогов запрещены.',
+        'Отменённый опрос остаётся в истории, но результаты не показываются.',
+        'Администраторы видят число и распределение, а не ответы конкретных людей.',
+        'Опрос не является юридически значимым решением собрания.'
+      ],
+      sources: [
+        { label: 'Флоу опросов и инициатив', href: '../polls-and-initiatives.md' },
+        { label: 'Флоу жителя: опрос', href: '../resident/poll.md' },
+        { label: 'SPEC-polls', href: '../../SPEC-polls.md' },
+        { label: 'Требования: POL-01–04', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('draft', 'Черновик', 0, 'start', 'Вопрос, варианты, аудитория и срок готовятся; публикации ещё нет.'),
+        st('open', 'Открыт', 1, 'active', 'Жители аудитории отвечают; до окончания ответ можно изменить.'),
+        st('closed', 'Закрыт', 2, 'done', 'Наступило установленное окончание; ответы зафиксированы и доступна сводка.'),
+        st('canceled', 'Отменён', 2, 'stop', 'Отмена с причиной; результаты не показываются.', 1)
+      ],
+      transitions: [
+        tr('draft', 'open', 'публикует опрос', ['admin']),
+        tr('draft', 'canceled', 'отменяет до публикации', ['admin']),
+        tr('open', 'closed', 'наступает установленное окончание', ['system']),
+        tr('open', 'canceled', 'отменяет с причиной', ['admin'])
+      ]
+    },
+    {
+      id: 'poll-answer',
+      group: 'community',
+      title: 'Участие в опросе',
+      roles: ['resident'],
+      summary: 'Один человек — один актуальный ответ. До окончания ответ можно изменить; при утрате всех связей ответ исключается из подсчёта.',
+      rules: [
+        'Один человек — один актуальный ответ независимо от числа помещений.',
+        'До окончания ответ можно изменить; после закрытия ответы фиксируются.',
+        'Ответ исключается, если до окончания не осталось ни одной связи, дающей участие.',
+        'При восстановлении права житель отвечает заново.',
+        'Житель видит сводку без имён и индивидуальных ответов.'
+      ],
+      sources: [
+        { label: 'Флоу жителя: опрос', href: '../resident/poll.md' },
+        { label: 'Флоу опросов и инициатив', href: '../polls-and-initiatives.md' },
+        { label: 'Требования: POL-02–03', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('not_answered', 'Не ответил', 0, 'start', 'Житель в аудитории опроса, ответа ещё нет.'),
+        st('answered', 'Ответ дан', 1, 'active', 'Актуальный ответ сохранён; до окончания его можно изменить.'),
+        st('excluded', 'Исключён', 1, 'stop', 'Утрачены все связи, дающие участие; ответ не входит в подсчёт.', 1),
+        st('final', 'Ответ зафиксирован', 2, 'done', 'Опрос закрыт; последующие переезды результат не пересчитывают.')
+      ],
+      transitions: [
+        tr('not_answered', 'answered', 'отвечает', ['resident']),
+        tr('answered', 'answered', 'меняет ответ до окончания', ['resident']),
+        tr('answered', 'excluded', 'утратил все связи', ['system']),
+        tr('excluded', 'not_answered', 'право восстановлено', ['system']),
+        tr('answered', 'final', 'опрос закрыт', ['system'])
+      ]
+    },
+    {
+      id: 'initiative',
+      group: 'community',
+      title: 'Инициатива жителя',
+      roles: ['resident', 'executor', 'admin', 'chairman'],
+      summary: 'Публикация и этапы инициативы независимы. Аудитория ограничена домами связей автора; расширение на весь ЖК разрешает председатель.',
+      rules: [
+        'Аудитория инициативы — дома подтверждённых связей автора; расширение на всё ОСИ разрешает только председатель.',
+        'Публикацию утверждает сотрудник в пределах полномочий; отказ приходит с объяснением.',
+        'Поддержка — один раз на человека с возможностью отзыва; она не означает согласие оплатить работу.',
+        'Отложенная инициатива возвращается к оценке, а не публикуется повторно сама.',
+        'План хранит основание, ответственного, срок и конкретную версию решения; перед реализацией решение проверяется снова.',
+        'Если нужно решение собственников, прикладывается соответствующий документ.'
+      ],
+      sources: [
+        { label: 'Флоу инициативы', href: '../polls-and-initiatives.md' },
+        { label: 'Флоу жителя: инициатива', href: '../resident/initiative.md' },
+        { label: 'SPEC-initiatives', href: '../../SPEC-initiatives.md' },
+        { label: 'Требования: IDEA-01–03', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('submitted', 'Отправлена', 0, 'start', 'Житель описал предложение, место и аудиторию в пределах своих домов.'),
+        st('collecting', 'Опубликована: сбор поддержки', 1, 'active', 'Инициатива видна аудитории; идёт сбор мнений и поддержки.'),
+        st('assessing', 'На оценке', 2, 'wait', 'Инициатива передана на оценку основания, ресурсов и сроков.'),
+        st('planned', 'Запланирована', 3, 'active', 'Есть основание, ответственный, срок и версия решения.'),
+        st('deferred', 'Отложена', 3, 'wait', 'Реализация приостановлена с причиной; возврат — к оценке.', 1),
+        st('implementing', 'В реализации', 4, 'active', 'Работа начата; обязательное решение проверяется повторно.'),
+        st('completed', 'Реализована', 5, 'done', 'Результат достигнут; инициатива закрыта.'),
+        st('rejected', 'Отклонена', 5, 'stop', 'Обоснованный отказ на любом этапе после публикации.', 1)
+      ],
+      transitions: [
+        tr('submitted', 'collecting', 'разрешает публикацию', ['admin'], 'Аудитория — дома автора; расширение на весь ЖК разрешает председатель.'),
+        tr('submitted', 'rejected', 'отказывает с объяснением', ['admin']),
+        tr('collecting', 'assessing', 'передаёт на оценку', ['admin']),
+        tr('assessing', 'planned', 'планирует', ['admin'], 'Основание, сотрудник, срок и конкретная версия решения.'),
+        tr('planned', 'implementing', 'начинает реализацию', ['executor'], 'Перед началом обязательное решение проверяется снова.'),
+        tr('implementing', 'completed', 'завершает', ['admin']),
+        tr('collecting', 'deferred', 'откладывает', ['admin']),
+        tr('assessing', 'deferred', 'откладывает', ['admin']),
+        tr('planned', 'deferred', 'откладывает', ['admin']),
+        tr('implementing', 'deferred', 'откладывает', ['admin']),
+        tr('deferred', 'assessing', 'возвращает к оценке', ['admin']),
+        tr('collecting', 'rejected', 'отклоняет с основанием', ['admin']),
+        tr('assessing', 'rejected', 'отклоняет с основанием', ['admin']),
+        tr('planned', 'rejected', 'отклоняет с основанием', ['admin']),
+        tr('implementing', 'rejected', 'отклоняет с основанием', ['admin']),
+        tr('deferred', 'rejected', 'отклоняет с основанием', ['admin']),
+        tr('collecting', 'collecting', 'поддерживает или отзывает поддержку', ['resident'], 'Поддержка не означает согласие оплатить работу.'),
+        tr('collecting', 'collecting', 'расширяет аудиторию на весь ЖК', ['chairman'])
+      ]
+    },
+    {
+      id: 'moderation',
+      group: 'community',
+      title: 'Модерация комментариев',
+      roles: ['resident', 'admin', 'chairman'],
+      summary: 'Нарушающий комментарий скрывается с причиной, а не редактируется. Автор сохраняет доступ к своему оригиналу и может оспорить действие у председателя.',
+      rules: [
+        'Оригиналы комментариев и причины модерации неизменяемы; чужой текст не редактируется.',
+        'Скрытые комментарии исключаются до пагинации.',
+        'Автор сохраняет доступ к своему оригиналу и оспариванию после потери связи.',
+        'Только председатель оставляет, сокращает или снимает действие.',
+        'Одна открытая жалоба на действие; история решений ведётся отдельно и append-only.',
+        'Временное ограничение действует с причиной и сроком; оспаривание рассматривает председатель.'
+      ],
+      sources: [
+        { label: 'Флоу опросов и инициатив', href: '../polls-and-initiatives.md' },
+        { label: 'Требования: MOD-01–03', href: '../../requirements-v1.md' },
+        { label: 'SPEC-initiatives: модерация', href: '../../SPEC-initiatives.md' }
+      ],
+      states: [
+        st('visible', 'Комментарий виден', 0, 'start', 'Комментарий опубликован для аудитории инициативы.'),
+        st('hidden', 'Скрыт', 1, 'stop', 'Скрыт с причиной; автор видит свой оригинал и может оспорить.'),
+        st('restriction', 'Ограничение публикаций', 1, 'wait', 'Временное ограничение с причиной и сроком.', 1),
+        st('appeal', 'Оспаривание у председателя', 2, 'wait', 'Открыта одна жалоба на действие; решение принимает председатель.'),
+        st('upheld', 'Действие оставлено', 3, 'stop', 'Председатель оставил действие или сократил его.'),
+        st('lifted', 'Действие снято', 3, 'done', 'Ограничение или скрытие отменено.', 1)
+      ],
+      transitions: [
+        tr('visible', 'hidden', 'скрывает с причиной', ['admin'], 'Уведомление автору; оригинал сохраняется.'),
+        tr('visible', 'restriction', 'временно ограничивает публикации', ['admin'], 'Причина, срок и уведомление.'),
+        tr('hidden', 'appeal', 'оспаривает действие', ['resident']),
+        tr('restriction', 'appeal', 'оспаривает ограничение', ['resident']),
+        tr('appeal', 'upheld', 'оставляет или сокращает', ['chairman']),
+        tr('appeal', 'lifted', 'снимает действие', ['chairman']),
+        tr('restriction', 'lifted', 'срок истёк', ['system'])
+      ]
+    },
+    {
+      id: 'documents',
+      group: 'docs',
+      title: 'Документ сотрудника',
+      roles: ['executor', 'admin', 'chairman'],
+      summary: 'Документ готовит назначенный сотрудник, проверяет уполномоченный проверяющий. Обязательный документ блокирует передачу результата до проверенной версии.',
+      rules: [
+        'Документ имеет тип, дату, версию, файл и аудиторию; номер и стороны — когда применимо.',
+        'Обязательный до приёмки документ блокирует отправку результата на подтверждение.',
+        'Ошибочно проверенный документ помечается как требующий исправления; прежняя проверка остаётся в истории.',
+        'Аудитория определяется типом документа, а не только доступом к обращению.',
+        'Подтверждение кнопкой в Telegram не является подписанием юридического акта.',
+        'Финансовые приложения не становятся общедоступными вместе с техническим отчётом.'
+      ],
+      sources: [
+        { label: 'Флоу документов и публикаций', href: '../documents-and-publications.md' },
+        { label: 'Модель процессов, раздел 7', href: '../../request-lifecycle.md#7-документы-подтверждение-и-расчёты' },
+        { label: 'SPEC-documents', href: '../../SPEC-documents.md' },
+        { label: 'Требования: DOC-01–03, WRK-17–18', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('draft', 'Черновик', 0, 'start', 'Версия готовится; в проверку ещё не направлена.'),
+        st('on_review', 'На проверке', 1, 'wait', 'Версия направлена уполномоченному проверяющему.'),
+        st('returned', 'Возвращён', 1, 'active', 'Есть замечания и причина; подготовитель исправляет.', 1),
+        st('approved', 'Проверен', 2, 'done', 'Версия проверена и может использоваться как основание.'),
+        st('needs_fix', 'Требует исправления', 2, 'wait', 'В проверенном документе обнаружена ошибка; история проверки сохранена.', 1)
+      ],
+      transitions: [
+        tr('draft', 'on_review', 'направляет на проверку', ['executor', 'admin'], 'Подготовитель — назначенный сотрудник.'),
+        tr('on_review', 'approved', 'принимает версию', ['admin'], 'Проверяющий проверяет результат, чек-лист и документы.'),
+        tr('on_review', 'returned', 'возвращает с замечаниями', ['admin']),
+        tr('returned', 'on_review', 'направляет новую версию', ['executor']),
+        tr('approved', 'needs_fix', 'помечает ошибку', ['admin'], 'Прежняя версия и её проверка не удаляются.'),
+        tr('needs_fix', 'on_review', 'направляет новую версию', ['executor'])
+      ]
+    },
+    {
+      id: 'publications',
+      group: 'docs',
+      title: 'Публикации и плановые отключения',
+      roles: ['admin', 'chairman'],
+      summary: 'Объявление, отчёт или план отключения публикуется для аудитории. Публикация не создаёт решение, а плановое окончание отключения не означает восстановление. Жители получают публикацию, но состоянием управляет сотрудник.',
+      rules: [
+        'Публикация сама не создаёт решение: сообщение о взносах и правилах требует утверждённого основания.',
+        'План отключения содержит услугу, дома и срок; изменения сообщаются жителям.',
+        'Плановое окончание отключения не означает восстановление — его подтверждают отдельно фактическим временем и способом проверки.',
+        'Финансовый отчёт перед публикацией проходит внешнее согласование и разрешение председателя.',
+        'Архивная публикация сохраняется в истории; получатели уже доставленных копий не теряют их.'
+      ],
+      sources: [
+        { label: 'Флоу документов и публикаций', href: '../documents-and-publications.md' },
+        { label: 'Требования: PUB-01–03', href: '../../requirements-v1.md' },
+        { label: 'ADR-008', href: '../../decisions/008-vs7-audience-and-publication-media.md' }
+      ],
+      states: [
+        st('draft', 'Черновик', 0, 'start', 'Готовятся аудитория, материалы и при необходимости основание.'),
+        st('pending_approval', 'На внешнем согласовании', 1, 'wait', 'Финансовый отчёт ждёт внешнего согласования; публикация невозможна.'),
+        st('scheduled', 'Запланирована', 2, 'wait', 'Публикация выйдет в указанное будущее время по Алматы.'),
+        st('published', 'Опубликована', 3, 'done', 'Получатели аудитории видят публикацию; для отключения фиксируется фактическое восстановление.'),
+        st('archived', 'В архиве', 4, 'stop', 'Публикация снята с актуального показа с причиной; история сохранена.')
+      ],
+      transitions: [
+        tr('draft', 'pending_approval', 'направляет на согласование', ['admin'], 'Только финансовый отчёт.'),
+        tr('pending_approval', 'draft', 'согласование получено', ['admin'], 'Внешнее утверждение не заменяется публикацией.'),
+        tr('draft', 'published', 'публикует', ['admin'], 'Проверяются основание и права аудитории.'),
+        tr('draft', 'scheduled', 'планирует публикацию', ['admin'], 'Будущее время по Алматы.'),
+        tr('scheduled', 'published', 'наступает время', ['system']),
+        tr('published', 'archived', 'архивирует', ['admin'], 'Причина обязательна.'),
+        tr('scheduled', 'archived', 'архивирует', ['admin']),
+        tr('published', 'published', 'обновляет план отключения', ['admin'], 'Публикация не меняет статус; восстановление — отдельный факт.')
+      ]
+    },
+    {
+      id: 'financial',
+      group: 'docs',
+      title: 'Финансовый отчёт и разрешение',
+      roles: ['admin', 'chairman'],
+      summary: 'Комплект готовит администратор, выпуск разрешает председатель. Разрешение относится к конкретной версии и повторно проверяется перед выпуском. Собственники домов видят выпущенный комплект.',
+      rules: [
+        'Разрешение относится к неизменяемой версии комплекта; при выпуске повторно проверяются действующий председатель и доступ документов.',
+        'Финансовый выпуск не выставляет глобальную опубликованную версию документа.',
+        'Опубликованный комплект и раскрытые приложения видят только собственники соответствующих домов.',
+        'Исправление опубликованного отчёта требует новой версии, пояснения и повторного разрешения.',
+        'Публичное пояснение исправления отдельно от служебной причины.',
+        'Напоминания об обязанностях не публикуют документ и не переносят срок автоматически.'
+      ],
+      sources: [
+        { label: 'Флоу документов и публикаций', href: '../documents-and-publications.md' },
+        { label: 'SPEC-financial-publications', href: '../../SPEC-financial-publications.md' },
+        { label: 'Требования: FIN-01–04', href: '../../requirements-v1.md' },
+        { label: 'Матрица прав: деньги и документы', href: '../../access-matrix.md' }
+      ],
+      states: [
+        st('prepared', 'Комплект подготовлен', 0, 'start', 'Собран отчёт и обязательные основания по снимку обязанности.'),
+        st('pending_approval', 'Ожидает разрешения', 1, 'wait', 'Комплект передан председателю; выпуск заблокирован.'),
+        st('approved_ready', 'Разрешён, готов к выпуску', 2, 'active', 'Есть действующее разрешение председателя на эту версию.'),
+        st('scheduled', 'Плановый выпуск', 3, 'wait', 'Выпуск назначен на будущее время.'),
+        st('published', 'Выпущен', 4, 'done', 'Собственники домов видят комплект и раскрытые приложения.'),
+        st('needs_fix', 'Найдена ошибка', 4, 'wait', 'Комплект требует исправления; обязанность снова открыта.', 1),
+        st('archived', 'В архиве', 5, 'stop', 'Выпуск снят с актуального показа; история версий сохранена.')
+      ],
+      transitions: [
+        tr('prepared', 'pending_approval', 'передаёт на разрешение', ['admin']),
+        tr('pending_approval', 'approved_ready', 'разрешает выпуск', ['chairman'], 'Действующий председатель проверяет версию и документы.'),
+        tr('pending_approval', 'prepared', 'исправляет комплект', ['admin'], 'Публикуется только проверенная и разрешённая версия.'),
+        tr('approved_ready', 'published', 'выпускает', ['admin'], 'Проверка разрешения повторяется перед выпуском.'),
+        tr('approved_ready', 'scheduled', 'планирует выпуск', ['admin']),
+        tr('scheduled', 'published', 'наступает время', ['system']),
+        tr('published', 'needs_fix', 'находит ошибку', ['admin'], 'Открывается та же обязанность; срок не переносится.'),
+        tr('needs_fix', 'prepared', 'готовит новую версию', ['admin'], 'Нужны пояснение исправления и повторное разрешение.'),
+        tr('published', 'archived', 'архивирует', ['admin'])
+      ]
+    },
+    {
+      id: 'staff-roles',
+      group: 'staff',
+      title: 'Сотрудники и роли',
+      roles: ['admin', 'chairman'],
+      summary: 'Набор ролей меняется атомарно с причиной, версией и аудитом. Обычная форма работает только вниз по иерархии; особые права выдаёт председатель.',
+      rules: [
+        'Иерархия: председатель → администратор → заместитель → исполнитель; заместитель и выше наследуют дежурного, проверяющего документов и финансы.',
+        'Обычная форма меняет роли другого человека только вниз по иерархии.',
+        'Председатель и техадминистратор этой формой не назначаются и не снимаются.',
+        'Набор ролей сохраняется атомарно с expected_version, причиной, повторной авторизацией и аудитом.',
+        'Снятие последней роли прекращает служебный доступ, но сохраняет профиль, связи и историю; открытые обязанности передаются явно.',
+        'Особые права (финансы, экспорт реестра, регламенты) выдаёт только председатель; техадминистратор не получает прикладных данных из технической роли.'
+      ],
+      sources: [
+        { label: 'Флоу сотрудников и реестра', href: '../staff-and-registry.md' },
+        { label: 'ADR-014: управление сотрудниками', href: '../../decisions/014-staff-role-management.md' },
+        { label: 'Требования: ROL-01–06', href: '../../requirements-v1.md' },
+        { label: 'Матрица прав, раздел 2', href: '../../access-matrix.md#2-регистрация-реестр-и-служебные-полномочия' }
+      ],
+      states: [
+        st('resident_only', 'Житель без служебных ролей', 0, 'start', 'Профиль жителя действует; служебного доступа нет.'),
+        st('staff_active', 'Сотрудник с действующими ролями', 1, 'done', 'Есть хотя бы одна действующая роль; доступ следует иерархии и области домов.')
+      ],
+      transitions: [
+        tr('resident_only', 'staff_active', 'назначает первую роль', ['admin'], 'Только вниз по иерархии и в своих домах; председатель — по всему ОСИ.'),
+        tr('staff_active', 'staff_active', 'меняет набор ролей', ['admin'], 'Причина, expected_version, аудит и уведомление staff.roles.'),
+        tr('staff_active', 'resident_only', 'снимает последнюю роль', ['admin'], 'Профиль, связи и история сохраняются; обязанности передаются явно.'),
+        tr('staff_active', 'staff_active', 'выдаёт особые права', ['chairman'], 'Финансы, экспорт персонального реестра, регламенты — только председатель.'),
+        tr('staff_active', 'staff_active', 'активирует председателя', ['tech'], 'По проверенному документу о полномочиях; это не избрание председателя.')
+      ]
+    },
+    {
+      id: 'registry-import',
+      group: 'staff',
+      title: 'Импорт реестра',
+      roles: ['admin', 'chairman'],
+      summary: 'Строгий Excel-шаблон проверяется целиком: при любой ошибке ничего не сохраняется. Импорт не выдаёт доступ автоматически.',
+      rules: [
+        'Импорт выполняется по строгому шаблону с предварительной проверкой зданий, помещений, лиц и связей.',
+        'При ошибках или неоднозначности показываются все ошибки, и ничего не сохраняется.',
+        'Импорт не выдаёт жителям доступ и не подтверждает связи автоматически.',
+        'У человека обязательны ФИО и уникальный нормализованный телефон; совпадение не объединяет людей.',
+        'Один человек может иметь несколько помещений; помещение — нескольких собственников.'
+      ],
+      sources: [
+        { label: 'Флоу сотрудников и реестра', href: '../staff-and-registry.md' },
+        { label: 'Требования: IMP-01–13', href: '../../requirements-v1.md' },
+        { label: 'Матрица прав, раздел 2', href: '../../access-matrix.md#2-регистрация-реестр-и-служебные-полномочия' }
+      ],
+      states: [
+        st('template', 'Шаблон заполнен', 0, 'start', 'Файл подготовлен по строгому шаблону; в системе изменений нет.'),
+        st('checking', 'Проверка импорта', 1, 'wait', 'Проверяются здания, помещения, лица и связи.'),
+        st('errors', 'Показаны ошибки', 1, 'stop', 'Список всех ошибок; в базу ничего не сохранено.', 1),
+        st('imported', 'Импорт сохранён', 2, 'done', 'Данные сохранены с идентификаторами; дальнейшие изменения — в кабинете.')
+      ],
+      transitions: [
+        tr('template', 'checking', 'загружает файл', ['admin'], 'Предварительная проверка до любого сохранения.'),
+        tr('checking', 'errors', 'находит ошибки', ['system'], 'Показываются все ошибки, включая неоднозначность.'),
+        tr('checking', 'imported', 'сохраняет импорт', ['admin'], 'Только если ошибок нет.'),
+        tr('errors', 'template', 'исправляет и повторяет', ['admin'])
+      ]
+    },
+    {
+      id: 'registry-objects',
+      group: 'staff',
+      title: 'Здания и помещения',
+      roles: ['admin', 'chairman'],
+      summary: 'Карточки объектов ведёт администратор. Здание целиком удаляет только председатель вне эмуляции; удаление каскадное, а обращения сохраняются без привязки.',
+      rules: [
+        'Удаление помещения каскадно снимает связи, приглашения и анкеты помещения; обращения сохраняются без привязки.',
+        'Здание целиком удаляет только председатель вне эмуляции; при активных аварийных сигналах удаление запрещено.',
+        'Помещение можно удалить в эмуляции.',
+        'Очередь строительства — необязательное целое 1–5; NULL — «Не указана», на права не влияет.',
+        'Владение нежилым объектом не открывает жилые квартиры и их данные.'
+      ],
+      sources: [
+        { label: 'Флоу сотрудников и реестра', href: '../staff-and-registry.md' },
+        { label: 'Требования: REG-11, IMP', href: '../../requirements-v1.md' },
+        { label: 'Матрица прав, раздел 2', href: '../../access-matrix.md#2-регистрация-реестр-и-служебные-полномочия' }
+      ],
+      states: [
+        st('active', 'Объект в реестре', 0, 'start', 'Здание или помещение доступно для связей, импорта и обращений.'),
+        st('deleted', 'Объект удалён', 1, 'stop', 'Связи и приглашения сняты; обращения сохранены без привязки, журнал сохранён.')
+      ],
+      transitions: [
+        tr('active', 'deleted', 'удаляет помещение', ['admin'], 'В эмуляции допустимо; каскад по правилам реестра.'),
+        tr('active', 'deleted', 'удаляет здание целиком', ['chairman'], 'Только вне эмуляции и при отсутствии активных аварийных сигналов.'),
+        tr('active', 'active', 'меняет данные объекта', ['admin'], 'Включая очередь строительства; права определяет PDP.')
+      ]
+    },
+    {
+      id: 'reports',
+      group: 'ops',
+      title: 'Отчётность и выгрузка',
+      roles: ['admin', 'chairman'],
+      summary: 'Показатели считаются в доступной области, а выгрузка фиксирует фильтры и as_of. Рост прав не расширяет уже запущенный снимок; исполнитель видит только свои показатели.',
+      rules: [
+        'Область, режим и жалобы фильтруются до агрегации и повторяются в объектном PDP.',
+        'Исполнитель видит свои задания; администратор — область; председатель — всё ОСИ.',
+        'Снимок выгрузки фиксирует фильтры, as_of, режим и исходные полномочия; рост прав не расширяет снимок.',
+        'Потеря исходной области запрещает весь экспорт.',
+        'Перед готовностью и скачиванием заново проверяются канонический актор и PDP каждой строки; ссылка доступна только создателю 5 минут.',
+        'Операционный Excel не содержит телефонов, переписки и вложений.'
+      ],
+      sources: [
+        { label: 'Флоу отчётности и сроков', href: '../reports-and-timing.md' },
+        { label: 'SPEC-reports', href: '../../SPEC-reports.md' },
+        { label: 'Требования: REP-01–06', href: '../../requirements-v1.md' }
+      ],
+      states: [
+        st('ready', 'Данные доступны', 0, 'start', 'Показатели построены в доступной области.'),
+        st('queued', 'Выгрузка запущена', 1, 'wait', 'Снимок зафиксирован; обрабатывается один файл за тик.'),
+        st('file_ready', 'Файл готов', 2, 'done', 'Ссылка доступна создателю ограниченное время.'),
+        st('failed', 'Выгрузка не выполнена', 2, 'stop', 'Права или область изменились, либо произошла ошибка.', 1)
+      ],
+      transitions: [
+        tr('ready', 'queued', 'запускает выгрузку', ['admin', 'chairman'], 'Фиксируются фильтры, as_of и режим.'),
+        tr('queued', 'file_ready', 'один файл за тик', ['system']),
+        tr('queued', 'failed', 'потеря области или ошибка', ['system'], 'Потеря исходной области запрещает весь экспорт.'),
+        tr('failed', 'ready', 'повторяет с актуальными правами', ['admin'])
+      ]
+    },
+    {
+      id: 'timers',
+      group: 'ops',
+      title: 'Срок и эскалация',
+      roles: ['resident', 'executor', 'admin', 'chairman'],
+      summary: 'Срок напоминает и эскалирует, но не выполняет действие за участника. Истечение срока не подтверждает и не снимает обращение или аварию.',
+      rules: [
+        'Истечение срока напоминает и эскалирует, но не выполняет действие автоматически.',
+        'Молчание жителя или сотрудника не подтверждает и не снимает объект.',
+        'Начатые сроки сохраняют прежнюю версию регламента; изменение действует для новых.',
+        'Перенос срока — явная операция с причиной и уведомлением.',
+        'Календарный возраст и рабочее время показываются раздельно; правовой срок нельзя изменить за допустимые границы обычной настройкой.',
+        'Маршрут эскалации: администратор → заместитель → председатель; авария — 10 минут дежурному.'
+      ],
+      sources: [
+        { label: 'Флоу отчётности и сроков', href: '../reports-and-timing.md' },
+        { label: 'Модель процессов: общие правила', href: '../../request-lifecycle.md#2-общие-правила-переходов' },
+        { label: 'Требования: TIM-01–07', href: '../../requirements-v1.md' },
+        { label: 'Код: timing/contracts.ts', href: '../../../source/core/src/domains/timing/contracts.ts' }
+      ],
+      states: [
+        st('armed', 'Срок запущен', 0, 'start', 'Таймер ожидает наступления due_at по действующему правилу.'),
+        st('expired', 'Срок истёк', 1, 'wait', 'Зафиксировано истечение; объект остаётся открытым до явного решения.'),
+        st('reminded', 'Напоминание', 2, 'wait', 'Ответственные получили напоминание; действие всё ещё не выполнено.'),
+        st('escalated', 'Эскалация', 3, 'wait', 'Нет реакции — ответственность передана по маршруту.'),
+        st('done', 'Срок закрыт', 4, 'done', 'Действие выполнено явно; таймер закрыт.')
+      ],
+      transitions: [
+        tr('armed', 'done', 'действие выполнено', ['any'], 'Таймер закрывается, объект не подменяется автоматикой.'),
+        tr('armed', 'expired', 'наступает due_at', ['system']),
+        tr('expired', 'reminded', 'напоминает ответственным', ['system']),
+        tr('reminded', 'escalated', 'нет реакции', ['system'], 'Маршрут замещения сохраняет ответственность ОСИ.'),
+        tr('escalated', 'done', 'явное решение', ['any']),
+        tr('expired', 'done', 'явное решение', ['any'])
+      ]
+    },
+    {
+      id: 'auth',
+      group: 'system',
+      title: 'Вход, сеанс и проверка полномочий',
+      roles: ['resident', 'executor', 'admin', 'chairman'],
+      summary: 'Вход через Telegram OIDC, ограниченный сеанс и серверная проверка каждого действия. Отозванная роль блокирует следующий запрос даже с действующим токеном.',
+      rules: [
+        'Вход — Telegram OIDC; email и пароль не являются основным способом.',
+        'Токен проверяется по подписи ES256 по SUPABASE_JWKS и политике сеансов при каждом защищённом запросе.',
+        'Отозванная роль блокирует следующий запрос, даже если токен ещё действует.',
+        'Права проверяются только на сервере: редактируемые метаданные не источник полномочий.',
+        'PDP учитывает роль, область домов, связь с помещением, аудиторию данных и состояние процесса.',
+        'В браузере допустим только publishable key; в эмуляции действует та же проверка без обходов.',
+        'Техадминистратор не получает прикладных данных из технической роли.'
+      ],
+      sources: [
+        { label: 'Флоу входа и полномочий', href: '../access-and-sessions.md' },
+        { label: 'Матрица прав, раздел 1', href: '../../access-matrix.md#1-как-проверяется-доступ' },
+        { label: 'Требования: AUTH-01–07', href: '../../requirements-v1.md' },
+        { label: 'ADR-001: Telegram Auth', href: '../../decisions/001-telegram-auth.md' }
+      ],
+      states: [
+        st('anonymous', 'Не аутентифицирован', 0, 'start', 'Пользователь ещё не прошёл Telegram OIDC.'),
+        st('authenticated', 'OIDC пройден', 1, 'active', 'Telegram подтвердил пользователя; прикладного доступа ещё нет.'),
+        st('session', 'Сеанс действует', 2, 'active', 'Supabase Auth выдал JWT; проверяется политика сеансов AUTH-06.'),
+        st('actor', 'Полномочия собраны', 3, 'active', 'Собраны роли, область, связи и аудитория данных.'),
+        st('allowed', 'Действие разрешено', 4, 'done', 'PDP разрешил операцию; обработчик выполняется с аудитом.'),
+        st('denied', 'Отказ с кодом', 4, 'stop', 'PDP запретил операцию или не хватило полномочий.', 1),
+        st('revoked', 'Сеанс или роль отозваны', 4, 'stop', 'Смена персоны, отзыв ролей или удаление профиля закрывают доступ.', 2)
+      ],
+      transitions: [
+        tr('anonymous', 'authenticated', 'вход через Telegram', ['any']),
+        tr('authenticated', 'session', 'выдаёт JWT', ['system']),
+        tr('session', 'actor', 'проверяет подпись и политику сеансов', ['system']),
+        tr('actor', 'allowed', 'PDP разрешает', ['system']),
+        tr('actor', 'denied', 'PDP запрещает', ['system'], 'Отказ приходит с кодом и объяснением.'),
+        tr('session', 'revoked', 'отзыв роли или смена персоны', ['system'], 'Следующий запрос не проходит даже с действующим токеном.')
+      ]
+    }
+  ];
+  /* DATA:END */
+
+  var GROUPS = {
+    resident: 'Житель и доступ к объектам',
+    process: 'Обращения, задания, аварии',
+    money: 'Деньги и услуги',
+    docs: 'Документы и публикации',
+    community: 'Опросы и инициативы',
+    staff: 'Сотрудники и реестр',
+    ops: 'Отчётность и сроки',
+    system: 'Доступ и система'
+  };
+
+  /* ============ УТИЛИТЫ ============ */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var esc = function (v) {
+    return String(v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var ui = { role: 'all', scenario: null, selected: null, zoom: 1, labelsAlways: false };
+  var current = null;
+  var svgSize = { w: 0, h: 0 };
+  var layoutPos = null;
+
+  function scenarioById(id) {
+    for (var i = 0; i < SCENARIOS.length; i++) if (SCENARIOS[i].id === id) return SCENARIOS[i];
+    return null;
+  }
+  function stateByKey(sc, key) {
+    for (var i = 0; i < sc.states.length; i++) if (sc.states[i].key === key) return sc.states[i];
+    return null;
+  }
+  function actorsOf(sc, key) {
+    var out = [];
+    for (var i = 0; i < sc.transitions.length; i++) {
+      if (sc.transitions[i].from === key) {
+        for (var j = 0; j < sc.transitions[i].actors.length; j++) {
+          if (out.indexOf(sc.transitions[i].actors[j]) === -1) out.push(sc.transitions[i].actors[j]);
+        }
+      }
+    }
+    return out;
+  }
+  function roleOwns(role, actors) {
+    var r = ROLES[role];
+    if (!r || !r.own) return true;
+    for (var i = 0; i < actors.length; i++) if (r.own.indexOf(actors[i]) !== -1) return true;
+    return false;
+  }
+  function roleInherits(role, actors) {
+    var r = ROLES[role];
+    if (!r || !r.inherited) return false;
+    for (var i = 0; i < actors.length; i++) if (r.inherited.indexOf(actors[i]) !== -1) return true;
+    return false;
+  }
+  function edgeLevel(actors) {
+    if (ui.role === 'all') return 'own';
+    if (roleOwns(ui.role, actors)) return 'own';
+    if (roleInherits(ui.role, actors)) return 'inherited';
+    return 'other';
+  }
+  function ownOut(sc, key) {
+    return sc.transitions.filter(function (t) {
+      return t.from === key && roleOwns(ui.role, t.actors);
+    });
+  }
+  function ownCount(sc) {
+    if (ui.role === 'all') return sc.transitions.length;
+    return sc.transitions.filter(function (t) {
+      return roleOwns(ui.role, t.actors) || roleInherits(ui.role, t.actors);
+    }).length;
+  }
+  function actorChip(key) {
+    var a = ACTORS[key] || { label: key, color: '#6b7280' };
+    return '<span class="chip"><i class="dot" style="background:' + a.color + '"></i>' + esc(a.label) + '</span>';
+  }
+  function actorInline(key) {
+    var a = ACTORS[key] || { label: key, color: '#6b7280' };
+    return '<span class="actor"><i class="dot" style="background:' + a.color + '"></i>' + esc(a.label) + '</span>';
+  }
+  function actorColor(actors) {
+    if (actors.length === 1) return (ACTORS[actors[0]] || { color: '#6b7280' }).color;
+    return '#6b7280';
+  }
+  function markerId(actors) {
+    return actors.length === 1 ? actors[0] : 'mixed';
+  }
+  function wrap(text, max, maxLines) {
+    var words = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    var lines = [];
+    var cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var word = words[i];
+      if (!cur) { cur = word; continue; }
+      if ((cur + ' ' + word).length <= max) { cur += ' ' + word; continue; }
+      lines.push(cur);
+      cur = word;
+      if (lines.length >= maxLines) break;
+    }
+    if (lines.length < maxLines && cur) lines.push(cur);
+    if (lines.length >= maxLines) {
+      var consumed = lines.join(' ').split(' ').filter(Boolean).length;
+      if (consumed < words.length) {
+        var last = lines[maxLines - 1];
+        lines[maxLines - 1] = (last.length > max - 2 ? last.slice(0, max - 2) : last) + '…';
+      }
+    }
+    return lines.length ? lines : [''];
+  }
+
+  /* ============ РАСКЛАДКА ============ */
+  var NODE_W = 190, NODE_H = 58, GAP_X = 118, GAP_Y = 26, PAD = 40;
+
+  function computeLayout(sc) {
+    var needsTop = sc.transitions.some(function (t) {
+      var a = stateByKey(sc, t.from), b = stateByKey(sc, t.to);
+      return a && b && (t.from === t.to || b.col < a.col);
+    });
+    var needsBottom = sc.transitions.some(function (t) {
+      var a = stateByKey(sc, t.from), b = stateByKey(sc, t.to);
+      return a && b && t.from !== t.to && b.col - a.col > 1;
+    });
+    var padTop = needsTop ? 104 : 40;
+    var padBottom = needsBottom ? 116 : 40;
+    var cols = {};
+    sc.states.forEach(function (s, i) {
+      if (!cols[s.col]) cols[s.col] = [];
+      cols[s.col].push({ s: s, i: i });
+    });
+    var pos = {};
+    var maxX = 0, maxY = 0;
+    Object.keys(cols).map(Number).sort(function (a, b) { return a - b; }).forEach(function (col) {
+      cols[col].sort(function (a, b) { return (a.s.row || 0) - (b.s.row || 0) || a.i - b.i; });
+      cols[col].forEach(function (item, idx) {
+        var x = PAD + col * (NODE_W + GAP_X);
+        var y = padTop + idx * (NODE_H + GAP_Y);
+        pos[item.s.key] = { x: x, y: y };
+        maxX = Math.max(maxX, x + NODE_W);
+        maxY = Math.max(maxY, y + NODE_H);
+      });
+    });
+    return { w: maxX + PAD, h: maxY + padBottom + 6, pos: pos, padTop: padTop };
+  }
+
+  function defsMarkup() {
+    var ids = Object.keys(ACTORS).concat(['mixed']);
+    return '<defs>' + ids.map(function (id) {
+      var color = id === 'mixed' ? '#6b7280' : ACTORS[id].color;
+      return '<marker id="arw-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" ' +
+        'markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
+        '<path d="M0,0 L10,5 L0,10 z" fill="' + color + '"/></marker>';
+    }).join('') + '</defs>';
+  }
+
+  function edgeGroups(sc) {
+    var map = {};
+    var order = [];
+    sc.transitions.forEach(function (t) {
+      var pair = t.from + '|' + t.to;
+      if (!map[pair]) {
+        map[pair] = { from: t.from, to: t.to, actions: [], actors: [], notes: [] };
+        order.push(pair);
+      }
+      var g = map[pair];
+      if (g.actions.indexOf(t.action) === -1) g.actions.push(t.action);
+      t.actors.forEach(function (a) { if (g.actors.indexOf(a) === -1) g.actors.push(a); });
+      if (t.note) g.notes.push(t.note);
+    });
+    return order.map(function (p) { return map[p]; });
+  }
+
+  function bezier(t, p0, p1, p2, p3) {
+    var u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+  }
+
+  function graphMarkup(sc, layout) {
+    var W = NODE_W, H = NODE_H;
+    var out = [];
+
+    out.push(defsMarkup());
+    var edgeLayer = [], labelLayer = [];
+
+    /* Переходы */
+    var backIdx = 0, sameIdx = 0, longIdx = 0, labelIdx = 0;
+    edgeGroups(sc).forEach(function (g) {
+      var p = layout.pos[g.from], q = layout.pos[g.to];
+      if (!p || !q) return;
+      var a = stateByKey(sc, g.from), b = stateByKey(sc, g.to);
+      var d, lx, ly, anchor = 'middle';
+      var sx, sy, ex, ey;
+      var tLabel = 0.34 + (labelIdx % 3) * 0.14;
+
+      if (g.from === g.to) {
+        sx = p.x + W * 0.66; sy = p.y;
+        ex = p.x + W * 0.88; ey = p.y;
+        d = 'M' + sx + ',' + sy + ' C' + (sx + 44) + ',' + (sy - 54) + ' ' +
+          (ex + 44) + ',' + (ey - 54) + ' ' + ex + ',' + ey;
+        lx = p.x + W + 2; ly = p.y - 34;
+        anchor = 'start';
+      } else if (b.col < a.col) {
+        sx = p.x + W / 2; sy = p.y;
+        ex = q.x + W / 2; ey = q.y;
+        var lift = 62 + (backIdx % 3) * 20;
+        backIdx++;
+        d = 'M' + sx + ',' + sy + ' C' + sx + ',' + (sy - lift) + ' ' +
+          ex + ',' + (ey - lift) + ' ' + ex + ',' + ey;
+        lx = bezier(tLabel, sx, sx, ex, ex);
+        ly = bezier(tLabel, sy, sy - lift, ey - lift, ey) - 4;
+      } else if (b.col - a.col > 1) {
+        sx = p.x + W / 2; sy = p.y + H;
+        ex = q.x + W / 2; ey = q.y + H;
+        var drop = 56 + (longIdx % 3) * 18;
+        longIdx++;
+        d = 'M' + sx + ',' + sy + ' C' + sx + ',' + (sy + drop) + ' ' +
+          ex + ',' + (ey + drop) + ' ' + ex + ',' + ey;
+        lx = bezier(tLabel, sx, sx, ex, ex);
+        ly = bezier(tLabel, sy, sy + drop, ey + drop, ey) + 12;
+      } else if (b.col > a.col) {
+        sx = p.x + W; sy = p.y + H / 2;
+        ex = q.x; ey = q.y + H / 2;
+        var dx = Math.max(46, (ex - sx) / 2);
+        d = 'M' + sx + ',' + sy + ' C' + (sx + dx) + ',' + sy + ' ' +
+          (ex - dx) + ',' + ey + ' ' + ex + ',' + ey;
+        lx = bezier(tLabel, sx, sx + dx, ex - dx, ex);
+        ly = (sy + ey) / 2 - 4;
+      } else {
+        sx = p.x + W; sy = p.y + H / 2;
+        ex = q.x + W; ey = q.y + H / 2;
+        var bulge = 62 + (sameIdx % 3) * 22;
+        sameIdx++;
+        d = 'M' + sx + ',' + sy + ' C' + (sx + bulge) + ',' + sy + ' ' +
+          (ex + bulge) + ',' + ey + ' ' + ex + ',' + ey;
+        lx = p.x + W + bulge * 0.78;
+        ly = (sy + ey) / 2;
+      }
+
+      var level = edgeLevel(g.actors);
+      var marker = markerId(g.actors);
+      var color = actorColor(g.actors);
+      var label = g.actions.join(' · ');
+      var lines = wrap(label, 26, 2);
+      var actorNames = g.actors.map(function (k) { return (ACTORS[k] || {}).label || k; }).join(', ');
+      var title = label + '. ' + actorNames + (g.notes.length ? '. ' + g.notes[0] : '');
+      ly = Math.max(12, ly + ((labelIdx % 3) - 1) * 9);
+      labelIdx++;
+
+      var pairAttr = ' data-pair="' + esc(g.from + '|' + g.to) + '"';
+
+      edgeLayer.push(
+        '<g class="edge level-' + level + '"' + pairAttr + '>' +
+          '<title>' + esc(title) + '</title>' +
+          '<path d="' + d + '" stroke="' + color + '" marker-end="url(#arw-' + marker + ')"/>' +
+        '</g>'
+      );
+      labelLayer.push(
+        '<g class="edge level-' + level + '"' + pairAttr + '>' +
+          '<text x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '">' +
+            lines.map(function (line, i) {
+              return '<tspan x="' + lx + '" dy="' + (i === 0 ? 0 : 13) + '">' + esc(line) + '</tspan>';
+            }).join('') +
+          '</text>' +
+        '</g>'
+      );
+    });
+
+    out.push('<g class="edge-layer">' + edgeLayer.join('') + '</g>');
+    out.push('<g class="edge-layer labels">' + labelLayer.join('') + '</g>');
+
+    /* Состояния */
+    sc.states.forEach(function (s) {
+      var p = layout.pos[s.key];
+      if (!p) return;
+      var hasOwn = ui.role !== 'all' && ownOut(sc, s.key).length > 0;
+      var lines = wrap(s.label, 20, 2);
+      var firstY = p.y + H / 2 - (lines.length - 1) * 8 + 1;
+      var ownActions = ownOut(sc, s.key).map(function (t) { return t.action; });
+      var aria = s.label + '. ' + (ownActions.length
+        ? 'Действия вашей роли: ' + ownActions.join(', ')
+        : 'Действий вашей роли нет');
+
+      out.push(
+        '<g class="node kind-' + s.kind + (hasOwn ? ' has-own' : '') + '" data-key="' + esc(s.key) + '" ' +
+          'tabindex="0" role="button" aria-label="' + esc(aria) + '">' +
+          '<rect x="' + p.x + '" y="' + p.y + '" width="' + W + '" height="' + H + '" rx="12"/>' +
+          '<rect class="halo" x="' + (p.x - 3) + '" y="' + (p.y - 3) + '" width="' + (W + 6) + '" height="' + (H + 6) + '" rx="14"/>' +
+          '<text x="' + (p.x + W / 2) + '" y="' + firstY + '" text-anchor="middle">' +
+            lines.map(function (line, i) {
+              return '<tspan x="' + (p.x + W / 2) + '" dy="' + (i === 0 ? 0 : 16) + '">' + esc(line) + '</tspan>';
+            }).join('') +
+          '</text>' +
+          '<circle class="badge" cx="' + (p.x + W - 12) + '" cy="' + (p.y + 12) + '" r="4.5"/>' +
+          '<title>' + esc(s.label) + '</title>' +
+        '</g>'
+      );
+    });
+
+    return '<svg viewBox="0 0 ' + layout.w + ' ' + layout.h + '" width="' + layout.w + '" height="' + layout.h + '" ' +
+      'role="group" aria-label="Карта состояний сценария">' + out.join('') + '</svg>';
+  }
+
+  /* ============ РЕНДЕР ============ */
+  function renderRoleTabs() {
+    var box = $('#roleTabs');
+    box.innerHTML = Object.keys(ROLES).map(function (key) {
+      var r = ROLES[key];
+      var on = ui.role === key;
+      return '<button class="seg-btn' + (on ? ' is-on' : '') + '" data-role="' + key + '" ' +
+        'aria-pressed="' + on + '">' + esc(r.label) + '</button>';
+    }).join('');
+  }
+
+  function visibleScenarios() {
+    if (ui.role === 'all') return SCENARIOS.slice();
+    return SCENARIOS.filter(function (s) { return s.roles.indexOf(ui.role) !== -1; });
+  }
+
+  function renderNav() {
+    var list = visibleScenarios();
+    var nav = $('#scenarioNav');
+    $('#coverage').textContent = 'Доступно ' + list.length + ' из ' + SCENARIOS.length;
+
+    if (!list.length) {
+      nav.innerHTML = '<p class="empty" style="padding:8px">Для этой роли сценариев нет.</p>';
+      return;
+    }
+
+    var html = '';
+    Object.keys(GROUPS).forEach(function (group) {
+      var items = list.filter(function (s) { return s.group === group; });
+      if (!items.length) return;
+      html += '<div class="nav-group"><p class="nav-title">' + esc(GROUPS[group]) + '</p>';
+      items.forEach(function (s) {
+        var count = ownCount(s);
+        html += '<button class="nav-btn' + (ui.scenario === s.id ? ' is-on' : '') + '" ' +
+          'data-open="' + esc(s.id) + '">' +
+          '<span class="nav-meta"><span>' + esc(s.title) + '</span>' +
+          '<span class="nav-count">' + count + '</span></span>' +
+        '</button>';
+      });
+      html += '</div>';
+    });
+    nav.innerHTML = html;
+  }
+
+  function roleStats(roleKey) {
+    var r = ROLES[roleKey];
+    var scens = SCENARIOS.filter(function (s) { return s.roles.indexOf(roleKey) !== -1; });
+    var own = 0, inherited = 0;
+    scens.forEach(function (s) {
+      s.transitions.forEach(function (t) {
+        if (r.own && roleOwns(roleKey, t.actors)) own++;
+        else if (r.inherited && roleInherits(roleKey, t.actors)) inherited++;
+      });
+    });
+    return { scenarios: scens.length, own: own, inherited: inherited };
+  }
+
+  function overviewHTML() {
+    var html = '<section class="hero">';
+    html += '<p class="eyebrow">Карта состояний и переходов</p>';
+    html += '<h2>Все сценарии четырёх ключевых ролей</h2>';
+    html += '<p class="lead">Выберите роль — на карте останутся яркими действия этой роли, ' +
+      'остальные переходы приглушаются. Затем откройте сценарий и нажмите на состояние: ' +
+      'панель покажет, что роль может сделать здесь и кого она ждёт.</p>';
+
+    html += '<div class="role-grid">';
+    Object.keys(ROLES).forEach(function (key) {
+      if (key === 'all') return;
+      var r = ROLES[key];
+      var s = roleStats(key);
+      html += '<button class="rolecard" data-role-pick="' + key + '">' +
+        '<h3>' + esc(r.label) + '</h3>' +
+        '<p>' + esc(r.note) + '</p>' +
+        '<span class="stat">' +
+          '<span><b>' + s.scenarios + '</b><span>сценариев</span></span>' +
+          '<span><b>' + s.own + '</b><span>своих действий</span></span>' +
+          (s.inherited
+            ? '<span><b>' + s.inherited + '</b><span>по наследованию</span></span>'
+            : '') +
+        '</span>' +
+      '</button>';
+    });
+    html += '</div>';
+
+    html += '<p class="section-title">Сценарии по областям</p>';
+    var list = visibleScenarios();
+    Object.keys(GROUPS).forEach(function (group) {
+      var items = list.filter(function (s) { return s.group === group; });
+      if (!items.length) return;
+      html += '<div class="scenario-group"><h3>' + esc(GROUPS[group]) + '</h3><div class="scenario-grid">';
+      items.forEach(function (s) {
+        html += '<button class="card" data-open="' + esc(s.id) + '">' +
+          '<h4>' + esc(s.title) + '</h4>' +
+          '<p>' + esc(s.summary) + '</p>' +
+          '<div class="card-meta"><span>' + s.states.length + ' состояний</span>' +
+            '<span>' + s.transitions.length + ' переходов</span></div>' +
+          '<div class="chips">' + s.roles.map(function (role) {
+            return '<span class="chip">' + esc(ROLES[role].label) + '</span>';
+          }).join('') + '</div>' +
+        '</button>';
+      });
+      html += '</div></div>';
+    });
+
+    html += '<details class="table-card" style="margin-top:22px"><summary>Как читать карту и что здесь учтено</summary>' +
+      '<div class="table-body">' +
+        '<ul class="rules">' +
+          '<li><b>Состояния</b> — статусы объекта процесса. <b>Переходы</b> — разрешённые действия с указанием участника.</li>' +
+          '<li><b>Цвет состояния</b>: серый — начало, белый — в работе, жёлтый — ожидание, зелёный — результат, красный — остановка.</li>' +
+          '<li><b>Точка в правом верхнем углу состояния</b> — у вашей роли есть действие из этого состояния.</li>' +
+          '<li><b>Яркая линия</b> — действие вашей роли. У председателя пунктиром показаны действия администратора, которые он выполняет по наследованию (ROL-02a).</li>' +
+          '<li>Каждый переход проверяется на сервере; недопустимое действие отклоняется с актуальным состоянием (FLOW-01).</li>' +
+          '<li>Схема — навигация, а не замена спецификации и модели процессов. Точные правила — в источниках сценария.</li>' +
+        '</ul>' +
+        '<p class="note" style="margin-top:12px">Опрос и инициатива, платная услуга и финансовый выпуск отмечены отдельно, если процесс целевой и ещё не включён в коде. Состояния сверены с доменным кодом на 06.12.2026.</p>' +
+      '</div></details>';
+
+    html += '</section>';
+    return html;
+  }
+
+  function scenarioHTML(sc) {
+    var html = '<div class="scenario-head">' +
+      '<div>' +
+        '<p class="eyebrow">' + esc(GROUPS[sc.group] || '') + '</p>' +
+        '<h2>' + esc(sc.title) + '</h2>' +
+        '<p class="lead">' + esc(sc.summary) + '</p>' +
+        '<div class="chips">' + sc.roles.map(function (role) {
+          return '<span class="chip">' + esc(ROLES[role].label) + '</span>';
+        }).join('') + '</div>' +
+      '</div>' +
+      '<a class="chip" href="' + esc(sc.sources[0].href) + '">Источник: ' + esc(sc.sources[0].label) + '</a>' +
+    '</div>';
+
+    html += '<div class="work">' +
+      '<div class="map-card">' +
+        '<div class="toolbar">' +
+          '<div class="legend">' + legendHTML(sc) + '</div>' +
+          '<div class="zoom" aria-label="Масштаб карты">' +
+            (ui.role === 'all'
+              ? '<button type="button" class="toolbar-btn" data-labels="toggle" id="labelToggle">Подписи: при выборе</button>'
+              : '') +
+            '<button type="button" data-zoom="out" aria-label="Уменьшить">−</button>' +
+            '<span id="zoomLabel">100%</span>' +
+            '<button type="button" data-zoom="in" aria-label="Увеличить">+</button>' +
+            '<button type="button" data-zoom="fit">По ширине</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="map-scroll" id="mapScroll"><div class="map-inner" id="mapInner"></div></div>' +
+        '<p class="map-hint">Нажмите состояние, чтобы увидеть действия выбранной роли и ожидаемых участников. ' +
+          'Карта прокручивается по горизонтали — или нажмите «По ширине», чтобы увидеть её целиком. ' +
+          'В режиме «Все роли» подписи появляются при выборе или кнопкой «Подписи: все». ' +
+          'Полная таблица переходов — ниже.</p>' +
+      '</div>' +
+      '<aside class="panel" id="panel" aria-label="Сведения о состоянии"></aside>' +
+    '</div>';
+
+    html += '<details class="table-card"><summary>Правила сценария и таблица переходов (' +
+      sc.transitions.length + ')</summary><div class="table-body">' +
+      '<ul class="rules">' + sc.rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' +
+      '<div class="table-wrap" style="margin-top:14px">' + tableHTML(sc) + '</div>' +
+      '<p class="note">Источники: ' + sc.sources.map(function (src) {
+        return '<a href="' + esc(src.href) + '">' + esc(src.label) + '</a>';
+      }).join(' · ') + '</p>' +
+      '</div></details>';
+
+    return html;
+  }
+
+  function legendHTML(sc) {
+    var used = [];
+    sc.transitions.forEach(function (t) {
+      t.actors.forEach(function (a) { if (used.indexOf(a) === -1) used.push(a); });
+    });
+    var html = used.map(function (key) {
+      var a = ACTORS[key] || { label: key, color: '#6b7280' };
+      return '<span class="lg"><i style="background:' + a.color + '"></i>' + esc(a.label) + '</span>';
+    }).join('');
+    if (ui.role !== 'all') {
+      html += '<span class="lg"><span class="line"></span>ваша роль</span>';
+      if (ROLES[ui.role].inherited.length) {
+        html += '<span class="lg"><span class="line dashed"></span>по наследованию</span>';
+      }
+      html += '<span class="lg"><span class="line" style="opacity:.25"></span>другие участники</span>';
+    }
+    return html;
+  }
+
+  function tableHTML(sc) {
+    var rows = sc.transitions.map(function (t) {
+      var from = stateByKey(sc, t.from), to = stateByKey(sc, t.to);
+      if (!from || !to) return '';
+      return '<tr data-from="' + esc(t.from) + '">' +
+        '<td>' + esc(from.label) + '</td>' +
+        '<td><button class="goto" data-goto="' + esc(t.to) + '">' + esc(to.label) + '</button></td>' +
+        '<td>' + esc(t.action) + '</td>' +
+        '<td>' + t.actors.map(actorInline).join(' ') + '</td>' +
+        '<td>' + esc(t.note || '—') + '</td>' +
+      '</tr>';
+    }).join('');
+    return '<table><thead><tr><th scope="col">Из</th><th scope="col">В</th>' +
+      '<th scope="col">Действие</th><th scope="col">Кто</th><th scope="col">Условия и примечания</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function panelHTML(sc, key) {
+    if (!key) {
+      var participants = [];
+      sc.transitions.forEach(function (t) {
+        t.actors.forEach(function (a) { if (participants.indexOf(a) === -1) participants.push(a); });
+      });
+      return '<h3>Как читать карту</h3>' +
+        '<p class="state-desc">Состояние не выбрано. Нажмите на блок карты — здесь появятся ' +
+        'действия вашей роли, ожидаемые участники и правила перехода.</p>' +
+        '<div class="chips">' + sc.roles.map(function (r) {
+          return '<span class="chip">' + esc(ROLES[r].label) + '</span>';
+        }).join('') + '</div>' +
+        '<h4>Участники сценария</h4><div class="chips">' + participants.map(actorChip).join('') + '</div>' +
+        '<h4>Правила</h4><ul class="rules">' + sc.rules.map(function (r) {
+          return '<li>' + esc(r) + '</li>';
+        }).join('') + '</ul>' +
+        '<h4>Источники</h4><ul class="plain">' + sc.sources.map(function (src) {
+          return '<li><a href="' + esc(src.href) + '">' + esc(src.label) + '</a></li>';
+        }).join('') + '</ul>';
+    }
+
+    var s = stateByKey(sc, key);
+    if (!s) return '<p class="empty">Состояние не найдено.</p>';
+
+    var out = sc.transitions.filter(function (t) { return t.from === key; });
+    var inc = sc.transitions.filter(function (t) { return t.to === key; });
+    var own, inherited = [], others = [];
+    if (ui.role === 'all') {
+      own = out;
+    } else {
+      own = out.filter(function (t) { return roleOwns(ui.role, t.actors); });
+      out.forEach(function (t) {
+        if (own.indexOf(t) !== -1) return;
+        if (roleInherits(ui.role, t.actors)) inherited.push(t);
+        else others.push(t);
+      });
+    }
+
+    var html = '<p class="eyebrow">Состояние</p>' +
+      '<div class="panel-title"><h3>' + esc(s.label) + '</h3>' +
+        '<span class="kind-tag kind-' + s.kind + '">' + esc(KINDS[s.kind] || s.kind) + '</span></div>' +
+      '<p style="margin-top:6px"><code class="key">' + esc(s.key) + '</code></p>' +
+      '<p class="state-desc">' + esc(s.desc) + '</p>';
+
+    var ownTitle = ui.role === 'all'
+      ? 'Доступные действия'
+      : 'Что может сделать ваша роль: ' + ROLES[ui.role].label.toLowerCase();
+    html += '<h4>' + esc(ownTitle) + '</h4>';
+    if (!own.length) {
+      html += '<div class="callout">В этом состоянии у вашей роли нет действий. ' +
+        'Дальше действует ' + esc(nextActors(out)) + '.</div>';
+    } else {
+      html += '<ul class="actions">' + own.map(actionItem).join('') + '</ul>';
+    }
+
+    if (inherited.length) {
+      html += '<h4>Действия администратора по наследованию</h4>' +
+        '<ul class="actions">' + inherited.map(actionItem).join('') + '</ul>';
+    }
+    if (others.length) {
+      html += '<h4>Действия других участников</h4>' +
+        '<ul class="actions">' + others.map(actionItem).join('') + '</ul>';
+    }
+
+    if (inc.length) {
+      var incUnique = [];
+      inc.forEach(function (t) {
+        var k = t.from;
+        var found = incUnique.filter(function (x) { return x.from === k; })[0];
+        if (!found) incUnique.push({ from: k, actions: [t.action], actors: t.actors.slice() });
+        else found.actions.push(t.action);
+      });
+      html += '<details style="margin-top:14px"><summary class="empty">Как попасть в это состояние (' +
+        incUnique.length + ')</summary><ul class="plain">' +
+        incUnique.map(function (x) {
+          var from = stateByKey(sc, x.from);
+          return '<li><button class="goto" data-goto="' + esc(x.from) + '">' + esc(from.label) + '</button> — ' +
+            esc(x.actions.join(' · ')) + ' (' + esc(actorShort(x.actors)) + ')</li>';
+        }).join('') + '</ul></details>';
+    }
+
+    html += '<h4>Источники</h4><ul class="plain">' + sc.sources.map(function (src) {
+      return '<li><a href="' + esc(src.href) + '">' + esc(src.label) + '</a></li>';
+    }).join('') + '</ul>';
+
+    return html;
+  }
+
+  function actionItem(t) {
+    var to = current ? stateByKey(current, t.to) : null;
+    var target = t.from === t.to
+      ? '<span class="note">Состояние не меняется</span>'
+      : '→ <button class="goto" data-goto="' + esc(t.to) + '">' + esc(to ? to.label : t.to) + '</button>';
+    return '<li><div class="act-row">' +
+      t.actors.map(actorInline).join('') +
+      '<span>' + esc(t.action) + '</span>' + target +
+    '</div>' + (t.note ? '<span class="note">' + esc(t.note) + '</span>' : '') + '</li>';
+  }
+
+  function actorShort(actors) {
+    return actors.map(function (a) { return (ACTORS[a] || {}).label || a; }).join(', ');
+  }
+  function nextActors(out) {
+    var keys = [];
+    out.forEach(function (t) {
+      t.actors.forEach(function (a) { if (keys.indexOf(a) === -1) keys.push(a); });
+    });
+    if (!keys.length) return 'никто — состояние терминальное';
+    return actorShort(keys) + (out.length ? ': ' + out.map(function (t) { return t.action; }).join(', ') : '');
+  }
+
+  function renderPanel() {
+    var panel = $('#panel');
+    if (!panel || !current) return;
+    panel.innerHTML = panelHTML(current, ui.selected);
+  }
+
+  function renderContent() {
+    var content = $('#content');
+    if (!ui.scenario) {
+      current = null;
+      content.innerHTML = overviewHTML();
+      return;
+    }
+    var sc = scenarioById(ui.scenario);
+    if (!sc || (ui.role !== 'all' && sc.roles.indexOf(ui.role) === -1)) {
+      ui.scenario = null;
+      ui.selected = null;
+      current = null;
+      content.innerHTML = overviewHTML();
+      return;
+    }
+    current = sc;
+    var layout = computeLayout(sc);
+    svgSize = { w: layout.w, h: layout.h };
+    layoutPos = layout.pos;
+    content.innerHTML = scenarioHTML(sc);
+    $('#mapInner').innerHTML = graphMarkup(sc, layout);
+    renderPanel();
+    wireMap();
+    applyNodeSelection();
+    applyZoom('auto');
+    if (ui.selected) revealState(ui.selected);
+  }
+
+  function render() {
+    renderRoleTabs();
+    renderNav();
+    renderContent();
+    applyLabelMode();
+    syncHash();
+  }
+
+  function applyLabelMode() {
+    var hide = ui.role === 'all' && !ui.labelsAlways;
+    document.body.classList.toggle('hide-labels', hide);
+    var btn = $('#labelToggle');
+    if (btn) btn.textContent = 'Подписи: ' + (ui.labelsAlways ? 'все' : 'при выборе');
+  }
+
+  /* ============ ВЗАИМОДЕЙСТВИЕ ============ */
+  function wireMap() {
+    var inner = $('#mapInner');
+    if (!inner) return;
+    inner.addEventListener('click', function (e) {
+      var node = e.target.closest('.node');
+      if (node) select(node.getAttribute('data-key'));
+    });
+    inner.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      var node = e.target.closest('.node');
+      if (!node) return;
+      e.preventDefault();
+      select(node.getAttribute('data-key'));
+    });
+    inner.addEventListener('mouseover', function (e) {
+      var node = e.target.closest('.node');
+      if (node) applyHighlight(node.getAttribute('data-key'));
+    });
+    inner.addEventListener('mouseout', function (e) {
+      var node = e.target.closest('.node');
+      if (node) applyHighlight(ui.selected);
+    });
+    inner.addEventListener('focusin', function (e) {
+      var node = e.target.closest('.node');
+      if (node) applyHighlight(node.getAttribute('data-key'));
+    });
+    inner.addEventListener('focusout', function (e) {
+      var node = e.target.closest('.node');
+      if (node) applyHighlight(ui.selected);
+    });
+  }
+
+  function applyNodeSelection() {
+    var inner = $('#mapInner');
+    if (!inner) return;
+    Array.prototype.forEach.call(inner.querySelectorAll('.node'), function (n) {
+      n.classList.toggle('is-selected', n.getAttribute('data-key') === ui.selected);
+    });
+  }
+
+  function applyHighlight(key) {
+    var inner = $('#mapInner');
+    if (!inner) return;
+    Array.prototype.forEach.call(inner.querySelectorAll('.edge'), function (g) {
+      var pair = g.getAttribute('data-pair') || '';
+      var parts = pair.split('|');
+      var related = !!key && (parts[0] === key || parts[1] === key);
+      g.classList.toggle('is-hot', related);
+      g.classList.toggle('is-dim', !!key && !related);
+    });
+  }
+
+  function select(key) {
+    ui.selected = key;
+    applyNodeSelection();
+    applyHighlight(key);
+    renderPanel();
+    revealState(key);
+    syncHash();
+    var s = current ? stateByKey(current, key) : null;
+    if (s) $('#live').textContent = 'Выбрано состояние: ' + s.label;
+  }
+
+  function openScenario(id) {
+    ui.scenario = id;
+    ui.selected = null;
+    render();
+    var content = $('#content');
+    if (content && content.scrollIntoView) {
+      content.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
+  function setRole(role) {
+    if (!ROLES[role]) return;
+    ui.role = role;
+    if (ui.scenario) {
+      var sc = scenarioById(ui.scenario);
+      if (sc && role !== 'all' && sc.roles.indexOf(role) === -1) {
+        ui.scenario = null;
+        ui.selected = null;
+      }
+    }
+    render();
+  }
+
+  function revealState(key) {
+    var box = $('#mapScroll');
+    if (!box || !layoutPos || !layoutPos[key]) return;
+    var p = layoutPos[key];
+    var z = ui.zoom;
+    var pad = 24;
+    var left = p.x * z;
+    var top = p.y * z;
+    var right = (p.x + NODE_W) * z;
+    var bottom = (p.y + NODE_H) * z;
+    if (left < box.scrollLeft + pad) box.scrollLeft = Math.max(0, left - pad);
+    else if (right > box.scrollLeft + box.clientWidth - pad) {
+      box.scrollLeft = Math.min(right - box.clientWidth + pad, box.scrollWidth - box.clientWidth);
+    }
+    if (top < box.scrollTop + pad) box.scrollTop = Math.max(0, top - pad);
+    else if (bottom > box.scrollTop + box.clientHeight - pad) {
+      box.scrollTop = Math.min(bottom - box.clientHeight + pad, box.scrollHeight - box.clientHeight);
+    }
+  }
+
+  function applyZoom(mode) {
+    var svg = $('#mapInner svg');
+    if (!svg) return;
+    var W = svgSize.w, H = svgSize.h;
+    if (mode === 'fit') {
+      var box = $('#mapScroll');
+      var avail = box ? box.clientWidth - 28 : W;
+      ui.zoom = Math.min(1, Math.max(0.5, avail / W));
+    } else if (mode === 'in') {
+      ui.zoom = Math.min(1.6, ui.zoom + 0.1);
+    } else if (mode === 'out') {
+      ui.zoom = Math.max(0.5, ui.zoom - 0.1);
+    } else if (mode === 'auto') {
+      var boxAuto = $('#mapScroll');
+      var availAuto = boxAuto ? boxAuto.clientWidth - 28 : W;
+      var fit = availAuto / W;
+      ui.zoom = fit >= 0.8 ? Math.min(1, fit) : (availAuto < 700 ? Math.max(0.4, fit) : 0.8);
+    }
+    svg.style.width = (W * ui.zoom) + 'px';
+    svg.style.height = (H * ui.zoom) + 'px';
+    var inner = $('#mapInner');
+    if (inner) {
+      inner.style.width = (W * ui.zoom) + 'px';
+      inner.style.height = (H * ui.zoom) + 'px';
+    }
+    var label = $('#zoomLabel');
+    if (label) label.textContent = Math.round(ui.zoom * 100) + '%';
+  }
+
+  /* ============ ССЫЛКИ ============ */
+  function readHash() {
+    var raw = location.hash.replace(/^#/, '');
+    if (!raw) return;
+    var params = new URLSearchParams(raw);
+    var role = params.get('role');
+    if (role && ROLES[role]) ui.role = role;
+    var scId = params.get('scenario');
+    if (!scId) return;
+    var sc = scenarioById(scId);
+    if (!sc) return;
+    if (ui.role !== 'all' && sc.roles.indexOf(ui.role) === -1) return;
+    ui.scenario = scId;
+    var state = params.get('state');
+    if (state && stateByKey(sc, state)) ui.selected = state;
+  }
+
+  function syncHash() {
+    var params = new URLSearchParams();
+    if (ui.role !== 'all') params.set('role', ui.role);
+    if (ui.scenario) params.set('scenario', ui.scenario);
+    if (ui.selected) params.set('state', ui.selected);
+    var hash = params.toString();
+    try {
+      if (hash) history.replaceState(null, '', '#' + hash);
+      else history.replaceState(null, '', location.pathname + location.search);
+    } catch (error) {
+      /* file:// в некоторых браузерах запрещает replaceState — не ломаем карту */
+    }
+  }
+
+  /* ============ СОБЫТИЯ ============ */
+  $('#roleTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-role]');
+    if (btn) setRole(btn.getAttribute('data-role'));
+  });
+
+  $('#scenarioNav').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-open]');
+    if (btn) openScenario(btn.getAttribute('data-open'));
+  });
+
+  $('#openAll').addEventListener('click', function (e) {
+    e.preventDefault();
+    ui.scenario = null;
+    ui.selected = null;
+    render();
+  });
+
+  $('#content').addEventListener('click', function (e) {
+    var labels = e.target.closest('[data-labels]');
+    if (labels) {
+      ui.labelsAlways = !ui.labelsAlways;
+      applyLabelMode();
+      return;
+    }
+    var zoom = e.target.closest('[data-zoom]');
+    if (zoom) { applyZoom(zoom.getAttribute('data-zoom')); return; }
+
+    var open = e.target.closest('[data-open]');
+    if (open) { openScenario(open.getAttribute('data-open')); return; }
+
+    var pick = e.target.closest('[data-role-pick]');
+    if (pick) { setRole(pick.getAttribute('data-role-pick')); return; }
+
+    var goto = e.target.closest('[data-goto]');
+    if (goto) { select(goto.getAttribute('data-goto')); return; }
+
+    var row = e.target.closest('tr[data-from]');
+    if (row && current) select(row.getAttribute('data-from'));
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ui.selected) {
+      ui.selected = null;
+      applyNodeSelection();
+      applyHighlight(null);
+      renderPanel();
+      syncHash();
+    }
+  });
+
+  window.addEventListener('hashchange', function () {
+    var prevRole = ui.role, prevSc = ui.scenario, prevState = ui.selected;
+    ui.role = 'all'; ui.scenario = null; ui.selected = null;
+    readHash();
+    if (prevRole !== ui.role || prevSc !== ui.scenario || prevState !== ui.selected) render();
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (!current) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      var svg = $('#mapInner svg');
+      if (!svg) return;
+      svg.style.width = (svgSize.w * ui.zoom) + 'px';
+      svg.style.height = (svgSize.h * ui.zoom) + 'px';
+    }, 120);
+  });
+
+  /* ============ СТАРТ ============ */
+  readHash();
+  render();
+})();
+</script>
+</body>
+</html>

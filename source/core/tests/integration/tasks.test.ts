@@ -1,6 +1,6 @@
 import { startRequestWork } from "../../src/domains/tasks/start-request-work.ts";
 import { setupTasks as setup } from "./tasks-helpers.ts";
-import { getRequest, transitionRequest } from "../../src/domains/requests/service.ts";
+import { askTaskClarification, createRequest, getRequest, transitionRequest } from "../../src/domains/requests/service.ts";
 import { expect, it } from "vitest";
 import { describeWithDb } from "./with-db.ts";
 import { applyMigrations } from "./helpers.ts";
@@ -10,6 +10,29 @@ import {
   transitionTask,
 } from "../../src/domains/tasks/service.ts";
 describeWithDb("VS-4 задания: SQL/PDP/повторы", (getDb) => {
+  it("уточнение исполнителя переводит исходное обращение в ожидание вопроса без доступа к переписке", async () => {
+    const { deps, admin, worker, input, request: original } = await setup(getDb());
+    const request = await createRequest(deps, admin, {
+      text: "Проверьте кран", kind: "question", building_id: original.building_id,
+      location_text: "Подъезд",
+    }, "manager-request");
+    const task = await createTask(deps, admin, { ...input, request_id: request.id, due_at: "2099-01-01T10:00:00Z" }, "task-clarification");
+    const question = { question: "Когда можно осмотреть кран?" };
+    await expect(getRequest(deps, worker, String(request.id))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await getTask(deps, worker, task.id)).toMatchObject({ can_ask_clarification: true, linked_request: null });
+    await expect(askTaskClarification(deps, admin, task.id, question, "unassigned")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const results = await Promise.all([
+      askTaskClarification(deps, worker, task.id, question, "clarify"),
+      askTaskClarification(deps, worker, task.id, question, "clarify"),
+    ]);
+    expect(results).toEqual([{ requested: true }, { requested: true }]);
+    const updated = await getRequest(deps, admin, String(request.id));
+    expect(updated).toMatchObject({ state: "need_clarification", clarification_question: question.question });
+    expect((updated.messages as { text: string }[]).filter(item => item.text === question.question)).toHaveLength(1);
+    expect(await getTask(deps, worker, task.id)).toMatchObject({
+      state: task.state, can_ask_clarification: false, linked_request: null,
+    });
+  });
   it("начало работы атомарно создаёт связанное назначенное задание, повтор не дублирует", async () => {
     const { deps, admin, worker, request } = await setup(getDb());
     const reviewed = await transitionRequest(deps, admin, String(request.id), {

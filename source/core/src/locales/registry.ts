@@ -52,6 +52,12 @@ export function formatBuildingAddress(name: unknown): string {
   return address.replace(/(^|,\s*)(\d+(?:\/\d+)+)\s*(?:к\.|корпус)\s*(\d+)(?=\s*(?:,|$))/iu, "$1$2 корпус $3");
 }
 
+const buildingAddressOrder = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+
+export function compareBuildingAddresses(left: string, right: string): number {
+  return buildingAddressOrder.compare(left, right);
+}
+
 export function formatPremisesAddress(
   building: unknown, kind: unknown, number: unknown, lang: keyof Loc = "ru",
 ): string {

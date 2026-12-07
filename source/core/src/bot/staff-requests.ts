@@ -1,3 +1,4 @@
+import { compareBuildingAddresses, formatBuildingAddress, formatPremisesAddress } from "../locales/registry.ts";
 import type { Actor } from "../pdp/types.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import type { DbExecutor } from "../db/client.ts";
@@ -149,10 +150,10 @@ export async function staffRequestStep(
       delete state.task_id;
       const [extra] = await exec.query<Row>(
         `select (select full_name from person where id=r.assigned_admin_person_id) as manager_name,
-     concat_ws(', ',b.name,p.number,r.location_text) as place_label,
+     coalesce(nullif(b.name,''),b.code) as building_name,p.kind as premises_kind,p.number as premises_number,
      (select admin_close_after from request_confirmation where request_id=r.id and version=r.confirmation_version) as admin_close_after,
      exists(select 1 from connection c where c.person_id=r.author_person_id and c.status='active' and (r.premises_id is null or c.premises_id=r.premises_id)) as author_active
-     from request r left join building b on b.id=r.building_id left join premises p on p.id=r.premises_id where r.id=$1`,
+     from request r left join building_with_address b on b.id=r.building_id left join premises p on p.id=r.premises_id where r.id=$1`,
         [r.id],
       );
       buttons = [["messages", "files"], ["tasks", "history"]].map((row) =>
@@ -198,7 +199,7 @@ export async function staffRequestStep(
           message(deps.templates, L, "staff.card", {
             number: r.number,
             state: requestStateText(r.state, L),
-            place: extra?.place_label || r.location_text || "—",
+            place: [formatPremisesAddress(extra?.building_name, extra?.premises_kind, extra?.premises_number, L), r.location_text].filter(Boolean).join(", ") || "—",
             description: r.description,
             manager: extra?.manager_name || "—",
             first_due: r.first_response_at
@@ -233,7 +234,7 @@ export async function staffRequestStep(
         `<a href="https://t.me/${username}?start=sreq_${esc(r.id)}">${
           esc(r.number)
         }</a> · ${esc(preview(r.description, 100))}\n${
-          esc(r.place_label ?? r.location_text ?? "—")
+          esc(formatPremisesAddress(r.building_name, r.premises_kind, r.premises_number, L) || (r.building_id ? formatBuildingAddress(r.place_label) : r.place_label) || r.location_text || "—")
         } · ${esc(requestStateText(r.state, L))}${
           ["current_overdue", "unread", "report_pending", "assignment_declined"]
             .filter((k) => r[k]).map((k) =>
@@ -936,13 +937,14 @@ export async function staffRequestStep(
       if (verb === "building") {
         beginScreen();
         const houses = await exec.query<Row>(
-          "select id,name,code from building order by code",
+          "select id,name,code from building_with_address order by code",
         );
-        state.building_ids = houses.map((h) => h.id);
-        buttons = houses.map((
-          h,
-          i,
-        ) => [rawButton(String(h.name), `house ${i}`)]);
+        const options = houses.map(house => ({
+          id: house.id,
+          label: formatBuildingAddress(house.name ?? house.code),
+        })).sort((a, b) => compareBuildingAddresses(a.label, b.label));
+        state.building_ids = options.map(option => option.id);
+        buttons = options.map((option, i) => [rawButton(option.label, `house ${i}`)]);
         buttons.push([button("none", "house none")], [button("back", "list")]);
         return result(text("select"));
       }
@@ -1052,7 +1054,7 @@ export async function staffRequestStep(
       }
       if (field === "building_code") {
         const [building] = await exec.query<Row>(
-          "select id,name from building where code=$1",
+          "select id,name from building_with_address where code=$1",
           [value],
         );
         if (!building) throw new ApiError("NOT_FOUND");

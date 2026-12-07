@@ -1,3 +1,4 @@
+import { PhoneCall } from "lucide-react";
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Modal } from "../interactive-ui";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 interface Settings {
@@ -215,25 +217,22 @@ export function NotificationsPage({ section = "preferences" }: { section?: "pref
               {
                 title: "Задача контакта",
                 render: (_, r) =>
-                  r.followup_state === "open"
-                    ? (
-                      <Button
-                        onClick={() => {
-                          form.resetFields();
-                          setActive(r);
-                        }}
-                      >
-                        Записать результат связи
-                      </Button>
-                    )
-                    : r.followup_state === "done"
-                    ? (
-                      <Space direction="vertical">
-                        <Tag>Результат записан</Tag>
-                        <span>{r.result}</span>
-                      </Space>
-                    )
-                    : "Не требуется",
+                  r.followup_state === "open" ? "Ожидает результата" :
+                  r.followup_state === "done" ? (
+                    <Space direction="vertical">
+                      <Tag>Результат записан</Tag>
+                      <span>{r.result}</span>
+                    </Space>
+                  ) : "Не требуется",
+              },
+              {
+                key: "actions",
+                title: "Действия",
+                rowActions: true,
+                render: (_, r) => r.followup_state === "open" && (
+                  <RowActionButton label="Записать результат связи" icon={PhoneCall}
+                    onClick={() => { form.resetFields(); setActive(r); }} />
+                ),
               },
             ]}
           />

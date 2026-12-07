@@ -1,7 +1,11 @@
-import { Alert, List, Space, Spin, Tag, Typography } from "../display-ui";
+import { sortBuildingOptions } from "../lib/building-options";
+import { FolderOpen } from "lucide-react";
+import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
-import { Form, Input, Select } from "../forms-ui";
+import { CalendarInput, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DetailSection } from "../components/detail-section";
@@ -29,18 +33,27 @@ export function DocumentsPage() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [action, setAction] = useState<string | null>(null);
   const [selected, setSelected] = useState<Version | null>(null), [buildings, setBuildings] = useState<Row[]>([]), [people, setPeople] = useState<Row[]>([]);
   const [requests, setRequests] = useState<Row[]>([]), [tasks, setTasks] = useState<Row[]>([]);
-  const [page, setPage] = useState(1), [total, setTotal] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null), [signed, setSigned] = useState<File | null>(null);
   const [form] = Form.useForm(), key = useRef(crypto.randomUUID()), generation = useRef(0), staged = useRef<{ main?: string; signed?: string }>({});
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Не удалось выполнить действие");
-  async function load() {
+  async function load(offset = 0, count = 1) {
     const current = ++generation.current; setBusy(true); setError(null);
-    try { const result = await apiFetch<{ items: Row[]; total: number }>(page === 1 ? "/v1/documents" : `/v1/documents?offset=${(page - 1) * 50}`); if (current === generation.current) { setRows(result.items); setTotal(result.total); } }
+    try {
+      const result = await readRowWindow(offset, count,
+        start => apiFetch<{ items: Row[]; total: number }>(start ? `/v1/documents?offset=${start}` : "/v1/documents"),
+        page => page.items, (page, start) => start + page.items.length < page.total ? start + page.items.length : null,
+        () => current === generation.current);
+      if (current === generation.current) {
+        setRows(previous => mergeRowBatch(offset ? previous : [], result.rows));
+        setNextOffset(result.next);
+      }
+    }
     catch (e) { if (current === generation.current) fail(e); }
     finally { if (current === generation.current) setBusy(false); }
   }
-  useEffect(() => { setCard(null); setAction(null); void load(); return () => { generation.current++; }; }, [identity?.id, page]);
-  usePageRefresh(load, () => !card && !action && !busy);
+  useEffect(() => { setRows([]); setNextOffset(null); setCard(null); setAction(null); void load(); return () => { generation.current++; }; }, [identity?.id]);
+  usePageRefresh(() => load(0, rows.length), () => !card && !action && !busy);
   async function open(id: string) {
     const current = ++generation.current; setBusy(true); setError(null);
     try { const next = await apiFetch<Card>(`/v1/documents/${id}`); if (current === generation.current) setCard(next); }
@@ -52,7 +65,7 @@ export function DocumentsPage() {
     if (next !== "create") return;
     setBusy(true);
     try {
-      const [b, p, r, t] = await Promise.all([apiFetch<{ items: Row[] }>("/v1/registry/buildings"), apiFetch<{ items: Row[] }>("/v1/documents/candidates"), apiFetch<{ items: Row[] }>("/v1/requests"), apiFetch<{ items: Row[] }>("/v1/tasks")]);
+      const [b, p, r, t] = await Promise.all([apiFetch<{ items: Row[] }>("/v1/registry/building-options"), apiFetch<{ items: Row[] }>("/v1/documents/candidates"), apiFetch<{ items: Row[] }>("/v1/requests"), apiFetch<{ items: Row[] }>("/v1/tasks")]);
       setBuildings(b.items); setPeople(p.items); setRequests(r.items); setTasks(t.items);
       form.setFieldsValue({ kind: "act", audience: "staff", building_ids: [], parties: "ОСИ" });
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -103,15 +116,14 @@ export function DocumentsPage() {
   const close = () => { setCard(null); setAction(null); void load(); };
   return <PageLayout title="Документы" actions={<Space wrap>{manager && <Button type="primary" onClick={() => void begin("create")} disabled={busy}>Новый документ</Button>}</Space>}>
     {error && !card && !action && <Alert type="error" showIcon message={error} />}
-    <ConfigurableTable storageKey="columns.documents" onMobileRowClick={busy ? undefined : r => void open(String(r.id))} settingsPlacement="page" rowKey="id" dataSource={rows} pagination={{ current: page, pageSize: 50, total, showSizeChanger: false, onChange: setPage }} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
+    <ConfigurableTable onMobileRowClick={busy ? undefined : r => void open(String(r.id))} rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !action ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
       { title: "Название", dataIndex: "title" }, { title: "Тип", dataIndex: "kind", render: (v: string) => kinds[v] ?? v },
       { title: "Дата", dataIndex: "document_date", render: (v: string) => v ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(v)) : "—" },
-      { title: "Действия", key: "actions", render: (_, r) => <Button onClick={() => void open(String(r.id))} disabled={busy}>Открыть</Button> },
+      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => <RowActionButton label="Открыть" icon={FolderOpen} onClick={() => void open(String(r.id))} disabled={busy} /> },
     ]} />
     {roles.some(r => r !== "tech_admin") && <DetailSection title="Документальные обязательства"><DocumentObligations manager={manager} /></DetailSection>}
     <CardDrawer open={!!card || action === "create"} title={card?.title ?? "Новый документ"} onClose={close} closeDisabled={busy}>
       {error && !action && <Alert type="error" showIcon message={error} />}
-      {busy && !card && !action && <Spin />}
       {card && <>
         <DetailSection title="Карточка документа"><Typography.Paragraph>Аудитория: {audiences[String(card.audience)]}. Стороны: {String(card.parties ?? "—")}</Typography.Paragraph><Typography.Paragraph>Telegram-подтверждение не является подписанием юридического акта.</Typography.Paragraph>
           {card.can_prepare && <Button onClick={() => void begin("version")} disabled={busy}>Новая версия</Button>}
@@ -135,9 +147,9 @@ export function DocumentsPage() {
             <Form.Item label="Название" name="title" rules={required}><Input maxLength={10000} /></Form.Item>
             <Form.Item label="Тип документа" name="kind" rules={required}><Select options={options(kinds)} /></Form.Item>
             <Form.Item label="Аудитория" name="audience" rules={required}><Select options={options(audiences).filter(o => o.value !== "service")} /></Form.Item>
-            <Form.Item label="Дома" name="building_ids"><Select mode="multiple" options={buildings.map(b => ({ value: b.id, label: String(b.code) }))} /></Form.Item>
+            <Form.Item label="Дома" name="building_ids"><Select mode="multiple" options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name || b.code })))} /></Form.Item>
             <Form.Item label="Номер документа" name="document_number"><Input /></Form.Item>
-            <Form.Item label="Дата документа" name="document_date" rules={required}><Input type="date" /></Form.Item>
+            <Form.Item label="Дата документа" name="document_date" rules={required}><CalendarInput /></Form.Item>
             <Form.Item label="Стороны" name="parties" rules={required}><Input /></Form.Item>
             <Form.Item label="Подготовитель" name="prepared_by" rules={required}><Select showSearch optionFilterProp="label" options={people.map(p => ({ value: p.id, label: String(p.full_name) }))} /></Form.Item>
             <Form.Item label="Проверяющий" name="reviewer_id" rules={required}><Select showSearch optionFilterProp="label" options={people.filter(p => (p.roles as string[]).some(r => ["chairman", "administrator", "deputy", "doc_reviewer"].includes(r))).map(p => ({ value: p.id, label: String(p.full_name) }))} /></Form.Item>

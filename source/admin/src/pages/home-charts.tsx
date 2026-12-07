@@ -1,7 +1,6 @@
-import { Alert, Empty, Skeleton, Space, Typography } from "../display-ui";
-import { useState, type ReactNode } from "react";
+import { Alert, Empty, LoadingPlaceholder, Space, Typography } from "../display-ui";
+import type { ReactNode } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { Segmented } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Link } from "react-router-dom";
 import {
@@ -11,7 +10,6 @@ import {
 } from "../lib/dashboard";
 import { TASK_STATE_TEXT } from "../../../core/src/locales/tasks";
 const kinds: Record<string, string> = { request: "Заявки", question: "Вопросы", complaint: "Жалобы", emergency: "Экстренные ситуации" };
-const periodOptions = [{ value: "day", label: "День" }, { value: "week", label: "Неделя" }, { value: "month", label: "Месяц" }, { value: "year", label: "Год" }];
 /** Даты детализации на странице заданий — календарные дни по времени Алматы. */
 const almatyDate = (iso: string, offsetMs = 0) => new Date(Date.parse(iso) + 5 * 3600_000 + offsetMs).toISOString().slice(0, 10);
 const hint = (noun: string) => `Текущий период · время Алматы. Нажмите на показатель, чтобы открыть ${noun}.`;
@@ -19,14 +17,13 @@ const formatHours = (value: number | null) => value == null ? "—"
   : value >= 48 ? `${(value / 24).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} д`
   : `${Math.round(value).toLocaleString("ru-RU")} ч`;
 const formatScore = (value: number | null) => value == null ? "—" : value.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
-function PeriodChart({ hint, period, setPeriod, loading, error, reload, empty, emptyText, children }: {
-  hint: string; period: DashboardPeriod; setPeriod: (value: DashboardPeriod) => void;
+function PeriodChart({ hint, loading, error, reload, empty, emptyText, children }: {
+  hint: string;
   loading: boolean; error?: string; reload: () => void; empty: boolean; emptyText: string; children?: ReactNode;
 }) {
   return <Space direction="vertical" className="home-chart">
-    <Segmented block aria-label="Период графика" value={period} options={periodOptions} onChange={v => setPeriod(v as DashboardPeriod)} />
     <Typography.Text type="secondary">{hint}</Typography.Text>
-    {loading && <Skeleton active />}
+    {loading && <LoadingPlaceholder />}
     {error && <Alert type="error" message={error} action={<Button onClick={() => void reload()}>Повторить</Button>} />}
     {children}
     {empty && <Empty description={emptyText} />}
@@ -63,10 +60,9 @@ function MetricBars<T extends FlowBucket>({ buckets, read, format, href, aria, s
     </div>;
   })}</div>;
 }
-export function DashboardChart({ kind }: { kind: "flow" | "kinds" }) {
-  const [period, setPeriod] = useState<DashboardPeriod>("month");
+export function DashboardChart({ kind, period }: { kind: "flow" | "kinds"; period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardAnalytics>(`/v1/dashboard/analytics?period=${period}`);
-  return <PeriodChart hint={hint("обращений")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
+  return <PeriodChart hint={hint("обращений")} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.closed)} emptyText="За период нет обращений">
     {data && (kind === "flow" ? <>
       <Typography.Text>Создано / закрыто</Typography.Text>
@@ -80,10 +76,9 @@ export function DashboardChart({ kind }: { kind: "flow" | "kinds" }) {
     </Link>)}</div>)}
   </PeriodChart>;
 }
-export function DashboardTasksChart({ kind }: { kind: "task-flow" | "task-states" }) {
-  const [period, setPeriod] = useState<DashboardPeriod>("month");
+export function DashboardTasksChart({ kind, period }: { kind: "task-flow" | "task-states"; period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardTasksAnalytics>(`/v1/dashboard/tasks-analytics?period=${period}`);
-  return <PeriodChart hint={hint("задания")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
+  return <PeriodChart hint={hint("задания")} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.accepted)} emptyText="За период нет заданий">
     {data && (kind === "task-flow" ? <>
       <Typography.Text>Создано / принято</Typography.Text>
@@ -97,15 +92,14 @@ export function DashboardTasksChart({ kind }: { kind: "task-flow" | "task-states
     </Link>)}</div>)}
   </PeriodChart>;
 }
-export function DashboardQualityChart({ kind }: { kind: "lead" | "overdue" | "rating" }) {
-  const [period, setPeriod] = useState<DashboardPeriod>("month");
+export function DashboardQualityChart({ kind, period }: { kind: "lead" | "overdue" | "rating"; period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardQualityAnalytics>(`/v1/dashboard/quality-analytics?period=${period}`);
   const buckets = data?.buckets ?? [];
   const empty = kind === "lead" ? buckets.every(b => b.median_hours == null)
     : kind === "overdue" ? buckets.every(b => !b.requests_late && !b.accepted_late)
     : buckets.every(b => !b.rated);
   const emptyText = kind === "lead" ? "За период нет закрытых обращений" : kind === "overdue" ? "За период нет просрочек" : "За период нет оценок";
-  return <PeriodChart hint={hint(kind === "overdue" ? "обращения или задания" : "закрытые обращения")} period={period} setPeriod={setPeriod}
+  return <PeriodChart hint={hint(kind === "overdue" ? "обращения или задания" : "закрытые обращения")}
     loading={loading} error={error} reload={reload} empty={empty} emptyText={emptyText}>
     {data && (kind === "lead" ? <>
       <Typography.Text>Медиана от создания до закрытия</Typography.Text>
@@ -129,7 +123,7 @@ export function DashboardTasksWorkload() {
   const rows = data?.workload ?? [];
   const max = Math.max(1, ...rows.map(r => r.open));
   return <Space direction="vertical" className="home-chart">
-    {loading && <Skeleton active />}
+    {loading && <LoadingPlaceholder />}
     {error && <Alert type="error" message={error} action={<Button onClick={() => void reload()}>Повторить</Button>} />}
     {data && (rows.length ? <div className="home-kinds">{rows.map(row => <Link key={row.person_id ?? "unassigned"} to={row.person_id ? `/tasks?assignee=${row.person_id}` : "/tasks?assignee=unassigned"}>
       <span>{row.name}</span><strong>{row.open}</strong>
@@ -138,10 +132,9 @@ export function DashboardTasksWorkload() {
     </Link>)}</div> : <Empty description="Открытых заданий нет" />)}
   </Space>;
 }
-export function DashboardIncidentsChart() {
-  const [period, setPeriod] = useState<DashboardPeriod>("month");
+export function DashboardIncidentsChart({ period }: { period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardIncidentsAnalytics>(`/v1/dashboard/incidents-analytics?period=${period}`);
-  return <PeriodChart hint={hint("аварии")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
+  return <PeriodChart hint={hint("аварии")} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.created && !b.completed)} emptyText="За период нет аварий">
     {data && <>
       <Typography.Text>Создано / завершено</Typography.Text>
@@ -152,10 +145,9 @@ export function DashboardIncidentsChart() {
     </>}
   </PeriodChart>;
 }
-export function DashboardRegistrationsChart() {
-  const [period, setPeriod] = useState<DashboardPeriod>("month");
+export function DashboardRegistrationsChart({ period }: { period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardRegistrationsAnalytics>(`/v1/dashboard/registrations-analytics?period=${period}`);
-  return <PeriodChart hint={hint("регистрации")} period={period} setPeriod={setPeriod} loading={loading} error={error} reload={reload}
+  return <PeriodChart hint={hint("регистрации")} loading={loading} error={error} reload={reload}
     empty={!!data && data.buckets.every(b => !b.primary && !b.binding)} emptyText="За период нет регистраций">
     {data && <>
       <Typography.Text>Анкеты / привязки</Typography.Text>

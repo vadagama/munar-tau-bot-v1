@@ -38,3 +38,8 @@ beforeEach(() => {
     (element: Element) => computed(element),
   );
 });
+
+// jsdom has no layout. Scroll tests supply their own intersection events.
+if (typeof globalThis.IntersectionObserver === "undefined") {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+}

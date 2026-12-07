@@ -4,6 +4,12 @@ import { answerPoll } from "./service.ts";
 import { cancelPoll } from "./transitions.ts";
 import { closeDuePolls } from "./jobs.ts";
 import { pollNoticeAllowed } from "./notices.ts";
+it("напоминание пропускается, если житель ответил перед доставкой",async()=>{
+  const h=harness();await h.opened();
+  expect(await pollNoticeAllowed(h.deps.db,actor,pollId,"reminder")).toBe(true);
+  await answerPoll(h.deps,actor,pollId,{option_key:"private_sat",expected_version:0},"vote");
+  expect(await pollNoticeAllowed(h.deps.db,actor,pollId,"reminder")).toBe(false);
+});
 it("выпущенное закрытие сохраняет доступ участнику снимка после переезда; старое приглашение уже не доставляется",async()=>{
   const h=harness();await h.opened();await answerPoll(h.deps,actor,pollId,{option_key:"private_sat",expected_version:0},"vote");
   h.s.now=Number(h.s.poll!.closes_us)+1000;

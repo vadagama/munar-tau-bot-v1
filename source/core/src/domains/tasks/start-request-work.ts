@@ -1,3 +1,4 @@
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
@@ -20,14 +21,16 @@ async function startWork(
       const assignee = content(input.assignee_person_id, "исполнителя");
       const due = dateInput(input.due_at);
       if (Date.parse(due) <= Date.now()) invalid("Срок задания должен быть в будущем");
-      const [place] = await exec.query<{ label: string }>(
-        `select concat_ws(', ', b.name, case p.kind when 'apartment' then 'квартира' when 'commercial' then 'коммерческое помещение' when 'parking_slot' then 'парковочное место' when 'storage' then 'кладовка' end, p.number, $3::text) as label from building b left join premises p on p.id=$2 where b.id=$1`,
-        [request.building_id, request.premises_id, request.location_text ?? null],
+      const [place] = await exec.query<Row>(
+        "select coalesce(nullif(b.name,''),b.code) building_name,p.kind,p.number from building_with_address b left join premises p on p.id=$2 where b.id=$1",
+        [request.building_id, request.premises_id],
       );
+      const address = formatPremisesAddress(place?.building_name, place?.kind, place?.number);
+      const location = [address, request.location_text].filter(Boolean).join(", ");
       const task = await createTaskInTransaction(deps, exec, actor, {
         request_id: id,
         title: `Обращение ${request.number}`,
-        instruction: `${place?.label || request.location_text || "Общая территория"}\n\n${instruction}`,
+        instruction: `${location || "Общая территория"}\n\n${instruction}`,
         assignee_person_id: assignee,
         due_at: due,
         is_required: true,

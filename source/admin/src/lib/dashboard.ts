@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DashboardWidget } from "../../../core/src/domains/dashboard/service";
 import type { DashboardPeriod, PeriodBucket } from "../../../core/src/domains/dashboard/period";
-import { apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "./api";
 import { useCabinetIdentity } from "./identity";
 import { usePageRefresh } from "./use-page-refresh";
 export type { DashboardWidget, DashboardPeriod };
@@ -43,6 +43,17 @@ export function useDashboardIdentity() {
   const me = identity?.me;
   return { identity, key: me ? `${me.profile.id}:${me.person.id}:${me.person.is_test}:${me.emulation?.session_id ?? "real"}:${roles.slice().sort().join(",")}` : "" };
 }
+
+// Графики одного периода используют общий HTTP-запрос в рамках текущей персоны.
+const pendingDashboardRequests = new Map<string, Promise<unknown>>();
+function fetchDashboardResource<T>(key: string, path: string): Promise<T> {
+  const pending = pendingDashboardRequests.get(key);
+  if (pending) return pending as Promise<T>;
+  const request = apiFetch<T>(path).finally(() => pendingDashboardRequests.delete(key));
+  pendingDashboardRequests.set(key, request);
+  return request;
+}
+
 /** Keys are checked during render as well as resolution: never paint another actor's snapshot. */
 export function useDashboardResource<T>(path: string | null) {
   const { key } = useDashboardIdentity();
@@ -53,10 +64,16 @@ export function useDashboardResource<T>(path: string | null) {
     const current = ++generation.current;
     if (!key || !path) return;
     try {
-      const data = await apiFetch<T>(path);
+      const data = await fetchDashboardResource<T>(resourceKey, path);
       if (current === generation.current) setSnapshot({ key: resourceKey, data });
     } catch (e) {
-      if (current === generation.current) setSnapshot({ key: resourceKey, error: e instanceof Error ? e.message : "Не удалось загрузить данные" });
+      if (current !== generation.current) return;
+      const rateLimited = e instanceof ApiClientError && e.status === 429;
+      setSnapshot(previous => ({
+        key: resourceKey,
+        data: rateLimited && previous.key === resourceKey ? previous.data : undefined,
+        error: e instanceof Error ? e.message : "Не удалось загрузить данные",
+      }));
     }
   };
   useEffect(() => { void load(); return () => { generation.current++; }; }, [resourceKey]);
@@ -64,8 +81,14 @@ export function useDashboardResource<T>(path: string | null) {
   const current = snapshot.key === resourceKey ? snapshot : undefined;
   return { data: current?.data, error: current?.error, loading: !!path && !!key && !current, reload: load };
 }
-export interface DashboardPreferences { order: string[]; hidden: string[]; limits: Record<string, number> }
-export const dashboardDefaults = (): DashboardPreferences => ({ order: ["new", "action", "registrations", "bindings", "tasks", "incidents", "flow", "kinds", "task-flow", "task-states", "lead", "overdue", "rating", "task-load", "incident-flow", "registrations-flow"], hidden: [], limits: {} });
+export const dashboardPeriodOptions: { value: DashboardPeriod; label: string }[] = [
+  { value: "day", label: "День" },
+  { value: "week", label: "Неделя" },
+  { value: "month", label: "Месяц" },
+  { value: "year", label: "Год" },
+];
+export interface DashboardPreferences { order: string[]; hidden: string[]; limits: Record<string, number>; period: DashboardPeriod }
+export const dashboardDefaults = (): DashboardPreferences => ({ order: ["new", "action", "registrations", "bindings", "tasks", "incidents", "flow", "kinds", "task-flow", "task-states", "lead", "overdue", "rating", "task-load", "incident-flow", "registrations-flow"], hidden: [], limits: {}, period: "month" });
 export function parseDashboardPreferences(raw: string | null): DashboardPreferences {
   const base = dashboardDefaults();
   try {
@@ -73,6 +96,7 @@ export function parseDashboardPreferences(raw: string | null): DashboardPreferen
     if (!v || !Array.isArray(v.order) || !Array.isArray(v.hidden)) return base;
     const valid = (x: unknown): x is string => typeof x === "string" && base.order.includes(x);
     return { order: [...new Set([...v.order.filter(valid), ...base.order])], hidden: v.hidden.filter(valid),
+      period: dashboardPeriodOptions.find(option => option.value === v.period)?.value ?? base.period,
       limits: Object.fromEntries(Object.entries(v.limits ?? {}).filter(([id, n]) => valid(id) && [3, 5, 10, 20].includes(Number(n))).map(([id,n]) => [id, Number(n)])) };
   } catch { return base; }
 }

@@ -19,6 +19,42 @@
   margin-block-end: 0;
 }
 
+.card-drawer-content:not([hidden]),
+.card-action-panel > [data-slot=card] > .cabinet-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.card-drawer-editor-host:empty,
+.card-drawer-content:empty {
+  display: none;
+}
+
+.card-drawer-content[inert]:not([hidden]),
+.card-drawer-notice[inert] {
+  filter: blur(3px);
+  opacity: 0.7;
+}
+
+.cabinet-entity-page > .cabinet-card-body > .card-drawer-notice {
+  margin-block-end: 24px;
+}
+
+:where(.card-drawer-content, .card-action-panel > [data-slot=card] > .cabinet-card-body) > [data-slot=button] {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+:where(.card-drawer-content, .card-action-panel > [data-slot=card] > .cabinet-card-body) > .cabinet-paragraph {
+  margin-block-end: 0;
+}
+
+:where(.card-drawer-content, .card-action-panel > [data-slot=card] > .cabinet-card-body) > [data-ui=space]:empty {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .cabinet-header {
     padding: 0 12px !important;
@@ -37,7 +73,7 @@
   [data-slot=input] { min-height: 44px; }
   .ui-dialog-body { padding: 16px; gap: 16px; }
   .ui-dialog-header { padding: 12px 16px; }
-  .ui-dialog-header button[aria-label="Закрыть"] { min-width: 44px; min-height: 44px; margin-inline-end: 4px !important; }
+  .ui-dialog-header .ui-dialog-close { min-width: 44px; min-height: 44px; margin-inline-end: 4px !important; }
   .cabinet-card-drawer .ui-dialog-title { font-size: 16px; overflow-wrap: anywhere; }
   .ui-dialog-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .mobile-records .ui-data-table { background: transparent; }
@@ -83,16 +119,7 @@
 @media (max-width: 767px) {
   .mobile-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
   .mobile-summary__actions { width: 100%; margin-top: 4px; }
+  .mobile-summary__actions:has(.ui-row-actions) { justify-content: flex-end; }
+  .mobile-record-fields > [data-row-actions] > dd { text-align: end; }
   .mobile-summary__actions [data-ui=space-item] { max-width: 100%; }
 }
-
-.cabinet-spinner {
-  width: 1em;
-  height: 1em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: cabinet-spin .8s linear infinite;
-}
-@keyframes cabinet-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .cabinet-spinner { animation: none; } }

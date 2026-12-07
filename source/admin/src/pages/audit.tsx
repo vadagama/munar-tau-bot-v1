@@ -1,12 +1,11 @@
+import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Space, Tag, Typography, Alert } from "../display-ui";
 import { ListFilter } from "lucide-react";
-import { PageSearch } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker, Select } from "../forms-ui";
-import { Button } from "../components/cabinet-button";
 import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
@@ -14,14 +13,58 @@ import type { AuditEntryJson, AuditListResponse } from "../lib/types";
 
 const PAGE_SIZE = 50;
 
-const ENTITY_TYPES = [
-  { value: "staff_assignment", label: "Назначения" },
-  { value: "access_session", label: "Сеансы" },
-  { value: "emulation_session", label: "Эмуляция" },
-  { value: "person", label: "Персоны" },
-  { value: "audit", label: "Чтение журнала" },
-  { value: "access", label: "Отказы доступа" },
-];
+const ENTITY_LABELS = new Map(Object.entries({
+  staff_assignment: "Назначения",
+  access_session: "Сеансы",
+  emulation_session: "Эмуляция",
+  person: "Персоны",
+  profile: "Профили",
+  audit: "Чтение журнала",
+  access: "Отказы доступа",
+  request: "Обращения",
+  request_category: "Категории обращений",
+  task: "Задания",
+  common_work: "Общие работы",
+  job_template: "Шаблоны работ",
+  job_schedule: "Расписания работ",
+  job_run: "Запуски работ",
+  building: "Здания",
+  construction_phase: "Очереди строительства",
+  premises: "Помещения",
+  connection: "Привязки помещений",
+  registry: "Реестр",
+  import_batch: "Импорт реестра",
+  registration: "Регистрации",
+  invite: "Приглашения",
+  incident: "Инциденты",
+  emergency_signal: "Срочные сигналы",
+  duty_shift: "Дежурные смены",
+  publication: "Публикации",
+  document: "Документы",
+  document_obligation: "Документальные обязательства",
+  financial_obligation: "Финансовые обязанности",
+  financial_rule: "Финансовые регламенты",
+  poll: "Опросы",
+  initiative: "Инициативы",
+  moderation_action: "Решения модерации",
+  moderation_appeal: "Оспаривания",
+  report_export: "Экспорт отчётов",
+  report_launch: "Настройки отчётности",
+  notification: "Уведомления",
+  notification_followup: "Повторные уведомления",
+  time_rule: "Регламенты времени",
+  message_template: "Шаблоны сообщений",
+  assistant_settings: "Настройки AI-ассистента",
+  assistant_user_config: "Доступ к AI-ассистенту",
+  file_policy: "Правила обработки файлов",
+  privacy_request: "Запросы на обработку данных",
+}));
+const ENTITY_TYPES = [...ENTITY_LABELS].map(([value, label]) => ({ value, label }));
+const entityLabel = (type: string) => ENTITY_LABELS.get(type) ?? "Другая сущность";
+type AuditActor = { id: string; full_name: string };
+const actorLabel = (entry: AuditEntryJson) => entry.actor_person_id === null
+  ? "Система"
+  : entry.actor_name || "Имя недоступно";
 
 interface AuditFilter {
   entityType?: string;
@@ -39,10 +82,22 @@ function formatDateTime(iso: string): string {
 export function AuditPage() {
   const [filter, setFilter] = useState<AuditFilter>({ range: null });
   const [entries, setEntries] = useState<AuditEntryJson[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const generation = useRef(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actors, setActors] = useState<AuditActor[]>([]);
+  const [actorsLoading, setActorsLoading] = useState(true);
+  const [actorsError, setActorsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch<{ items: AuditActor[] }>("/v1/audit/actors")
+      .then(response => { if (active) setActors(response.items); })
+      .catch(() => { if (active) setActorsError(true); })
+      .finally(() => { if (active) setActorsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const query = useMemo(() => ({
     entity_type: filter.entityType,
@@ -50,34 +105,36 @@ export function AuditPage() {
     from: filter.range?.[0] !== undefined ? new Date(filter.range[0]).toISOString() : undefined,
     to: filter.range?.[1] !== undefined ? new Date(filter.range[1]).toISOString() : undefined,
     limit: String(PAGE_SIZE),
-    cursor: cursor ?? undefined,
-  }), [filter, cursor]);
+  }), [filter]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (cursor = "", count = 1) => {
+    const g = ++generation.current;
     setLoading(true);
     setError(null);
     try {
-      const page = await apiFetch<AuditListResponse>("/v1/audit", { query });
-      setEntries((previous) =>
-        cursor === null ? page.entries : [...previous, ...page.entries],
-      );
-      setNextCursor(page.next_cursor);
+      const result = await readRowWindow(cursor, count,
+        start => apiFetch<AuditListResponse>("/v1/audit", { query: { ...query, cursor: start || undefined } }),
+        page => page.entries, page => page.next_cursor, () => g === generation.current);
+      if (g !== generation.current) return;
+      setEntries(previous => mergeRowBatch(cursor ? previous : [], result.rows));
+      setNextCursor(result.next);
     } catch (requestError) {
+      if (g !== generation.current) return;
       setError(requestError instanceof ApiClientError ? requestError.message : "Ошибка загрузки журнала");
     } finally {
-      setLoading(false);
+      if (g === generation.current) setLoading(false);
     }
-  }, [query, cursor]);
+  }, [query]);
 
-  usePageRefresh(() => cursor === null ? load() : setCursor(null), !loading);
+  usePageRefresh(() => load("", entries.length), !loading);
   useEffect(() => {
     void load();
-    // Перезагрузка — на смену фильтра или курсора.
+    return () => { generation.current++; };
   }, [load]);
 
   const changeFilter = (patch: Partial<AuditFilter>) => {
     setFilter((previous) => ({ ...previous, ...patch }));
-    setCursor(null);
+    setNextCursor(null);
     setEntries([]);
   };
 
@@ -98,34 +155,18 @@ export function AuditPage() {
       title: "Сущность",
       key: "entity",
       width: 200,
-      render: (_: unknown, record: AuditEntryJson) => (
-        <Space size={4}>
-          <Tag>{record.entity_type}</Tag>
-          {record.entity_id !== null && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {record.entity_id.slice(0, 8)}…
-            </Typography.Text>
-          )}
-        </Space>
-      ),
+      sorter: (a, b) => entityLabel(a.entity_type).localeCompare(entityLabel(b.entity_type), "ru"),
+      render: (_, record) => <Tag>{entityLabel(record.entity_type)}</Tag>,
     },
     {
-      title: "Актор",
+      title: "Сотрудник",
       dataIndex: "actor_person_id",
       width: 220,
-      render: (value: string | null, record: AuditEntryJson) =>
-        value === null ? (
-          <Typography.Text type="secondary">система</Typography.Text>
-        ) : (
-          <Space size={4}>
-            <Typography.Text style={{ fontSize: 12 }}>{value.slice(0, 8)}…</Typography.Text>
-            {record.emulated_person_id !== null && (
-              <Tag color="orange" title={`Эмулируемая персона: ${record.emulated_person_id}`}>
-                эмуляция
-              </Tag>
-            )}
-          </Space>
-        ),
+      sorter: (a, b) => actorLabel(a).localeCompare(actorLabel(b), "ru"),
+      render: (_, record) => <Space size={4} wrap>
+        <Typography.Text>{actorLabel(record)}</Typography.Text>
+        {record.emulated_person_id !== null && <Tag color="orange">Эмуляция</Tag>}
+      </Space>,
     },
     {
       title: "Причина",
@@ -138,18 +179,25 @@ export function AuditPage() {
   return (
     <PageLayout title="Журнал действий" filters={<Space wrap>
         <Select prefix={<ListFilter aria-hidden />}
+          aria-label="Сотрудник"
           allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder={actorsError ? "Список сотрудников недоступен" : "Все сотрудники"}
+          loading={actorsLoading}
+          style={{ width: 280 }}
+          options={actors.map(person => ({ value: person.id, label: person.full_name }))}
+          value={filter.actorPersonId}
+          onChange={value => changeFilter({ actorPersonId: value })}
+        />
+        <Select prefix={<ListFilter aria-hidden />}
+          allowClear
+          aria-label="Тип сущности"
           placeholder="Тип сущности"
           style={{ width: 200 }}
           options={ENTITY_TYPES}
           value={filter.entityType}
           onChange={(value) => changeFilter({ entityType: value })}
-        />
-        <PageSearch
-          allowClear
-          placeholder="Актор (person id)"
-          style={{ width: 280 }}
-          onSearch={(value) => changeFilter({ actorPersonId: value || undefined })}
         />
         <DatePicker.RangePicker
           showTime
@@ -168,7 +216,8 @@ export function AuditPage() {
         columns={columns}
         dataSource={entries}
         loading={loading}
-        pagination={false}
+        onLoadMore={nextCursor ? () => void load(nextCursor) : undefined}
+        loadMoreFailed={!!error}
         expandable={{
           expandedRowRender: (record: AuditEntryJson) => (
             <pre style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap" }}>
@@ -177,15 +226,6 @@ export function AuditPage() {
           ),
         }}
       />
-      {nextCursor !== null && (
-        <Button
-          style={{ marginTop: 16 }}
-          loading={loading}
-          onClick={() => setCursor(nextCursor)}
-        >
-          Загрузить ещё
-        </Button>
-      )}
     </PageLayout>
   );
 }

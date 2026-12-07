@@ -1,9 +1,8 @@
-import { useState, type ComponentProps } from "react";
+import { useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
-import { Input } from "./inputs";
+import { CalendarInput, type CalendarInputProps } from "./calendar-input";
 
-export interface DatePickerProps extends Omit<ComponentProps<typeof Input>, "onChange" | "value" | "defaultValue"> {
-  showTime?: boolean;
+export interface DatePickerProps extends Omit<CalendarInputProps, "onChange" | "value"> {
   format?: string;
   value?: Dayjs | null;
   onChange?: (date: Dayjs | null, formatted: string) => void;
@@ -13,10 +12,10 @@ function DateControl(input: DatePickerProps) {
   const { showTime, value, onChange, format = "DD.MM.YYYY", ...props } = input;
   const [internal, setInternal] = useState<Dayjs | null>(null);
   const date = "value" in input ? value : internal;
-  return <Input {...props} type={showTime ? "datetime-local" : "date"}
+  return <CalendarInput {...props} showTime={showTime}
     value={date?.format(showTime ? "YYYY-MM-DDTHH:mm" : "YYYY-MM-DD") ?? ""}
-    onChange={event => {
-      const next = event.target.value ? dayjs(event.target.value) : null;
+    onChange={value => {
+      const next = value ? dayjs(value) : null;
       setInternal(next);
       onChange?.(next, next?.format(format) ?? "");
     }} />;

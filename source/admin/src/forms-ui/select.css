@@ -45,6 +45,12 @@
 .field-select-selection-search { display: inline-block; min-width: .5rem; position: relative; }
 .field-select-selection-search-mirror { position: absolute; visibility: hidden; white-space: pre; }
 .field-select-selection-item-remove { cursor: pointer; }
+.field-select :is(.field-select-prefix, .field-select-arrow, .field-select-clear, .field-select-selection-item-remove) > svg {
+  display: block;
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
+}
+.field-select-prefix { flex-shrink: 0; color: var(--muted-foreground); }
 .field-select-arrow, .field-select-clear {
   position: absolute; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center;
 }

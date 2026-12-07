@@ -4,10 +4,10 @@ import { loadDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
 import { t as templateText } from "../templates/store.ts";
-import { label, premiseLabels } from "../locales/registry.ts";
+import { formatBuildingAddress, formatPremisesAddress, label, premiseLabels } from "../locales/registry.ts";
 import { preview, requestCardText, requestListText } from "./request-text.ts";
 import {
-  buildingCodeMatches,
+  findBuilding,
   esc,
   fmtDate,
   normalizeBuildingCode,
@@ -251,15 +251,15 @@ export async function requestStep(
     }
     const places = async () =>
       exec.query<Row>(
-        `select p.id,p.building_id,p.number,p.kind,b.name,b.code from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.status='active' and p.is_test=$2 order by b.code,p.kind,p.number`,
+        `select p.id,p.building_id,p.number,p.kind,b.name,b.code from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.status='active' and p.is_test=$2 order by b.code,p.kind,p.number`,
         [actor.person.id, actor.person.isTest],
       );
+    const premisesLabel = (p: Row) =>
+      formatPremisesAddress(preview(formatBuildingAddress(p.name ?? p.code), 50), p.kind, preview(p.number, 30), L);
     const placeMenu = (items: Row[]) =>
       numbered(
         items.slice(0, 20).map((p) =>
-          `${esc(preview(p.name ?? p.code, 50))}, ${
-            esc(label(premiseLabels, p.kind, L, "помещение"))
-          } ${esc(preview(p.number, 30))}`
+          esc(premisesLabel(p))
         ),
       );
     // Шаг вида (REQ-03): подписи и список — из одного шаблона каталога,
@@ -294,7 +294,8 @@ export async function requestStep(
               "message.requests.choose_place",
               "place",
               {
-                building: preview(p.name ?? p.code, 24),
+                building: preview(formatBuildingAddress(p.name ?? p.code), 24),
+                kind: label(premiseLabels, p.kind, L, L === "kk" ? "үй-жай" : "помещение").toLowerCase(),
                 number: preview(p.number, 12),
               },
             ),
@@ -407,15 +408,11 @@ export async function requestStep(
         text: message(deps.templates, L, "message.requests.building"),
       };
     };
-    const premisesLabel = (p: Row) =>
-      `${preview(p.name ?? p.code, 50)}, ${
-        label(premiseLabels, p.kind, L, "помещение")
-      } ${preview(p.number, 30)}`;
     // Метка места из состояния диалога — для /editrequest и ввода UUID.
     const loadPlaceLabel = async () => {
       if (state.premises_id) {
         const [p] = await exec.query<Row>(
-          "select p.number,p.kind,b.name,b.code from premises p join building b on b.id=p.building_id where p.id=$1",
+          "select p.number,p.kind,b.name,b.code from premises p join building_with_address b on b.id=p.building_id where p.id=$1",
           [state.premises_id],
         );
         if (p) {
@@ -425,11 +422,11 @@ export async function requestStep(
       }
       if (state.building_id) {
         const [b] = await exec.query<Row>(
-          "select name,code from building where id=$1",
+          "select name,code from building_with_address where id=$1",
           [state.building_id],
         );
         if (b) {
-          state.place_label = `${preview(b.name ?? b.code, 50)}${
+          state.place_label = `${preview(formatBuildingAddress(b.name ?? b.code), 50)}${
             state.location_text ? `, ${state.location_text}` : ""
           }`;
           return;
@@ -774,11 +771,9 @@ export async function requestStep(
       const code = normalizeBuildingCode(input);
       if (!code) return save(await askBuildings());
       const buildings = await exec.query<Row>(
-        "select id,name,code from building order by code",
+        "select id,name,code from building_with_address order by code",
       );
-      const building = buildings.find((b) =>
-        String(b.id) === input.trim() || buildingCodeMatches(b.code, input)
-      );
+      const building = findBuilding(buildings, input);
       if (!building) return save(await askBuildings());
       state.building_id = building.id;
       state.premises_id = null;
@@ -827,7 +822,7 @@ export async function requestStep(
         }
         // Колонка building.kind удалена (REG-11): код здания уникален сам.
         const [building] = await exec.query<Row>(
-          "select id,name,code from building where id::text=$1 or code=$1 limit 1",
+          "select id,name,code from building_with_address where id::text=$1 or code=$1 limit 1",
           [number],
         );
         if (!building) {
@@ -840,7 +835,7 @@ export async function requestStep(
         state.location_text = args.join(" ");
         state.premises_id = null;
         state.place_label = `${
-          preview(building.name ?? building.code, 50)
+          preview(formatBuildingAddress(building.name ?? building.code), 50)
         }, ${state.location_text}`;
       } else if (command === "территория" || command === "аумақ") {
         if (!number) {

@@ -142,7 +142,7 @@ export async function validateLocation(
   }
   if (
     buildingId &&
-    !(await exec.query("select id from building where id=$1", [buildingId]))
+    !(await exec.query("select id from building_with_address where id=$1", [buildingId]))
       .length
   ) throw new ApiError("VALIDATION_FAILED", "Дом не найден");
   return { buildingId, premisesId };

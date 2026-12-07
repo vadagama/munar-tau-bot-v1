@@ -1,6 +1,9 @@
 .cabinet-form { min-width: 0; }
 .cabinet-field { display: grid; gap: .45rem; margin-bottom: 1rem; min-width: 0; }
 .cabinet-field[hidden] { display: none; }
+.cabinet-form > :is(button[data-slot=button], [data-ui=space]:not(:empty), .cabinet-notice) + .cabinet-field:not([hidden]) {
+  margin-block-start: 1rem;
+}
 .field-required::after { content: " *"; color: var(--destructive); }
 .cabinet-field small { color: var(--muted-foreground); }
 .field-errors { color: var(--destructive); font-size: .875rem; }
@@ -8,10 +11,29 @@
 .field-input-group input { flex: 1 1 0; }
 .field-range, .field-check-group, .field-check { display: inline-flex; align-items: center; gap: .5rem; }
 .field-range, .field-check-group { flex-wrap: wrap; }
-.field-range input { width: auto; max-width: 100%; }
+.field-range .calendar-field { width: 11rem; max-width: 100%; }
+.calendar-field { position: relative; min-width: 0; }
+.calendar-field [data-slot=input] { padding-inline-end: var(--filter-control-height, 2.25rem); }
+.calendar-field .calendar-field__trigger {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--filter-control-height, 2.25rem);
+  height: 100%;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.calendar-field .calendar-field__trigger:is(:hover, [data-state=open]) { color: var(--foreground); }
+.calendar-field__popup {
+  z-index: 1002;
+  max-width: var(--radix-popover-content-available-width);
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+}
+[data-slot=calendar] [data-slot=button] { min-height: 0; }
 
 .field-check label { cursor: pointer; }
-.field-switch { display: inline-flex; align-items: center; width: 2.35rem; height: 1.4rem; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--muted-foreground); cursor: pointer; }
+.field-switch { display: inline-flex; align-items: center; width: 2.35rem; height: 1.4rem; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 68%, var(--card)); cursor: pointer; }
 .field-switch span { width: 1rem; height: 1rem; border-radius: 50%; background: var(--card); transition: transform .15s; }
 .field-switch[aria-checked=true] { background: var(--primary); }
 .field-switch[aria-checked=true] span { transform: translateX(.85rem); }
@@ -27,5 +49,9 @@
 .field-number-input { box-sizing: border-box; width: 100%; height: 100%; padding: .35rem 1.75rem .35rem .65rem; border: 0; background: transparent; color: inherit; font: inherit; outline: 0; }
 .field-number-handler-wrap { position: absolute; right: 2px; inset-block: 2px; display: grid; width: 1.25rem; }
 .field-number-handler { cursor: pointer; display: grid; place-items: center; }
+.field-number-handler > svg, .field-check [data-slot=checkbox] svg {
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
+}
 .field-number-handler:hover { background: var(--accent); }
 .field-number-disabled, .field-number-handler[aria-disabled=true] { opacity: .5; }
