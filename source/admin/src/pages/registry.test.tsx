@@ -1,4 +1,4 @@
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistryPage } from "./registry";
@@ -37,6 +37,33 @@ it("помещения не содержат вкладку людей", () => {
   expect(screen.queryByRole("tab", { name: "Лица" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Жители" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Импорт и экспорт" })).toBeNull();
+});
+
+it.each([
+  ["100/2 корпус 1, квартира 25", "Номер", "25"],
+  ["Иван Петров", "ФИО", "Иван Петров"],
+])("привязки: ссылка «%s» открывает конкретную запись", async (link, field, value) => {
+  const resident = { id: "resident", full_name: "Иван Петров" };
+  const premises = { id: "room", building_id: "building", kind: "apartment", number: "25" };
+  const registry: Record<string, unknown[]> = {
+    buildings: [{ id: "building", name: "100/2 к.1" }],
+    premises: [premises],
+    persons: [resident],
+    connections: [{ ...premises, id: "connection", premises_id: premises.id, person_id: resident.id, full_name: resident.full_name }],
+  };
+  vi.mocked(apiFetch).mockImplementation(async path => ({ items: registry[path.split("/").at(-1) ?? ""] ?? [] }));
+  render(<MemoryRouter initialEntries={["/registry/connections"]}>
+    <Routes>
+      <Route path="/registry/connections" element={<RegistryPage key="connections" section="connections" />} />
+      <Route path="/registry/premises" element={<RegistryPage key="premises" section="premises" />} />
+      <Route path="/users/residents" element={<RegistryPage key="residents" users="residents" />} />
+    </Routes>
+  </MemoryRouter>);
+  const record = await screen.findByRole("link", { name: link });
+  expect(screen.getByRole("columnheader", { name: "Помещение" })).toBeInTheDocument();
+  for (const name of ["Здание", "Тип", "Номер"]) expect(screen.queryByRole("columnheader", { name })).toBeNull();
+  fireEvent.click(record);
+  expect(await screen.findByLabelText(field, { selector: "input" })).toHaveValue(value);
 });
 
 it("жители не включают пользователей с действующими служебными назначениями", async () => {
@@ -320,10 +347,10 @@ it("привязки ищутся по телефону, зданию и ФИО 
     : path.endsWith("/persons") ? [{id:"n1",full_name:"Иван Петров",phone_e164:"+77011112233"}]
     : path.endsWith("/connections") ? [{id:"c1",person_id:"n1",full_name:"Иван Петров",building_id:"b1",kind:"apartment",number:"12",role:"owner",status:"active"}] : []}));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="connections" /></MemoryRouter>);
-  expect(await screen.findByText("Иван Петров", {selector:"td"})).toBeVisible();
-  expect(screen.getByText("107/1", {selector:"td"})).toBeVisible();
+  expect(await screen.findByRole("link", {name:"Иван Петров"})).toBeVisible();
+  expect(screen.getByText("107/1, квартира 12", {selector:"td"})).toBeVisible();
   fireEvent.change(screen.getByLabelText("Поиск объектов"), {target:{value:"1112233"}});
-  expect(screen.getByText("Иван Петров", {selector:"td"})).toBeVisible();
+  expect(screen.getByRole("link", {name:"Иван Петров"})).toBeVisible();
   fireEvent.mouseDown(screen.getByLabelText("Фильтр по отношению к помещению", {selector:"input"}));
   fireEvent.click(await screen.findByText("Арендатор", {selector:".field-select-item-option-content"}));
   expect(screen.getByText("По выбранным условиям ничего не найдено")).toBeVisible();
@@ -337,7 +364,7 @@ it("привязки: «Отвязать» прекращает действую
     : path.endsWith("/connections") ? [connection,
         {...connection, id:"c2", full_name:"Пётр Иванов", status:"revoked"}] : []}));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="connections" /></MemoryRouter>);
-  expect(await screen.findByText("Иван Петров", {selector:"td"})).toBeVisible();
+  expect(await screen.findByRole("link", {name:"Иван Петров"})).toBeVisible();
   // Дата запроса инициатора и основание — по-русски (решение владельца 24.10.2026).
   expect(screen.getAllByText(/20\.10\.2026/, {selector:"td"}).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText("Собственность", {selector:"td"}).length).toBeGreaterThanOrEqual(1);

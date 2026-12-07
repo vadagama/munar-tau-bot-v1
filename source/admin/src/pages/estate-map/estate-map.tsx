@@ -25,7 +25,7 @@ function labelPosition(points: string) {
   return { x: center(0), y: center(1) };
 }
 
-const premisesUrl = (code: string) => "/registry/premises?corpus=" + encodeURIComponent(code);
+const connectionsUrl = (code: string) => "/registry/connections?corpus=" + encodeURIComponent(code);
 
 export function EstateMapPage() {
   const { roles, isLoading } = useCabinetIdentity();
@@ -56,12 +56,12 @@ export function EstateMapPage() {
     group.push(building);
     groups.set(house, group);
   }
-  function openPremises(event: MouseEvent, code: string) {
+  function openConnections(event: MouseEvent, code: string) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     // Сохраняем выбор в текущей записи истории для штатной кнопки «Назад».
     navigate("/registry/map?corpus=" + code, { replace: true });
-    navigate(premisesUrl(code));
+    navigate(connectionsUrl(code));
   }
   if (!visible) {
     return <PageLayout title="Карта">{isLoading ? "Загрузка…" : "Нет доступа к реестру объектов эксплуатации."}</PageLayout>;
@@ -89,8 +89,8 @@ export function EstateMapPage() {
         {mapBuildings.map(({ code, address, points }) => {
           const label = [address, code].filter(Boolean).join(" · ");
           const { x, y } = labelPosition(points);
-          return <a key={code} href={premisesUrl(code)} aria-label={label}
-            aria-current={selected === code || undefined} onClick={event => openPremises(event, code)}><title>{label}</title><polygon points={points}/>
+          return <a key={code} href={connectionsUrl(code)} aria-label={label}
+            aria-current={selected === code || undefined} onClick={event => openConnections(event, code)}><title>{label}</title><polygon points={points}/>
             <text x={x} y={y + (address ? -4 : 10)} fontSize={address ? 28 : 29}>{address || code}</text>
             {address && <text x={x} y={y + 29} fontSize={23}>{code}</text>}</a>;
         })}
