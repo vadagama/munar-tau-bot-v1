@@ -7,6 +7,9 @@
 @source "../../admin/src";
 @source "../../landing/telegram-cta.tsx";
 
+/* Тёмная палитра включается только явно, независимо от настроек ОС. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -51,12 +54,23 @@
 }
 
 :root {
+  --field-icon-size: 1rem;
   --primary-hover: #2e5f54;
   --info: #305a83;
   --success: #1a7335;
   --warning: #875415;
   --cabinet-primary-border: #c3dcd2;
   --cabinet-primary-border-hover: #94c5b4;
+}
+
+:where(form, .field-input-group) [data-slot=button] > svg {
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
+}
+
+[data-slot=input]::-webkit-calendar-picker-indicator {
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
 }
 
 [data-cabinet-theme=neutral] {
@@ -76,6 +90,7 @@
 }
 
 @layer base {
+  :where(a[href]:not([data-slot=button])) { text-decoration-line: underline; text-underline-offset: 3px; }
   [data-slot] { box-sizing: border-box; border-color: var(--border); border-style: solid; border-width: 0; }
   [data-slot=button], [data-slot=input], [data-slot=textarea] { font-family: inherit; }
   [data-slot=button] { cursor: pointer; text-decoration: none; }

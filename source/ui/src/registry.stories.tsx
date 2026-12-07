@@ -16,7 +16,7 @@ function StaffQueue() {
   const [task, setTask] = useState<typeof records[number]>();
   return <>
     <h2>Мои задания</h2>
-    <Table rowKey="number" dataSource={records} pagination={{ pageSize: 2 }} columns={[
+    <Table rowKey="number" dataSource={records} batchSize={2} columns={[
       withColumnSorting({ key: "number", title: "Номер", dataIndex: "number", render: (_, row: typeof records[number]) =>
         <Button variant="link" onClick={() => setTask(row)}>{row.number}</Button> }),
       withColumnSorting({ key: "title", title: "Работа", dataIndex: "title" }),
@@ -31,7 +31,7 @@ function StaffQueue() {
 
 export default { id: "staff-queue", title: "Сотрудник/Список заданий", component: StaffQueue } satisfies Meta<typeof StaffQueue>;
 export const ListAndDetails: StoryObj<typeof StaffQueue> = {
-  name: "Сортировка, страницы и карточка",
+  name: "Сортировка, подгрузка и карточка",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const document = within(canvasElement.ownerDocument.body);
@@ -41,13 +41,11 @@ export const ListAndDetails: StoryObj<typeof StaffQueue> = {
     await expect(canvas.getByRole("button", { name: "ЗД-12" })).toBeVisible();
     await userEvent.click(sort);
     await userEvent.click(sort);
-    await userEvent.click(canvas.getByRole("button", { name: "Следующая страница" }));
-    const open = canvas.getByRole("button", { name: "ЗД-12" });
+    const open = await canvas.findByRole("button", { name: "ЗД-12" });
     await userEvent.click(open);
     const details = await document.findByRole("dialog", { name: "ЗД-12" });
     await expect(within(details).getByText("Устранить протечку в паркинге")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect(document.queryByRole("dialog")).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Предыдущая страница" }));
   },
 };
