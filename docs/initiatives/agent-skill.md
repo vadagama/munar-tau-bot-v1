@@ -101,7 +101,7 @@ node … osi_api.mjs write POST /v1/requests/:id/start-work --file body.json --a
 | Домен | Операции | Примеры путей |
 | --- | --- | --- |
 | Обращения | начать работу, уточнение, отложить, отклонить, итоговый ответ; правка карточки; визиты | `POST /v1/requests/:id/start-work`, `PATCH /v1/requests/:id`, `/v1/visits` |
-| Задания | назначение и приёмка (не собственной работы), отчёты, проблемы, переходы общих работ, шаблоны заданий и запуск/повтор | `POST /v1/tasks/:id/reports`, `/v1/common-works/:id/transitions`, `POST /v1/job-templates/:id/run`, `POST /v1/job-runs/:id/retry` |
+| Задания | назначение и приёмка по ROL-02d, отчёты, проблемы, переходы общих работ, шаблоны заданий и запуск/повтор | `POST /v1/tasks/:id/reports`, `/v1/common-works/:id/transitions`, `POST /v1/job-templates/:id/run`, `POST /v1/job-runs/:id/retry` |
 | Реестр | очередь строительства здания, привязка/отвязка связи (обязательная причина), правка помещения, удаление помещения в эмуляции | `POST/PATCH /v1/registry/{buildings,premises,connections}` |
 | Регламенты TIM | правка длительностей/графика (каталог — только снимком) | `POST /v1/registry/time-rules/:key` |
 | Опросы, инициативы, публикации, аварии | создание, закрытие, этапы, модерация — по серверным правам | эндпоинты POLL/INITIATIVE/PUBLICATION/INCIDENT_ROUTES |
