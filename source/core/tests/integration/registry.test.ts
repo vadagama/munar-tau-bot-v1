@@ -30,6 +30,16 @@ const chairman: Actor = {
   emulation: null,
 };
 describeWithDb("VS-2 реестр", (getDb) => {
+  it("показывает технический корпус вне справочника только после присвоения адреса", async () => {
+    const db = getDb();
+    await db.query("insert into building (code,name) values ('13F','Корпус 13F'), ('2K',null), ('23F','100/7 к.1')");
+    const codes = ["13F", "2K", "23F"];
+    const visible = () => db.query("select code from building_with_address where code=any($1::text[]) order by code", [codes]);
+    expect(await db.query("select id from building where code=any($1::text[])", [codes])).toHaveLength(3);
+    expect(await visible()).toEqual([{ code: "23F" }]);
+    await db.query("update building set name='100/4 к.2' where code='2K'");
+    expect(await visible()).toEqual([{ code: "23F" }, { code: "2K" }]);
+  });
   it("сохраняет, меняет и очищает очередь здания без потери при PATCH других полей", async () => {
     const [profile] = await getDb().query<{ id: string }>(
       "select id from profile where person_id=$1", [SEED.chairmanPersonId],

@@ -46,3 +46,25 @@ export function label(
   const value = map[String(key)];
   return value ? value[lang] : fallback ?? String(key ?? "");
 }
+
+export function formatBuildingAddress(name: unknown): string {
+  const address = String(name ?? "").trim();
+  return address.replace(/(^|,\s*)(\d+(?:\/\d+)+)\s*(?:к\.|корпус)\s*(\d+)(?=\s*(?:,|$))/iu, "$1$2 корпус $3");
+}
+
+const buildingAddressOrder = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+
+export function compareBuildingAddresses(left: string, right: string): number {
+  return buildingAddressOrder.compare(left, right);
+}
+
+export function formatPremisesAddress(
+  building: unknown, kind: unknown, number: unknown, lang: keyof Loc = "ru",
+): string {
+  const address = formatBuildingAddress(building);
+  const roomNumber = String(number ?? "").trim();
+  if (!roomNumber) return address;
+  const kindLabel = label(premiseLabels, kind === "parking" ? "parking_slot" : kind, lang, lang === "kk" ? "үй-жай" : "помещение");
+  const room = `${address ? kindLabel.toLowerCase() : kindLabel} ${roomNumber}`;
+  return address ? `${address}, ${room}` : room;
+}

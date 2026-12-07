@@ -352,9 +352,9 @@ export async function listRegistrations(
   if (!can(actor, "registration.review").allow) throw new ApiError("FORBIDDEN");
   const scope = actor.assignments.some(a => a.role === "tech_admin") ? null : registryScope(actor);
   const rows = await deps.db.query<Row>(
-    `select r.*,p.building_id,p.kind,p.number,b.code as building_code,
+    `select r.*,p.building_id,p.kind,p.number,b.code as building_code,b.name as building_name,
     (select pr.telegram_username from profile pr where pr.person_id=r.person_id and pr.archived_at is null order by pr.id desc limit 1) as profile_telegram_username
-    from registration r left join premises p on p.id=r.premises_id left join building b on b.id=p.building_id
+    from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
     where ($1::uuid[] is null or r.premises_id is null or p.building_id=any($1::uuid[])) and r.is_test=$2 and r.superseded_by is null order by r.created_at desc`,
     [scope, actor.person.isTest],
   );

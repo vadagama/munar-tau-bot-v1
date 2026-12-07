@@ -106,7 +106,8 @@ export async function listRegistry(
           array(select distinct a.role::text from staff_assignment a where a.person_id=n.id and a.status='active' and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())) as staff_roles,
           (select pr.telegram_username from profile pr where pr.person_id=n.id and pr.archived_at is null order by pr.id desc limit 1) as telegram_username,
           registration.id as registration_id, registration.version as registration_version,
-          registration.state as registration_state, registration.created_at as registered_at,
+          coalesce(registration.state, case when n.data_source = 'initial_excel' then 'approved' end) as registration_state,
+          coalesce(registration.created_at, case when n.data_source = 'initial_excel' then n.created_at end) as registered_at,
           coalesce((select jsonb_agg(jsonb_build_object(
             'id',p.id,'building_id',b.id,'building_code',b.code,'building_name',b.name,
             'kind',p.kind,'number',p.number,'role',c.role) order by b.code,p.kind,p.number)
@@ -221,7 +222,7 @@ export async function mutateRegistry(
         if (!building) invalid("Здание не найдено");
         if (
           data.status &&
-          !["active", "archived"].includes(String(data.status))
+          !["active", "archived", "needs_clarification"].includes(String(data.status))
         )
           invalid("Состояние помещения");
         buildings = [String(data.building_id)];
@@ -239,7 +240,9 @@ export async function mutateRegistry(
       }
       case "persons": {
         data.full_name = text(data, "full_name");
-        data.phone_e164 = normalizePhone(data.phone_e164);
+        data.phone_e164 = data.phone_e164 == null || data.phone_e164 === ""
+          ? null
+          : normalizePhone(data.phone_e164);
         if (before) {
           const rows = await exec.query<{ building_id: string }>(
             `select distinct p.building_id from connection c join premises p on p.id=c.premises_id where c.person_id=$1`,
