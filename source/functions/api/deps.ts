@@ -16,7 +16,7 @@ import type { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import type { AdminRepo } from "../../core/src/domains/admin/port.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import type { AuditRepo } from "../../core/src/domains/audit/port.ts";
+import type { AuditReadRepo } from "../../core/src/domains/audit/port.ts";
 import { SqlEmulationRepo } from "../../core/src/domains/emulation/repo.ts";
 import type { EmulationRepo } from "../../core/src/domains/emulation/port.ts";
 import { SqlAssistantRepo } from "../../core/src/domains/assistant/repo.ts";
@@ -34,7 +34,7 @@ export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   /** Исполнитель и владелец транзакций. */
   db: DbClient;
   admin: AdminRepo;
-  audit: AuditRepo;
+  audit: AuditReadRepo;
   emulation: EmulationRepo;
   /** Сервисный секрет учёта расхода ассистента (X_ASSISTANT_SECRET). */
   assistantSecret?: string;

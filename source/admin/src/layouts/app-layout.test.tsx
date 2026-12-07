@@ -49,7 +49,7 @@ it("порядок главного меню и вложенные настро�
   show();
   const menu = screen.getByRole("menu");
   expect(Array.from(menu.children).map(item => item.textContent)).toEqual([
-    "Главная", "Обращения", "Задания", "Аварии", "Публикации", "Документы", "Опросы", "Инициативы", "Отчётность", "Пользователи",
+    "Главная", "Обращения", "Задания", "Работы", "Аварии", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
     "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки",
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
@@ -112,21 +112,24 @@ it("только в эмуляции показывает выбор роли с
 });
 
 it.each([
-  ["/tasks", "Все задания"], ["/tasks/mine", "Мои задания"], ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны заданий"],
-])("%s раскрывает группу Задания и выделяет свой пункт", (path, label) => {
+  ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны работ"],
+])("%s раскрывает группу Работы и выделяет свой пункт", (path, label) => {
   state.roles = ["chairman"];
   show(path);
   expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Работы" })).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("menuitem", { name: "Общие работы" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Шаблоны заданий" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Шаблоны работ" })).toBeVisible();
 });
-it("исполнитель видит свои задания и общий список", () => {
+it.each(["/tasks", "/tasks/mine"])("исполнитель на %s видит единый пункт Задания сразу после Обращений", path => {
   state.roles = ["executor"];
-  show("/tasks");
-  expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();
-  expect(screen.queryByRole("menuitem", { name: "Общие работы" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("menuitem", { name: "Шаблоны заданий" })).not.toBeInTheDocument();
+  show(path);
+  const tasks = screen.getByRole("menuitem", { name: "Задания" });
+  const requests = screen.getByRole("menuitem", { name: "Обращения" });
+  expect(tasks).toHaveAttribute("aria-current", "page");
+  expect(requests.closest("li")?.nextElementSibling).toBe(tasks.closest("li"));
+  expect(screen.queryByRole("menuitem", { name: "Мои задания" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Работы" })).not.toBeInTheDocument();
 });
 
 it.each([

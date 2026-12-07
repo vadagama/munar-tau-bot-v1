@@ -1,9 +1,16 @@
-import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { Input, type InputProps } from "../forms-ui";
+import { useId } from "react";
+import { CalendarInput, type InputProps } from "../forms-ui";
 
-/** Подпись остаётся над датой при переносе строки фильтров. */
-export function FilterDate({ label, style, ...props }: InputProps & { label: string }) {
-  return <label className="list-filter-date">{label}
-    <Input type="date" {...props} style={{ height: token.controlHeight, ...style }} />
-  </label>;
+type FilterDateProps = Pick<InputProps, "aria-label" | "style" | "title"> & {
+  label: string;
+  value: string;
+  onChange: (date: string) => void;
+};
+
+export function FilterDate({ label, style, ...props }: FilterDateProps) {
+  const id = useId();
+  return <div className="list-filter-date" style={style}>
+    <label htmlFor={id}>{label}</label>
+    <CalendarInput {...props} id={id} calendarLabel={label} preserveValueWhileTyping />
+  </div>;
 }

@@ -38,7 +38,7 @@ function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUp
       if (sql.startsWith("select state from bot_dialog")) {
         return Promise.resolve([{ state: dialogState }] as T[]);
       }
-      if (sql.startsWith("select id,code,construction_phase from building")) return Promise.resolve([{id:"00000000-0000-4000-8000-000000000001",code:"102/1",construction_phase:1}] as T[]);
+      if (sql.startsWith("select id,code,construction_phase,")) return Promise.resolve([{id:"00000000-0000-4000-8000-000000000001",code:"102/1",construction_phase:1}] as T[]);
       if (sql.startsWith("insert into notification")) {
         notifications.push({ sql, params });
         return Promise.resolve([] as T[]);

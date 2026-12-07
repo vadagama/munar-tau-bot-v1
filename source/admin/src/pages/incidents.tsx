@@ -1,3 +1,5 @@
+import { sortBuildingOptions } from "../lib/building-options";
+import { Hand, UserRoundPen } from "lucide-react";
 import { Alert, Card, List, Space, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
 import { DeadlineDatePicker } from "../components/deadline-input";
@@ -14,6 +16,7 @@ import dayjs from "dayjs";
 import { Tabs } from "../interactive-ui";
 import { Checkbox, DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { BoardView, ViewToggle, useBoardView } from "./board";
@@ -223,11 +226,10 @@ function IncidentPanel() {
     }
   }
   const scope = (card?.scope as Row[] | undefined) ?? [];
-  const buildingOptions = buildings.map((b) => ({
+  const buildingOptions = sortBuildingOptions(buildings.map(b => ({
       value: String(b.id),
-      label: String(b.name ?? b.code ?? b.id),
-    })
-    ),
+      label: b.name ?? b.code ?? b.id,
+    }))),
     personOptions = people.map((p) => ({
       value: String(p.id),
       label: String(p.full_name ?? p.id),
@@ -295,7 +297,7 @@ function IncidentPanel() {
                     )}
                   />
                 ) : (
-                  <ConfigurableTable storageKey="columns.incidents" onMobileRowClick={r => void open(String(r.id))} settingsPlacement={activeTab === "incidents" ? "page" : "inline"} mobileSortPlacement={activeTab === "incidents" ? "page" : "none"}
+                  <ConfigurableTable onMobileRowClick={r => void open(String(r.id))} mobileSortPlacement={activeTab === "incidents" ? "page" : "none"}
                     rowKey="id"
                     dataSource={rows}
                     mobileRender={r => <div className="mobile-summary"><Typography.Text type="secondary">{String(r.number)} · {names[String(r.state)] ?? String(r.state)}</Typography.Text><div><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button></div></div>}
@@ -319,46 +321,32 @@ function IncidentPanel() {
             key: "signals",
             label: "Срочные сигналы",
             children: (
-              <ConfigurableTable storageKey="columns.emergency-signals" settingsPlacement={activeTab === "signals" ? "page" : "inline"} mobileSortPlacement={activeTab === "signals" ? "page" : "none"}
+              <ConfigurableTable mobileSortPlacement={activeTab === "signals" ? "page" : "none"}
                 rowKey="id"
                 dataSource={signals}
                 scroll={{ x: 650 }}
                 columns={[{ title: "Описание", dataIndex: "description" }, {
                   title: "Принятие",
                   dataIndex: "accepted_at",
+                  render: (_, row) => row.accepted_at ? "Принято" : "Не принято",
+                }, {
+                  key: "actions",
+                  title: "Действия",
+                  rowActions: true,
                   render: (_, r) => (
-                    <Space wrap>
-                      {manager && (
-                        <Button
-                          onClick={() => {
-                            setCard(r);
-                            void begin("assign");
-                          }}
-                        >
-                          Назначить ответственного
-                        </Button>
-                      )}
-                      {r.accepted_at ? "Принято" : (
-                        <Button
-                          loading={busy}
-                          onClick={() => {
-                            setBusy(true);
-                            void apiFetch(
-                              `/v1/emergency-signals/${r.id}/accept`,
-                              {
-                                method: "POST",
-                                body: { expected_version: r.version },
-                                idempotencyKey: crypto.randomUUID(),
-                              },
-                            ).then(refresh).catch(fail).finally(() =>
-                              setBusy(false)
-                            );
-                          }}
-                        >
-                          Принять ответственность
-                        </Button>
-                      )}
-                    </Space>
+                    <div className="ui-row-actions">
+                      {manager && <RowActionButton label="Назначить ответственного" icon={UserRoundPen}
+                        onClick={() => { setCard(r); void begin("assign"); }} />}
+                      {!r.accepted_at && <RowActionButton label="Принять ответственность" icon={Hand} loading={busy}
+                        onClick={() => {
+                          setBusy(true);
+                          void apiFetch(`/v1/emergency-signals/${r.id}/accept`, {
+                            method: "POST",
+                            body: { expected_version: r.version },
+                            idempotencyKey: crypto.randomUUID(),
+                          }).then(refresh).catch(fail).finally(() => setBusy(false));
+                        }} />}
+                    </div>
                   ),
                 }]}
               />
@@ -371,7 +359,7 @@ function IncidentPanel() {
               children: (
                 <>
 
-                  <ConfigurableTable storageKey="columns.duty-shifts" settingsPlacement={activeTab === "duty" ? "page" : "inline"} mobileSortPlacement={activeTab === "duty" ? "page" : "none"}
+                  <ConfigurableTable mobileSortPlacement={activeTab === "duty" ? "page" : "none"}
                     rowKey="id"
                     dataSource={shifts}
                     scroll={{ x: 650 }}
@@ -498,7 +486,7 @@ function IncidentPanel() {
           {(action === "create" || (action === "update" && editScope)) && (
             <Form.List name="scope">
               {(fields, { add, remove }) => (
-                <>
+                <div className="mb-4 grid gap-4">
                   {fields.map((field) => (
                     <Card
                       key={field.key}
@@ -548,10 +536,10 @@ function IncidentPanel() {
                       </Button>
                     </Card>
                   ))}
-                  <Button onClick={() => add({})}>
+                  <Button className="justify-self-start" onClick={() => add({})}>
                     Добавить зону / услугу
                   </Button>
-                </>
+                </div>
               )}
             </Form.List>
           )}

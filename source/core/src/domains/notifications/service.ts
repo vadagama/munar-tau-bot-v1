@@ -1,5 +1,7 @@
 import { initiativeNoticeAllowed,moderationNoticeAllowed } from "../initiatives/notices.ts";
-import { pollNoticeAllowed } from "../polls/notices.ts";
+import { pollNoticeAllowed, type PollNoticeEvent } from "../polls/notices.ts";
+import { pollRow } from "../polls/access.ts";
+import { pollOptionRows } from "../../bot/poll-keyboard.ts";
 import { messageButton } from "../../templates/message.ts";
 import { getTemplate } from "../../templates/catalog/index.ts";
 import { btn, inlineMarkup } from "../../bot/keyboard.ts";
@@ -12,6 +14,7 @@ import { requireIncident } from "../incidents/access.ts";
 import { audienceMember, type AudienceScope } from "../incidents/audience.ts";
 import { requireTask } from "../tasks/access.ts";
 import { entryMarkup, notificationParts } from "./text.ts";
+import { enqueuePublicationFiles } from "./publication-files.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
@@ -30,7 +33,7 @@ export interface NoticeOptions {
   initiativeReview?: boolean;
   moderationActionId?: string;
   pollId?: string;
-  pollEvent?: "opened" | "closed" | "canceled";
+  pollEvent?: PollNoticeEvent;
   financialVersionId?: string;
   financialObligationId?: string;
   documentId?: string;
@@ -38,6 +41,7 @@ export interface NoticeOptions {
   incidentId?: string;
   signalId?: string;
   publicationId?: string;
+  publicationAttachmentId?: string;
   type?: EventType;
   requestId?: string;
   messageId?: string;
@@ -478,7 +482,10 @@ export async function dispatchNotices(
             }
             if(n.initiativeId)markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.initiatives.review","open"),`/initiative ${n.initiativeId}`)]]);
             if(n.moderationActionId)markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.initiatives.moderation_hidden","open"),`/im ${n.moderationActionId}`)]]);
-            if(n.pollId){
+            if(n.pollId && (n.pollEvent==="opened" || n.pollEvent==="reminder")){
+              const poll=await pollRow(exec,n.pollId);
+              markup=inlineMarkup(pollOptionRows(poll.options,actor.profile.language,templates,index=>`/pv ${poll.id} ${index}`));
+            }else if(n.pollId){
               markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.polls.closed","open"),`/poll ${n.pollId}`)]]);
             }
             if (n.financialVersionId) {
@@ -535,6 +542,10 @@ export async function dispatchNotices(
                 ],
               );
             }
+            await enqueuePublicationFiles(exec, actor.profile.id, n.key, type, {
+              publicationId: n.publicationId, financialVersionId: n.financialVersionId,
+              scope: n.scope, buildingIds: n.buildingIds,
+            }, 1);
           }
         }
         await exec.query("update outbox set processed_at=now() where id=$1", [

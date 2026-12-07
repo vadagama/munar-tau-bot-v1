@@ -69,7 +69,7 @@ async function incidentPlainStep(
   if(command==='/signalinput'){
     if(!actor||!pending||pending.token!==id||pending.index!==pending.fields.length)throw new ApiError('VALIDATION_FAILED');
     const task=pending.command==='/danger';
-    const [house]=task?await deps.db.query<Row>('select id from building where code=$1',[pending.values[0]]):[{id:pending.building_id}];
+    const [house]=task?await deps.db.query<Row>('select id from building_with_address where code=$1',[pending.values[0]]):[{id:pending.building_id}];
     if(!house?.id)throw new ApiError('NOT_FOUND');
     const signal=await signalEmergency(deps,actor,{[pending.command==='/danger'?'task_id':'request_id']:pending.object_id,building_id:house.id,expected_version:pending.version,description:pending.values[task?1:0]},`signal:${pending.token}`);
     delete dialog.signal_form;
@@ -93,7 +93,7 @@ async function incidentPlainStep(
       return save(templateText(deps.templates,L,"incidents.opasnost_avariya_napishite_emergency_nomer_obrascheniya_chto"));
     }
     const [building] = await deps.db.query<{ id: string }>(
-      "select id from building where code=$1",
+      "select id from building_with_address where code=$1",
       [id],
     );
     if (!building) throw new ApiError("NOT_FOUND");
@@ -199,7 +199,7 @@ async function incidentPlainStep(
     if (task && description.includes("|")) {
       const [code, ...parts] = description.split("|");
       const [building] = await deps.db.query<{ id: string }>(
-        "select id from building where code=$1",
+        "select id from building_with_address where code=$1",
         [code!.trim()],
       );
       if (!building) {
@@ -377,7 +377,7 @@ async function reportWorkProblem(
     );
   }
   const [b] = await deps.db.query<{ building_id: string }>(
-    "select s.building_id from publication_scope s join building b on b.id=s.building_id where s.publication_id=$1 and b.code=$2",
+    "select s.building_id from publication_scope s join building_with_address b on b.id=s.building_id where s.publication_id=$1 and b.code=$2",
     [id, code],
   );
   if (!b) {

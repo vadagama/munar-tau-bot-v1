@@ -46,6 +46,7 @@ import type { RegistryDeps } from "../../core/src/domains/registry/service.ts";
 
 import { type EnvSource } from "../../core/src/config/env.ts";
 import { ApiError, toErrorResponse } from "../../core/src/errors/api.ts";
+import { telegramSendPublicationFile } from "./publication-media.ts";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
@@ -261,6 +262,8 @@ export async function handle(
               text,
               replyMarkup,
             ));
+        const storageUrl = env("SUPABASE_URL");
+        const storageKey = env("SUPABASE_SERVICE_ROLE_KEY");
         const sent = await sendNotifications(
           actual,
           send,
@@ -274,6 +277,10 @@ export async function handle(
                 const token = env(botTokenEnv("resident"));
                 return token ? residentMenuSync(token) : undefined;
               })()),
+          deps || !storageUrl || !storageKey ? undefined : {
+            storage: new SupabaseFileStorage(storageUrl, storageKey),
+            send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
+          },
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

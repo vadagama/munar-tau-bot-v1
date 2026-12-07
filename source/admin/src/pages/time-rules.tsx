@@ -1,3 +1,4 @@
+import { FilePlus2 } from "lucide-react";
 import { Alert, Space, Typography } from "../display-ui";
 import { CardDrawer } from "./card-drawer";
 import { ConfigurableTable } from "../components/configurable-table";
@@ -6,6 +7,7 @@ import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect, useState } from "react";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 interface Rule {
@@ -146,13 +148,9 @@ export function TimeRulesPage() {
           },
           {
             title: "Действие",
+            rowActions: true,
             render: (_, r) => (
-              <Button
-                disabled={r.key === "digest_time"}
-                onClick={() => editRule(r)}
-              >
-                Новая версия
-              </Button>
+              <RowActionButton label="Новая версия" icon={FilePlus2} disabled={r.key === "digest_time"} onClick={() => editRule(r)} />
             ),
           },
         ]}

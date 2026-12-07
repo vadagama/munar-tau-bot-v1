@@ -6,6 +6,7 @@ export function validatePublicationRelease(
     documentApproved?: boolean;
     approved_by?: unknown;
     workCompleted?: boolean;
+    standaloneWorkReport?: boolean;
   },
 ) {
   if (
@@ -19,7 +20,7 @@ export function validatePublicationRelease(
   if (value.kind === "financial_report" && !value.approved_by) {
     invalid("Нужно разрешение председателя после внешних согласований");
   }
-  if (value.kind === "work_report" && !value.workCompleted) {
+  if (value.kind === "work_report" && !value.standaloneWorkReport && !value.workCompleted) {
     invalid("Публикуется только принятый результат общей работы");
   }
 }

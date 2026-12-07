@@ -8,7 +8,6 @@ import { Button } from "../components/cabinet-button";
 
 import { useMobile } from "../lib/use-mobile";
 import { MobileActionContext } from "../components/mobile-action-context";
-import { ArrowLeft } from "lucide-react";
 
 export const CARD_DRAWER_WIDTH = "min(960px, 100vw)";
 type Editor = { id: string; full: boolean; cancel: () => void; busy: () => boolean };
@@ -27,6 +26,7 @@ export function CardDrawer(props: {
   closeDisabled?: boolean;
   onEditingChange?: (editing: boolean) => void;
   hasUnsavedChanges?: () => boolean;
+  notice?: ReactNode;
   footer?: ReactNode | ((close: () => void) => ReactNode);
   children: ReactNode;
 }) {
@@ -37,6 +37,7 @@ export function CardDrawer(props: {
   useEffect(() => { props.onEditingChange?.(!!editor); }, [editor, props.onEditingChange]);
   const [discard, setDiscard] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const inactiveBackground = editor ? { inert: "" } : undefined;
   const close = () => {
     if (props.closeDisabled || editor?.busy()) return;
     if (editor) return editor.cancel();
@@ -51,8 +52,9 @@ export function CardDrawer(props: {
           onContinue={() => setDiscard(false)} onDiscard={() => {
             if (!props.closeDisabled && !editor?.busy()) { setDiscard(false); props.onClose(); }
           }} />
-        <div ref={setHost} />
-        <div hidden={!!editor?.full}>
+        {props.notice && <div className="card-drawer-notice" {...inactiveBackground}>{props.notice}</div>}
+        <div className="card-drawer-editor-host" ref={setHost} />
+        <div className="card-drawer-content" hidden={!!editor?.full} {...inactiveBackground}>
           <UiSettingsProvider componentDisabled={!!editor || !!props.closeDisabled}>{props.children}</UiSettingsProvider>
         </div>
       </DrawerActionContext.Provider>
@@ -66,10 +68,11 @@ export function CardDrawer(props: {
     {typeof props.footer === "function" ? props.footer(close) : props.footer}
   </Card> : null;
   return (
-    <Drawer closable={mobile || !!editor} rootClassName="cabinet-card-drawer" closeIcon={mobile ? <ArrowLeft aria-label="Назад" /> : undefined} open={props.open} title={props.title} width={mobile || expanded ? "100vw" : CARD_DRAWER_WIDTH}
+    <Drawer rootClassName="cabinet-card-drawer" closeDisabled={props.closeDisabled} closeLabel={editor ? "Закрыть" : "Закрыть карточку"}
+      open={props.open} title={props.title} width={mobile || expanded ? "100vw" : CARD_DRAWER_WIDTH}
       onClose={close} keyboard={!props.closeDisabled} maskClosable={!props.closeDisabled}
       afterOpenChange={(open) => { if (!open) setDiscard(false); }}
-      extra={editor || mobile ? null : <Space><Button aria-label={expanded ? "Свернуть карточку" : "Развернуть карточку"} onClick={() => setExpanded(!expanded)}>{expanded ? "Свернуть" : "Развернуть"}</Button><Button disabled={props.closeDisabled} onClick={close}>Закрыть карточку</Button></Space>} footer={mobile ? <>
+      extra={editor || mobile ? null : <Space><Button aria-label={expanded ? "Свернуть карточку" : "Развернуть карточку"} onClick={() => setExpanded(!expanded)}>{expanded ? "Свернуть" : "Развернуть"}</Button></Space>} footer={mobile ? <>
         {mobile && <div className="mobile-card-action" ref={setActionHost} />}
         {typeof props.footer === "function" ? props.footer(close) : props.footer}
       </> : typeof props.footer === "function" ? props.footer(close) : props.footer}>

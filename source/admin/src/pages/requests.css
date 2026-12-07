@@ -4,3 +4,14 @@
   padding-top: 8px;
   border-top: 1px solid var(--board-card-border);
 }
+
+.request-process-actions {
+  display: grid;
+  gap: 16px;
+}
+
+.request-rating > .cabinet-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

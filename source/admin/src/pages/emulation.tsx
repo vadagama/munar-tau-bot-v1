@@ -1,4 +1,5 @@
-import { Alert, Space, Spin, Tag, Typography } from "../display-ui";
+import { LogIn } from "lucide-react";
+import { Alert, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { ConfigurableTable } from "../components/configurable-table";
 import { EMULATION_ROLE_LABELS } from "../lib/emulation-roles";
 import { PageLayout } from "../components/page-layout";
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../interactive-ui";
 import { Form, Input } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
@@ -153,11 +155,9 @@ export function EmulationPage() {
     {
       title: "Действия",
       key: "actions",
-      width: 200,
+      rowActions: true,
       render: (_: unknown, record: EmulationPersonJson) => (
-        <Button type="primary" size="small" disabled={switching} onClick={() => void startEmulation(record)}>
-          Войти под персоной
-        </Button>
+        <RowActionButton label="Войти под персоной" icon={LogIn} disabled={switching} onClick={() => void startEmulation(record)} />
       ),
     },
   ];
@@ -175,9 +175,9 @@ export function EmulationPage() {
       {notice !== null && <Alert type="success" showIcon message={notice} style={{ marginBottom: 16 }} />}
       <RegistrationSimulator key={identity?.me.emulation?.session_id ?? "inactive"} active={!!identity?.me.emulation && !switching}/>
       {loading ? (
-        <Spin size="large" style={{ display: "block", margin: "60px auto" }} />
+        <LoadingPlaceholder />
       ) : (
-        <ConfigurableTable storageKey="columns.emulation" settingsPlacement="page" rowKey={(record) => record.person.id} size="small" columns={columns} scroll={{ x: 600 }} dataSource={persons} pagination={false} />
+        <ConfigurableTable storageKey="columns.emulation" settingsPlacement="page" rowKey={(record) => record.person.id} size="small" columns={columns} scroll={{ x: 600 }} dataSource={persons} />
       )}
       <Modal
         title="Новая тестовая персона"

@@ -65,7 +65,7 @@ export const Input = Object.assign(TextInput, { TextArea, Search });
 export function InputNumber({ disabled, ...props }: InputNumberProps<number>) {
   const { componentDisabled } = useUiSettings();
   return <RcInputNumber<number> {...props} prefixCls="field-number" disabled={componentDisabled || disabled}
-    inputMode="decimal" upHandler={<ChevronUp size={12}/>} downHandler={<ChevronDown size={12}/>} />;
+    inputMode="decimal" upHandler={<ChevronUp aria-hidden />} downHandler={<ChevronDown aria-hidden />} />;
 }
 
 type CheckboxProps = Omit<ComponentProps<typeof CheckboxPrimitive.Root>, "onChange"> & { onChange?: (checked: boolean) => void };
@@ -76,9 +76,9 @@ function Check({ children, id, onChange, disabled, ...props }: CheckboxProps) {
   const fieldId = id ?? generatedId;
   return <span className="field-check">
     <CheckboxPrimitive.Root {...props} id={fieldId} data-slot="checkbox" disabled={disabled || componentDisabled}
-      className="size-4 shrink-0 rounded-sm border border-input p-0 shadow-xs focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+      className="relative size-4 shrink-0 rounded-sm border border-input bg-card p-0 shadow-xs focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
       onCheckedChange={value => onChange?.(value === true)}>
-      <CheckboxPrimitive.Indicator className="grid place-content-center"><CheckIcon size={14} aria-hidden /></CheckboxPrimitive.Indicator>
+      <CheckboxPrimitive.Indicator className="absolute inset-0 grid place-content-center"><CheckIcon aria-hidden /></CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
     {children && <label htmlFor={fieldId}>{children}</label>}
   </span>;

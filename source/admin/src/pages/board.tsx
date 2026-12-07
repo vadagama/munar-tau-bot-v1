@@ -1,4 +1,4 @@
-import { Empty, Space, Spin, Typography } from "../display-ui";
+import { Empty, Space, LoadingPlaceholder, Typography } from "../display-ui";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Segmented } from "../interactive-ui";
@@ -64,6 +64,7 @@ export function BoardView<T>(props: {
   loading?: boolean;
   emptyText?: string;
 }) {
+  const [expandedEmptyColumns, setExpandedEmptyColumns] = useState<string[]>([]);
   const grouped = new Map<string, T[]>(
     props.columns.map((c) => [c.value, [] as T[]]),
   );
@@ -133,8 +134,24 @@ export function BoardView<T>(props: {
       </div>
     );
   };
-  const column = (value: string, label: string, items: T[]) => (
-    <div key={value} style={columnStyle}>
+  const column = (value: string, label: string, items: T[]) => {
+    const empty = items.length === 0;
+    const collapsed = empty && !expandedEmptyColumns.includes(value);
+    if (empty) {
+      const action = collapsed ? "Развернуть" : "Свернуть";
+      return <div key={value} className="board-empty-column" data-collapsed={collapsed}
+        style={collapsed ? { background: columnStyle.background, borderRadius: columnStyle.borderRadius } : columnStyle}>
+        <button type="button" className="board-empty-column__toggle"
+          aria-expanded={!collapsed} aria-label={`${action} колонку «${label}», 0 карточек`} title={`${action} колонку`}
+          onClick={() => setExpandedEmptyColumns(current => current.includes(value)
+            ? current.filter(column => column !== value) : [...current, value])}>
+          <strong className="board-empty-column__label">{label}</strong>
+          <Typography.Text type="secondary" data-testid={`board-count-${value}`}>0</Typography.Text>
+        </button>
+        {!collapsed && <Typography.Text type="secondary">Карточек нет</Typography.Text>}
+      </div>;
+    }
+    return <div key={value} style={columnStyle}>
       <div
         style={{
           display: "flex",
@@ -153,44 +170,40 @@ export function BoardView<T>(props: {
       </div>
       <Space direction="vertical" size="small" style={{ width: "100%" }}>
         {items.map(card)}
-        {items.length === 0 && (
-          <Typography.Text type="secondary">—</Typography.Text>
-        )}
       </Space>
-    </div>
-  );
+    </div>;
+  };
   if (props.loading && props.rows.length === 0) {
-    return (
-      <div style={{ textAlign: "center", padding: token.paddingXL }}>
-        <Spin />
-      </div>
-    );
+    return <LoadingPlaceholder label="Загрузка доски" />;
   }
-  if (props.rows.length === 0) {
+  if (props.rows.length === 0 && props.columns.length === 0) {
     return <Empty description={props.emptyText ?? "Записей нет"} />;
   }
   return (
-    <div
-      role="region"
-      aria-label="Доска по состояниям"
-      tabIndex={0}
-      style={{
-        display: "flex",
-        flexWrap: "nowrap",
-        gap: token.marginSM,
-        alignItems: "flex-start",
-        boxSizing: "border-box",
-        // На телефоне колонок больше, чем ширины экрана: доска прокручивается
-        // внутри контейнера, а не растягивает страницу.
-        overflowX: "auto",
-        paddingTop: 2,
-        paddingBottom: token.marginSM,
-      }}
-    >
-      {props.columns.map((c) =>
-        column(c.value, c.label, grouped.get(c.value) ?? [])
-      )}
-      {other.length > 0 && column("__other", "Прочее", other)}
-    </div>
+    <>
+      <div
+        role="region"
+        aria-label="Доска по состояниям"
+        tabIndex={0}
+        style={{
+          display: "flex",
+          flexWrap: "nowrap",
+          gap: token.marginSM,
+          alignItems: "flex-start",
+          boxSizing: "border-box",
+          // На телефоне колонок больше, чем ширины экрана: доска прокручивается
+          // внутри контейнера, а не растягивает страницу.
+          overflowX: "auto",
+          paddingTop: 2,
+          paddingBottom: token.marginSM,
+        }}
+      >
+        {props.columns.map((c) =>
+          column(c.value, c.label, grouped.get(c.value) ?? [])
+        )}
+        {other.length > 0 && column("__other", "Прочее", other)}
+      </div>
+      {props.rows.length === 0 && <Empty description={props.emptyText ?? "Записей нет"} />}
+    </>
   );
 }

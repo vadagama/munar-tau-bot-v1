@@ -1,3 +1,4 @@
+import { formatBuildingAddress, formatPremisesAddress } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { RegistryDeps } from "../registry/service.ts";
@@ -21,11 +22,10 @@ export interface DashboardWidget { id: string; title: string; total: number; ite
 const manager = (a: Actor) => a.person.status === "active" && a.assignments.some(x => ["chairman", "administrator", "deputy"].includes(x.role));
 const requestPath = (id: unknown) => `/requests?request=${encodeURIComponent(String(id))}&entity_page=1`;
 function location(row: Row, registry: boolean): Pick<DashboardItem, "building" | "premises"> {
-  const kind: Record<string, string> = { apartment: "Квартира", parking: "Паркинг", storage: "Кладовка", commercial: "Коммерческое помещение" };
   return {
-    building: row.building_id ? { label: String(row.building_name ?? row.building_code ?? "Дом"),
+    building: row.building_id ? { label: formatBuildingAddress(row.building_name ?? row.building_code ?? "Дом"),
       href: registry ? `/registry/buildings?entity=${row.building_id}&entity_page=1` : undefined } : undefined,
-    premises: row.premises_id ? { label: `${kind[String(row.premises_kind ?? row.kind)] ?? "Помещение"} ${row.premises_number ?? row.number ?? ""}`,
+    premises: row.premises_id ? { label: formatPremisesAddress(null, row.premises_kind ?? row.kind, row.premises_number ?? row.number) || "Помещение",
       href: registry ? `/registry/premises?entity=${row.premises_id}&entity_page=1` : undefined } : undefined,
   };
 }

@@ -1,3 +1,4 @@
+import { mockTableScroll } from "../test/table-scroll";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DocumentsPage } from "./documents";
@@ -51,3 +52,28 @@ it("конфликт версии сохраняет причину возвра
   expect(screen.getByLabelText("Причина / основание")).toHaveValue("Не указан объём работ");
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
 }, 15000);
+
+it("подгружает документы после сбоя с того же смещения и сохраняет первую строку", async () => {
+  const scroll = mockTableScroll();
+  let attempts = 0;
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/documents") return { items: [{ id: "a", title: "Первый акт" }], total: 4 };
+    if (path === "/v1/documents?offset=1") {
+      if (++attempts === 1) throw new Error("Нет связи");
+      return { items: [{ id: "a", title: "Первый акт" }, { id: "b", title: "Второй акт" }], total: 4 };
+    }
+    if (path === "/v1/documents?offset=3") return { items: [{ id: "c", title: "Третий акт" }], total: 4 };
+    return { items: [] };
+  });
+  render(<DocumentsPage />);
+  await screen.findByText("Первый акт");
+  scroll();
+  fireEvent.click(await screen.findByRole("button", { name: "Повторить загрузку строк" }));
+  expect(await screen.findByText("Второй акт")).toBeVisible();
+  expect(screen.getByText("Первый акт")).toBeVisible();
+  scroll();
+  expect(await screen.findByText("Третий акт")).toBeVisible();
+  expect(screen.getAllByText("Первый акт")).toHaveLength(1);
+  scroll();
+  expect(attempts).toBe(2);
+});

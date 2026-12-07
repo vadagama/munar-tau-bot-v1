@@ -1,4 +1,7 @@
+import { loadAudienceBuildings, sortBuildingOptions, type AudienceBuilding } from "../lib/building-options";
+import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
 import { Alert, List, Space, Typography } from "../display-ui";
+import { BuildingAudiencePresets } from "../components/building-audience-presets";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { ProcessOverview, ProcessActions, ProcessHistory } from "../components/process-card";
 import { publicationGuidance, processActionHint } from "../components/process-guidance";
@@ -12,13 +15,13 @@ import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { Checkbox, DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch, type ApiRequest } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { CardDrawer } from "./card-drawer";
 import { FinancialArchive, type FinancialArchiveVersion } from "./financial-archive";
 import { FinancialPackageFields, type DocumentVersionOption } from "./financial-package-fields";
 import { financialEditValues, financialPublicationValues } from "./financial-package-values";
-import { FinancialPublication } from "./financial-publication";
+import { PublicationReportFiles, SavedPublicationFiles, type ReportFile, type SavedPublicationFile } from "./publication-report-files";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
 const kinds: Record<string, string> = {
@@ -34,6 +37,7 @@ const actionNames: Record<string, string> = {
   schedule: "Запланировать публикацию", approve: "Разрешить публикацию",
   update_outage: "Обновить план отключения", restore: "Подтвердить восстановление",
   archive: "В архив",
+  delete: "Удалить черновик",
 };
 const states: Record<string, string> = {
   draft: "Черновик",
@@ -49,19 +53,26 @@ export function PublicationsPage() {
     );
   const [rows, setRows] = useState<Row[]>([]),
     [card, setCard] = useState<Row | null>(null),
-    [buildings, setBuildings] = useState<Row[]>([]),
-    [works, setWorks] = useState<Row[]>([]),
+    [buildings, setBuildings] = useState<AudienceBuilding[]>([]),
+    [phases, setPhases] = useState<typeof LEGACY_CONSTRUCTION_PHASES>([]),
+    [phaseLoadFailed, setPhaseLoadFailed] = useState(false),
     [people, setPeople] = useState<Row[]>([]),
+    [reportFiles, setReportFiles] = useState<ReportFile[]>([]),
+    [uploadPaused, setUploadPaused] = useState(false),
     [versions, setVersions] = useState<DocumentVersionOption[]>([]), [obligations, setObligations] = useState<Row[]>([]),
     [moreVersions, setMoreVersions] = useState(false), [moreObligations, setMoreObligations] = useState(false),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [action, setAction] = useState<string | null>(null),
     [form] = Form.useForm();
-  const kind = Form.useWatch("kind", form), requiresDocument = Form.useWatch("requires_document", form), documentIds = Form.useWatch("document_version_ids", form) as string[] | undefined,
+  const kind = Form.useWatch("kind", form), documentIds = Form.useWatch("document_version_ids", form) as string[] | undefined,
     key = useRef(crypto.randomUUID()),
-    generation = useRef(0), cardGeneration = useRef(0), versionOffset = useRef(0), obligationOffset = useRef(0);
+    generation = useRef(0), cardGeneration = useRef(0), versionOffset = useRef(0), obligationOffset = useRef(0),
+    savedReport = useRef<Row | null>(null), submitting = useRef(false);
   const financial = card?.kind === "financial_report";
+  const requiresDocument = card?.requires_document === true;
+  const buildingOptions = sortBuildingOptions(buildings.map(b => ({ value: String(b.id), label: b.name ?? b.code })));
+  const phaseByBuilding = new Map(buildings.map(b => [String(b.id), b.construction_phase]));
   const canManage = financial ? card.can_manage === true : manager;
   const canApprove = financial ? card.can_approve === true : roles.includes("chairman");
   const actionTitle = action === "approve" && financial ? "Разрешить финансовый выпуск" : actionNames[action ?? ""] ?? "Действие с публикацией";
@@ -104,9 +115,11 @@ export function PublicationsPage() {
     setError(null);
     setBusy(true);
     setAction(a);
+    setReportFiles([]);
+    savedReport.current = null;
     key.current = crypto.randomUUID();
     form.resetFields();
-    form.setFieldsValue({ kind: "announcement", requires_document: false });
+    form.setFieldsValue({ kind: "announcement" });
     try {
       if (a === "edit" && card) {
         form.setFieldsValue({
@@ -127,16 +140,17 @@ export function PublicationsPage() {
       }
       if (a === "create" || a === "edit") {
         try {
-          const [b, w, p, v, o] = await Promise.all([
-            apiFetch<{ items: Row[] }>("/v1/registry/buildings"),
-            apiFetch<{ items: Row[] }>("/v1/common-works"),
+          const [b, p, v, o, catalog] = await Promise.all([
+            loadAudienceBuildings(),
             apiFetch<{ persons: Row[] }>("/v1/incidents/context"),
             apiFetch<{ items: DocumentVersionOption[]; has_more: boolean }>("/v1/documents/version-options"),
             apiFetch<{ items: Row[]; has_more: boolean }>("/v1/financial-obligations"),
+            loadConstructionPhaseCatalog().catch(() => null),
           ]);
           if (g !== cardGeneration.current) return;
           setBuildings(b.items);
-          setWorks(w.items.filter((x) => x.state === "completed"));
+          setPhases(catalog === null ? [] : catalog?.items ?? LEGACY_CONSTRUCTION_PHASES);
+          setPhaseLoadFailed(catalog === null);
           setPeople(p.persons);
           const selected = a === "edit" && card?.kind !== "financial_report" ? (card?.document_versions as DocumentVersionOption[]) ?? [] : [];
           setVersions([...new Map([...v.items, ...selected].map(item => [item.id, item])).values()]); setMoreVersions(v.has_more); versionOffset.current = 0;
@@ -159,10 +173,46 @@ export function PublicationsPage() {
       if (g === cardGeneration.current) { obligationOffset.current += 200; setObligations(old => [...old, ...next.items]); setMoreObligations(next.has_more); } }
     catch (e) { if (g === cardGeneration.current) fail(e); } finally { if (g === cardGeneration.current) setBusy(false); }
   }
+  async function uploadReportFiles(id: string) {
+    async function uploadRequest<T>(path: string, request: ApiRequest): Promise<T> {
+      try {
+        return await apiFetch<T>(path, request);
+      } catch (error) {
+        if (!(error instanceof ApiClientError) || error.status !== 429) throw error;
+        setUploadPaused(true);
+        await new Promise(resolve => setTimeout(resolve, 60_000));
+        setUploadPaused(false);
+        return apiFetch<T>(path, request);
+      }
+    }
+    for (const item of reportFiles) {
+      if (item.complete) continue;
+      let attachmentId = item.attachmentId;
+      if (attachmentId) {
+        await uploadRequest(`/v1/files/${attachmentId}/retry`, { method: "POST" });
+      } else {
+        const { attachment_id } = await uploadRequest<{ attachment_id: string }>("/v1/files/upload-url", {
+          method: "POST",
+          body: { owner_type: "publication", owner_id: id, filename: item.file.name, size: item.file.size, mime: item.file.type },
+        });
+        attachmentId = attachment_id;
+        setReportFiles(files => files.map(file => file.key === item.key ? { ...file, attachmentId } : file));
+      }
+      await uploadRequest(`/v1/files/${attachmentId}/upload`, { method: "POST", file: item.file });
+      await uploadRequest(`/v1/files/${attachmentId}/complete`, { method: "POST" });
+      setReportFiles(files => files.map(file => file.key === item.key ? { ...file, complete: true } : file));
+    }
+  }
   async function submit() {
+    if (submitting.current) return;
+    submitting.current = true;
     try {
       const values = financialPublicationValues(await form.validateFields());
       delete values.replace_unavailable_documents;
+      if ((action === "create" || action === "edit") && values.kind !== "financial_report") {
+        const selectedDocuments = values.document_version_ids as string[] | undefined;
+        values.requires_document = requiresDocument || !!selectedDocuments?.length;
+      }
       for (
         const name of [
           "planned_start",
@@ -173,7 +223,7 @@ export function PublicationsPage() {
       ) if (values[name]) values[name] = (values[name] as dayjs.Dayjs).toISOString();
       setBusy(true);
       setError(null);
-      const result = await apiFetch<Row>(
+      const result = savedReport.current ?? await apiFetch<Row>(
         action === "create"
           ? "/v1/publications"
           : action === "edit"
@@ -193,9 +243,24 @@ export function PublicationsPage() {
           idempotencyKey: key.current,
         },
       );
+      if ((action === "create" || action === "edit") && kind === "work_report" && reportFiles.length) {
+        savedReport.current = result;
+        try {
+          await uploadReportFiles(String(result.id));
+        } catch (e) {
+          throw new Error(`Черновик сохранён. Не удалось загрузить все файлы. ${e instanceof Error ? e.message : "Повторите сохранение."}`);
+        }
+      }
+      if (action === "delete") {
+        cardGeneration.current++;
+        setCard(null);
+        setRows(rows => rows.filter(row => row.id !== result.id));
+      }
       await refresh();
-      if (action !== "problem") await open(String(result.id));
+      if (action !== "problem" && action !== "delete") await open(String(result.id));
       setAction(null);
+      savedReport.current = null;
+      setReportFiles([]);
     } catch (e) {
       if (e instanceof Error) fail(e);
       if (isVersionConflict(e) && card) {
@@ -205,11 +270,12 @@ export function PublicationsPage() {
         } catch (refreshError) { fail(refreshError); }
       }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
   return (
-    <PageLayout title="Публикации и отключения"
+    <PageLayout title="Публикации"
       actions={manager ? (<Space wrap>
         {manager && (
           <Button type="primary" onClick={() => void begin("create")}>
@@ -220,7 +286,7 @@ export function PublicationsPage() {
 
       {error && !card && !action && <Alert type="error" message={error} showIcon />}
 
-      <ConfigurableTable storageKey="columns.publications" onMobileRowClick={r => void open(String(r.id))} settingsPlacement="page"
+      <ConfigurableTable onMobileRowClick={r => void open(String(r.id))}
         rowKey="id"
         dataSource={rows}
         mobileRender={r => <div className="mobile-summary"><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button><div>{kinds[String(r.kind)]} · {states[String(r.state)]}</div></div>}
@@ -237,7 +303,6 @@ export function PublicationsPage() {
           render: (s) => states[String(s)],
         }]}
       />
-      {roles.some(r => ["finance", "chairman", "administrator", "deputy"].includes(r)) && <FinancialPublication manager={manager} />}
       <CardDrawer
         open={!!card || !!action}
         title={card ? String(card.title) : "Новая публикация"}
@@ -261,7 +326,7 @@ export function PublicationsPage() {
                   <Button key="edit" onClick={() => void begin("edit")}>
                     {financial && card.state === "published" ? "Подготовить исправление" : "Редактировать"}
                   </Button>
-                  {card.kind === "work_report" && (
+                  {card.kind === "work_report" && !!card.common_work_id && (
                     <Button key="media" onClick={() => void begin("media")}>
                       Выбрать фото и видео
                     </Button>
@@ -313,6 +378,7 @@ export function PublicationsPage() {
               {["published", "scheduled"].includes(String(card.state)) && (
                 <Button key="archive" onClick={() => void begin("archive")}>В архив</Button>
               )}
+              {card.can_delete === true && <Button key="delete" onClick={() => void begin("delete")}>Удалить</Button>}
             </>
           )}
             </ProcessActions>
@@ -329,24 +395,8 @@ export function PublicationsPage() {
               }`}
             />
           )}
-          <List
-            dataSource={(card.files as Row[]) ?? []}
-            renderItem={(f) => (
-              <List.Item>
-                <Button
-                  onClick={() => {
-                    void apiFetch<{ url: string }>(
-                      `/v1/publications/${card.id}/files/${f.id}/url`,
-                    ).then((r) =>
-                      window.open(r.url, "_blank", "noopener,noreferrer")
-                    ).catch(fail);
-                  }}
-                >
-                  {String(f.filename)}
-                </Button>
-              </List.Item>
-            )}
-          />
+          <SavedPublicationFiles key={String(card.id)} publicationId={String(card.id)}
+            files={(card.files as SavedPublicationFile[]) ?? []} onError={fail} />
           </DetailSection>
           {card.kind === "financial_report" && <FinancialArchive publicationId={String(card.id)} versions={(card.financial_versions as FinancialArchiveVersion[]) ?? []} onError={fail} />}
           <ProcessHistory>
@@ -366,13 +416,21 @@ export function PublicationsPage() {
         full={action === "create" || action === "edit"}
         open={!!action}
         title={actionTitle}
-        okText={action === "edit" ? "Сохранить изменения" : action === "create" ? "Создать публикацию" : action === "media" ? "Сохранить материалы" : action === "problem" ? "Отправить сообщение" : actionTitle}
-        onCancel={() => setAction(null)}
+        okText={savedReport.current ? "Повторить сохранение" : action === "edit" ? "Сохранить изменения" : action === "create" ? "Создать публикацию" : action === "media" ? "Сохранить материалы" : action === "problem" ? "Отправить сообщение" : actionTitle}
+        onCancel={() => {
+          const draft = savedReport.current;
+          savedReport.current = null;
+          setReportFiles([]);
+          setAction(null);
+          if (draft) { void refresh(); void open(String(draft.id)); }
+        }}
+        hasUnsavedChanges={() => reportFiles.some(file => !file.complete)}
         onOk={() => void submit()}
         busy={busy}
+        okDanger={action === "delete"}
       >
-        <Form form={form} layout="vertical" disabled={busy}>
-          {(financial || kind === "financial_report" || requiresDocument === true || card?.requires_document === true) && action !== "archive" && <Form.Item name="reason" label="Служебная причина" rules={required}><Input.TextArea /></Form.Item>}
+        <Form form={form} layout="vertical" disabled={busy || !!savedReport.current}>
+          {(financial || kind === "financial_report" || requiresDocument || (action === "edit" && !!documentIds?.length)) && action !== "archive" && <Form.Item name="reason" label="Служебная причина" rules={required}><Input.TextArea /></Form.Item>}
           {["create", "edit"].includes(action ?? "") && (
             <>
               <Form.Item name="kind" label="Вид" rules={required}>
@@ -384,55 +442,39 @@ export function PublicationsPage() {
                   }))}
                 />
               </Form.Item>
-              <Form.Item name="title" label="Название" rules={required}>
+              {kind !== "work_report" && <Form.Item name="title" label="Название" rules={required}>
                 <Input />
-              </Form.Item>
-              <Form.Item name="body" label="Текст для жителей" rules={required}>
+              </Form.Item>}
+              <Form.Item name="body" label="Текст для жителей" rules={kind === "work_report" ? [] : required}>
                 <Input.TextArea rows={5} />
               </Form.Item>
-              <Form.Item name="building_ids" label="Аудитория" rules={required}>
-                <Select
-                  mode="multiple"
-                  disabled={kind === "financial_report"}
-                  options={buildings.map((b) => ({
-                    value: String(b.id),
-                    label: String(b.name ?? b.code),
-                  }))}
-                />
-              </Form.Item>
-              {kind !== "financial_report" && <Form.Item name="requires_document" valuePropName="checked">
-                <Checkbox>
-                  Сообщение о взносах, правилах или решении — требуется
-                  утверждённый документ
-                </Checkbox>
-              </Form.Item>}
+              <div className="my-4 [&>.cabinet-field]:mb-2">
+                <Form.Item name="building_ids" label="Аудитория" rules={required}>
+                  <Select mode="multiple" disabled={kind === "financial_report"} options={buildingOptions} />
+                </Form.Item>
+                {kind !== "financial_report" && <>
+                  <BuildingAudiencePresets form={form} buildingIds={buildingOptions.map(option => option.value)}
+                    phaseByBuilding={phaseByBuilding} phases={phases} disabled={busy} />
+                  {phaseLoadFailed && <Typography.Text type="secondary" className="block mt-2">Не удалось загрузить очереди строительства.</Typography.Text>}
+                </>}
+              </div>
               {kind === "financial_report" ? <>
                 <FinancialPackageFields form={form} obligations={obligations.filter(o => o.publication_id == null || o.publication_id === card?.id)} versions={versions} existing={(currentPackage?.documents as Row[]) ?? []} />
                 {moreObligations && <Button onClick={() => void loadMoreObligations()}>Ещё обязанности</Button>}
                 <Form.Item name="correction_note" label="Публичное пояснение исправления" rules={action === "edit" && ((card?.financial_versions as Row[]) ?? []).some(v => !!v.published_at) ? required : []}><Input.TextArea /></Form.Item>
-              </> : requiresDocument === true && <>
+              </> : (kind !== "work_report" || requiresDocument) && <details className="mb-4" open={requiresDocument || undefined}>
+                <summary className="cursor-pointer">{requiresDocument ? "Документы-основания" : "Добавить документ-основание"}</summary>
+                <div className="mt-3">
                 {card?.document_selection_incomplete === true && <>
                   <Alert type="warning" showIcon message="Часть прежних оснований недоступна. Выберите полный комплект заново и явно подтвердите замену." />
                   <Form.Item name="replace_unavailable_documents" valuePropName="checked" rules={[{ validator: async (_, value) => { if (value !== true) throw new Error("Подтвердите замену недоступных оснований"); } }]}><Checkbox>Заменить недоступные основания выбранным комплектом</Checkbox></Form.Item>
                 </>}
-                <Form.Item name="document_version_ids" label="Проверенные документальные основания" rules={required}><Select mode="multiple" showSearch optionFilterProp="label" options={versions.map(v => ({ value: v.id, label: `${v.title} · версия ${v.version}${v.available === false ? " · недоступно для выпуска" : ""}`, disabled: v.available === false }))} /></Form.Item>
+                <Form.Item name="document_version_ids" label="Проверенные документальные основания" rules={requiresDocument ? required : []}><Select mode="multiple" showSearch optionFilterProp="label" options={versions.map(v => ({ value: v.id, label: `${v.title} · версия ${v.version}${v.available === false ? " · недоступно для выпуска" : ""}`, disabled: v.available === false }))} /></Form.Item>
                 {versions.filter(v => v.available === false && documentIds?.includes(v.id)).map(v => <Button key={v.id} onClick={() => form.setFieldValue("document_version_ids", (documentIds ?? []).filter(id => id !== v.id))}>Убрать недействительное основание: {v.title} · версия {v.version}</Button>)}
-              </>}
-              {(kind === "financial_report" || requiresDocument === true) && moreVersions && <Button onClick={() => void loadMoreVersions()}>Ещё версии документов</Button>}
-              {kind === "work_report" && (
-                <Form.Item
-                  name="common_work_id"
-                  label="Принятая общая работа"
-                  rules={required}
-                >
-                  <Select
-                    options={works.map((w) => ({
-                      value: String(w.id),
-                      label: `${w.number}: ${w.title}`,
-                    }))}
-                  />
-                </Form.Item>
-              )}
+                {moreVersions && <Button onClick={() => void loadMoreVersions()}>Ещё версии документов</Button>}
+                </div>
+              </details>}
+              {kind === "financial_report" && moreVersions && <Button onClick={() => void loadMoreVersions()}>Ещё версии документов</Button>}
               {kind === "outage" && (
                 <>
                   <Form.Item name="service" label="Услуга" rules={required}>
@@ -493,16 +535,10 @@ export function PublicationsPage() {
             <>
               <Form.Item name="building_id" label="Объект" rules={required}>
                 <Select
-                  options={((card?.building_ids as string[]) ?? []).map(
-                    (value) => ({
-                      value,
-                      label: (buildings.find((b) =>
-                        b.id === value
-                      )?.name ?? buildings.find((b) =>
-                        b.id === value
-                      )?.code) as string ?? "Объект публикации",
-                    }),
-                  )}
+                  options={sortBuildingOptions(((card?.building_ids as string[]) ?? []).map(value => {
+                    const building = buildings.find(b => b.id === value);
+                    return { value, label: building?.name ?? building?.code ?? "Объект публикации" };
+                  }))}
                 />
               </Form.Item>
               <Form.Item
@@ -532,11 +568,6 @@ export function PublicationsPage() {
               label="Основание внешних согласований"
               rules={required}
             >
-              <Input.TextArea />
-            </Form.Item>
-          )}
-          {action === "archive" && (
-            <Form.Item name="reason" label="Причина" rules={required}>
               <Input.TextArea />
             </Form.Item>
           )}
@@ -579,9 +610,21 @@ export function PublicationsPage() {
             />
           )}
         </Form>
+        {uploadPaused && <p role="status" className="text-sm text-muted-foreground">Загрузка продолжится автоматически в течение минуты.</p>}
+        {(action === "create" || action === "edit") && kind === "work_report" && !card?.common_work_id &&
+          <PublicationReportFiles files={reportFiles} disabled={busy}
+            onAdd={files => {
+              if (files.some(file => !file.size || file.size > 20 * 1024 * 1024)) {
+                setError("Размер каждого файла должен быть от 1 байта до 20 МиБ.");
+                return;
+              }
+              setError(null);
+              setReportFiles(previous => [...previous, ...files.map(file => ({ file, key: crypto.randomUUID() }))]);
+            }}
+            onRemove={id => setReportFiles(files => files.filter(file => file.key !== id))}
+          />}
       </ActionPanel>
       </CardDrawer>
-
     </PageLayout>
   );
 }

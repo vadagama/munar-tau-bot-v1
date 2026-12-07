@@ -1,18 +1,7 @@
 import { useState, type ComponentProps, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode } from "react";
 import {
   Alert as Notice, AlertTitle, AlertDescription, Badge as Pill, Button,
-  Skeleton as Placeholder,
 } from "@munar/ui";
-
-export function Spin({ size, ...props }: ComponentPropsWithoutRef<"span"> & { size?: "small" | "large" }) {
-  return <span role="status" aria-label="Загрузка" data-ui="spinner" data-size={size} {...props} />;
-}
-
-export function Skeleton({ active = false }: { active?: boolean }) {
-  return <div role="status" aria-label="Загрузка" className="cabinet-placeholder" data-active={active}>
-    <Placeholder className="h-4 w-2/5" /><Placeholder className="h-3 w-full" /><Placeholder className="h-3 w-3/4" />
-  </div>;
-}
 
 interface AlertProps extends ComponentPropsWithoutRef<"div"> {
   type?: "info" | "success" | "warning" | "error";

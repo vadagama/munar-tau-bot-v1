@@ -2,6 +2,51 @@ import { expect, it } from "vitest";
 import { dispatchNotices } from "../domains/notifications/service.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import type { DbClient } from "../db/client.ts";
+import { B1 } from "../testing/actors.ts";
+import { pollId, t } from "../domains/polls/poll.test-support.ts";
+
+it("приглашение в опрос содержит экранированный вопрос и кнопки ответов; при потере связи не доставляется", async () => {
+  const sent: unknown[][] = [];
+  let eligible = true;
+  const db: DbClient = {
+    close: async () => {},
+    transaction: fn => fn(db),
+    async query<T>(sql: string, params: readonly unknown[] = []) {
+      let rows: unknown[] = [];
+      if (sql.startsWith("select id,payload from outbox")) rows = [{
+        id: "one", payload: {
+          personId: "p", key: "poll-invite", pollId, pollEvent: "opened", isTest: true,
+          template: "notices.polls.opened", vars: { question: "<b>Когда?</b>", deadline: "01.11.2026 15:00" },
+        },
+      }];
+      else if (sql.startsWith("select p.id from profile")) rows = [{ id: "profile" }];
+      else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language: "ru", is_test: true, archived_at: null }];
+      else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: true }];
+      else if (sql.startsWith("select p.*")) rows = [{
+        id: pollId, state: "open", building_ids: [B1], is_test: true, closes_us: String(t + 60_000_000),
+        options: [{ key: "yes", label: "Да" }, { key: "no", label: "Нет" }],
+      }];
+      else if (sql.startsWith("with clock")) rows = [{ at: new Date(t / 1000), us: String(t) }];
+      else if (sql.includes("from audience_history_meta")) rows = [{ starts_at: String(t - 2000) }];
+      else if (sql.includes("from audience_connection_event") && eligible) rows = [{
+        id: "1", connection_id: "link", person_id: "p", building_id: B1, is_test: true,
+        enabled: true, effective_at: String(t - 1000), valid_from: null, valid_until: null,
+      }];
+      else if (sql.startsWith("insert into notification(")) sent.push([...params]);
+      return rows as T[];
+    },
+  };
+  const deps = { db } as RegistryDeps;
+  await dispatchNotices(deps);
+  expect(sent[0]?.[1]).toContain("&lt;b&gt;Когда?&lt;/b&gt;");
+  expect(JSON.parse(String(sent[0]?.[11]))).toEqual({ inline_keyboard: [
+    [{ text: "Да", callback_data: `/pv ${pollId} 0` }],
+    [{ text: "Нет", callback_data: `/pv ${pollId} 1` }],
+  ] });
+  eligible = false;
+  await dispatchNotices(deps);
+  expect(sent).toHaveLength(1);
+});
 it("диспетчер материализует оба формата по языку и читает свежий store на каждый батч", async () => {
   const template = "errors.INTERNAL";
   let language = "kk", custom = "Жаңа", loads = 0;

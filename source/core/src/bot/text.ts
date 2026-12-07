@@ -121,6 +121,19 @@ export function buildingCodeMatches(code: unknown, input: string): boolean {
   return a === b || a.replaceAll("/", "") === b.replaceAll("/", "");
 }
 
+/** Адреса реестра без суффикса корпуса относятся к корпусу 0. */
+export function findBuilding<T extends { [key: string]: unknown }>(rows: T[], input: string): T | undefined {
+  const byId = rows.find(row => row.id === input.trim());
+  if (byId) return byId;
+  const addressKey = (value: unknown) => String(value ?? "").trim()
+    .replace(/(\d)\s*(?:к\.|корпус)\s*(\d+)$/iu, (_, house, block) =>
+      block === "0" ? house : `${house} к.${block}`);
+  const address = addressKey(input);
+  const matches = rows.filter(row => buildingCodeMatches(addressKey(row.name), address));
+  if (matches.length) return matches.length === 1 ? matches[0] : undefined;
+  return rows.find(row => buildingCodeMatches(row.code, input));
+}
+
 /** Язык подачи бота (срез UX B): один язык вместо сдвоенных «ru / kk». */
 export type Lang = "ru" | "kk";
 

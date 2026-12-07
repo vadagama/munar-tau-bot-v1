@@ -52,7 +52,7 @@ it("TIM: переход к общему графику сохраняет чер
  // каждый шаг дергает getComputedStyle jsdom по ~1000 правилам CSS-in-JS —
  // на CI это выходило за 15-секундный лимит (см. AGENTS.md «Проверки интерфейса в jsdom»).
  const ruleRow = screen.getByText("Общий срок спора").closest("tr")!;
- fireEvent.click(getButton("Новая версия",within(ruleRow)));
+ fireEvent.click(within(ruleRow).getByRole("button",{name:"Новая версия"}));
  fireEvent.change(screen.getByLabelText("Причина изменения"),{target:{value:"Черновик причины"}});
  fireEvent.click(getButton("Открыть общий график"));
  await waitFor(() => expect(screen.getByRole("dialog",{name:"Рабочий график"})).toBeVisible());

@@ -11,6 +11,22 @@
 .detail-section summary { cursor: pointer; padding-block: 4px; }
 .process-card-content { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .process-card-content [data-ui=list-item] { overflow-wrap: anywhere; }
+.process-card-description {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-card-heading {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.task-milestones {
+  padding-block-start: 12px;
+}
 @media (max-width: 600px) { .process-overview { padding: 12px; } .process-overview__heading { margin-block-start: -12px; padding-inline: 12px; } .process-actions { flex-direction: column; } }
 
 .process-card-content > .process-overview { margin-block-end: 0; }

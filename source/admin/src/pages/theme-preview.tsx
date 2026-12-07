@@ -7,6 +7,7 @@ import { Button } from "../components/cabinet-button";
 
 import { BrandLogo } from "../components/brand-logo";
 import { PageLayout } from "../components/page-layout";
+import { PageSearch } from "../components/page-controls";
 import { ProcessOverview } from "../components/process-card";
 import { MenuLabel } from "../layouts/app-layout";
 import { QueueBlock } from "./queue-block";
@@ -23,10 +24,10 @@ const { Header, Sider, Content } = Layout;
 const MENU_ITEMS = [
   { key: "/", label: "Главная" },
   { key: "/requests", label: <MenuLabel label="Обращения" count={7} /> },
-  { key: "tasks", label: <MenuLabel label="Задания" count={3} />, children: [
-    { key: "/tasks", label: "Все задания" },
+  { key: "/tasks", label: <MenuLabel label="Задания" count={3} /> },
+  { key: "works", label: "Работы", children: [
     { key: "/common-works", label: "Общие работы" },
-    { key: "/job-templates", label: "Шаблоны заданий" },
+    { key: "/job-templates", label: "Шаблоны работ" },
   ] },
   { key: "/incidents", label: <MenuLabel label="Аварии" count={2} /> },
   { key: "/publications", label: "Публикации" },
@@ -147,7 +148,7 @@ export function ThemePreviewPage() {
               theme="light"
               mode="inline"
               defaultSelectedKeys={["/requests"]}
-              defaultOpenKeys={["tasks", "users", "registry", "settings"]}
+              defaultOpenKeys={["works", "users", "registry", "settings"]}
               items={MENU_ITEMS}
               onClick={() => undefined}
             />
@@ -172,7 +173,7 @@ export function ThemePreviewPage() {
                   <Button>Экспорт</Button>
                 </Space>}
                 filters={<Space wrap>
-                  <Input.Search aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" style={{ width: 280 }} />
+                  <PageSearch aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" />
                   <Select aria-label="Фильтр по зданию"
                     defaultValue="all"
                     style={{ width: 180 }}
@@ -207,7 +208,7 @@ export function ThemePreviewPage() {
                   columns={COLUMNS}
                   dataSource={ROWS}
                   rowKey="key"
-                  pagination={{ pageSize: 5, showSizeChanger: false }}
+                  batchSize={5}
                   size="middle"
                 />
                 <Alert

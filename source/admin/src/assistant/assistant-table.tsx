@@ -39,7 +39,6 @@ export function AssistantTable({ table }: { table: AssistantTableData }) {
       </Typography.Text>
       <Table
         size="small"
-        pagination={false}
         rowKey={(_, index) => String(index)}
         dataSource={rows}
         columns={columns.map((column) => ({

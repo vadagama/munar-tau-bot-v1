@@ -1,6 +1,5 @@
 import { Children, Fragment, isValidElement, type ComponentPropsWithoutRef, type CSSProperties, type Key, type ReactNode } from "react";
-import { Card as Surface, CardHeader, CardContent, CardTitle, CardAction } from "@munar/ui";
-import { Skeleton } from "./status";
+import { Card as Surface, CardHeader, CardContent, CardTitle, CardAction, LoadingPlaceholder } from "@munar/ui";
 
 type Gap = number | "small" | "middle" | "large";
 function pixels(value: Gap) {
@@ -49,7 +48,7 @@ export function Card({ title, extra, size, loading, styles, children, className 
       {extra && <CardAction>{extra}</CardAction>}
     </CardHeader>}
     <CardContent className="cabinet-card-body" style={styles?.body}>
-      {loading ? <Skeleton active /> : children}
+      {loading ? <LoadingPlaceholder /> : children}
     </CardContent>
   </Surface>;
 }

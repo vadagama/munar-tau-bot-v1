@@ -29,7 +29,7 @@ it("отмена хранит причину и один раз уведомля
   expect(canceled.cancel_reason).toBe("Вопрос уточняется");
   await cancelPoll(h.deps,actor,pollId,{expected_version:2,reason:"Вопрос уточняется"},"cancel");
   await expect(getPollResults(h.deps,actor,pollId)).rejects.toMatchObject({code:"NOT_FOUND"});
-  expect(h.s.notices).toHaveLength(1);expect(h.s.resultReads).toBe(0);
+  expect(h.s.notices.filter(n=>n.pollEvent==="canceled")).toHaveLength(1);expect(h.s.resultReads).toBe(0);
   expect(JSON.stringify(h.s.notices)).not.toContain("private_sat");
 });
 it("после срока отмена не подменяет завершение",async()=>{
@@ -40,6 +40,7 @@ it("после срока отмена не подменяет завершен�
 
 it("пересечение срока внутри транзакции отмены возвращает доменный отказ и откатывает записи",async()=>{
   const h=harness();await h.opened();h.s.cancelGuardError=true;
+  const expectedNotices=[...h.s.notices];
   await expect(cancelPoll(h.deps,actor,pollId,{expected_version:2,reason:"Поздняя отмена"},"race")).rejects.toMatchObject({code:"INVALID_TRANSITION"});
-  expect(h.s.poll!.state).toBe("open");expect(h.s.notices).toHaveLength(0);
+  expect(h.s.poll!.state).toBe("open");expect(h.s.notices).toEqual(expectedNotices);
 });
