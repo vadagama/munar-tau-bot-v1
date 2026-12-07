@@ -1,9 +1,10 @@
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { ListFilter } from "lucide-react";
 import { ArrowUpNarrowWide } from "lucide-react";
-import { PageSearch } from "../components/page-controls";
+import { PageSearch, TableSettings } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
+import { useTableColumns, type ConfigurableColumn } from "../components/table-columns";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import "./templates.css";
 import { useEffect, useRef, useState } from "react";
@@ -303,6 +304,27 @@ export function TemplatesPage() {
       previewRequest.current++;
     };
   }, [selected, ru, kk, buttonsRu, buttonsKk, example]);
+  const templateColumns: ConfigurableColumn<Template>[] = [
+    {
+      key: "title",
+      title: "Шаг / вариант сообщения",
+      render: (_, row) => <Button type="link" onClick={() => void open(row)}>{row.title}</Button>,
+    },
+    {
+      key: "status",
+      title: "Статус",
+      render: (_, row) => <Tag color={row.overridden ? "blue" : undefined}>
+        {row.overridden ? "Настроен" : "По умолчанию"}
+      </Tag>,
+    },
+    {
+      key: "date",
+      title: "Изменена",
+      dataIndex: ["active", "created_at"],
+      render: (_, row) => row.active ? formatDateTime(row.active.created_at) : "—",
+    },
+  ];
+  const catalog = useTableColumns("columns.template-catalog", templateColumns);
   if (!allowed) {
     return <Alert type="warning" message="Нет доступа к шаблонам" />;
   }
@@ -351,8 +373,7 @@ export function TemplatesPage() {
             {value:"date:desc",label:"Сначала недавно изменённые"},{value:"date:asc",label:"Сначала давно изменённые"},
           ]} />}
       </Space>}>
-
-
+      <TableSettings placement="page">{catalog.settings}</TableSettings>
       {error && !selected && <Alert type="error" message={error} showIcon />}
 
       <Collapse
@@ -382,7 +403,7 @@ export function TemplatesPage() {
                 key: scenario,
                 label: scenario,
                 children: (
-                  <ConfigurableTable storageKey={`columns.templates.${id}.${scenario}`} onMobileRowClick={row => void open(row)} settingsPlacement="inline" mobileSortPlacement="none"
+                  <ConfigurableTable onMobileRowClick={row => void open(row)} mobileSortPlacement="none"
                     size="small"
                     mobileRender={(row) => (
                       <div className="template-mobile-row">
@@ -399,37 +420,12 @@ export function TemplatesPage() {
                         </div>
                       </div>
                     )}
-                    pagination={false}
                     rowKey="key"
                     dataSource={filtered.filter((i) =>
                       i.section === id &&
                       (i.scenario ?? "Сообщения") === scenario
                     )}
-                    columns={[{
-                      title: "Шаг / вариант сообщения",
-                      render: (_, row) => (
-                        <Button
-                          type="link"
-                          onClick={() => void open(row)}
-                        >
-                          {row.title}
-                        </Button>
-                      ),
-                    }, {
-                      title: "Статус",
-                      render: (_, row) => (
-                        <Tag color={row.overridden ? "blue" : undefined}>
-                          {row.overridden ? "Настроен" : "По умолчанию"}
-                        </Tag>
-                      ),
-                    }, {
-                      title: "Изменена",
-                      dataIndex: ["active", "created_at"],
-                      render: (_, row) =>
-                        row.active
-                          ? formatDateTime(row.active.created_at)
-                          : "—",
-                    }]}
+                    columns={catalog.columns}
                   />
                 ),
               }))}
@@ -450,7 +446,7 @@ export function TemplatesPage() {
             setSelected(null);
           }
         }}
-        closable={!busy}
+        closeDisabled={busy}
         maskClosable={!busy}
       >
         {selected && (
@@ -552,7 +548,6 @@ export function TemplatesPage() {
                   ? (
                     <ConfigurableTable storageKey="columns.template-variables" settingsPlacement="inline" mobileSortPlacement="inline"
                       size="small"
-                      pagination={false}
                       rowKey="name"
                       dataSource={selected.variables}
                       columns={[

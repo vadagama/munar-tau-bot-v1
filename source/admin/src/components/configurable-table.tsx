@@ -4,13 +4,12 @@ import { createPortal } from "react-dom";
 import { Table, type TableProps } from "../interactive-ui";
 import { Select } from "../forms-ui";
 import { useMobile } from "../lib/use-mobile";
-import { FilterSortSummary, PageControlsContext } from "./page-controls";
-import { TableSettingsContext } from "./table-settings-context";
+import { FilterSortSummary, PageControlsContext, TableSettings } from "./page-controls";
 import { withColumnSorting } from "./table-sorting";
 import { useTableColumns, type ConfigurableColumn } from "./table-columns";
 
 type Props<T extends object> = Omit<TableProps<T>, "columns"> & {
-  storageKey: string;
+  storageKey?: string;
   mobileSortPlacement?: "page" | "inline" | "none";
   onMobileRowClick?: (record: T) => void;
   mobileRender?: (record: T) => ReactNode;
@@ -26,15 +25,9 @@ export function ConfigurableTable<T extends object>(props: Props<T>) {
 function ConfiguredTable<T extends object>({ storageKey, settingsPlacement = "inline", columns = [], mobileRender, onMobileRowClick, mobileSortPlacement = "page", ...props }: Props<T>) {
   const mobile = useMobile();
   const [sort, setSort] = useState<string>();
-  const host = useContext(TableSettingsContext);
   const controls = useContext(PageControlsContext);
   const sortId = useId();
   const registerSort = controls?.registerSort;
-  const register = host?.register;
-  const pageSettings = settingsPlacement === "page" && !!host && !mobile;
-  useEffect(() => {
-    if (pageSettings && register) return register();
-  }, [pageSettings, register]);
   const keyedColumns = columns.map((column, index) => {
     const dataIndex = "dataIndex" in column ? column.dataIndex : undefined;
     const key = column.key ?? (Array.isArray(dataIndex) ? dataIndex.join(".") : dataIndex)
@@ -43,7 +36,7 @@ function ConfiguredTable<T extends object>({ storageKey, settingsPlacement = "in
     return "children" in keyed ? keyed : withColumnSorting<T>(keyed);
   });
   const configured = useTableColumns<T>(storageKey, keyedColumns);
-  // Та же Table сохраняет пагинацию, загрузку, пустое состояние и обработчики строк.
+  // Та же Table сохраняет подгрузку, загрузку, пустое состояние и обработчики строк.
   // Мобильная запись не зависит от скрытых пользователем настольных колонок.
   const [sortIndex, direction] = sort?.split(":") ?? [];
   const selectedSort = sortIndex === undefined ? undefined : keyedColumns[Number(sortIndex)];
@@ -55,10 +48,7 @@ function ConfiguredTable<T extends object>({ storageKey, settingsPlacement = "in
     if (pageSort && registerSort) return registerSort(sortId);
   }, [pageSort, registerSort, sortId]);
   const sorting = mobileSortPlacement !== "none" && !!sortOptions.length && <Select prefix={<ArrowUpNarrowWide aria-hidden />} className="mobile-sort" aria-label="Сортировка списка" placeholder="Сортировка" allowClear
-    value={sort} onChange={next => {
-      setSort(next);
-      if (props.pagination) props.pagination.onChange?.(1, props.pagination.pageSize ?? props.pagination.defaultPageSize ?? 10);
-    }} options={sortOptions} />;
+    value={sort} onChange={setSort} options={sortOptions} />;
   if (mobile) return <>
     {pageSort ? controls.sortOwner === sortId && controls.sortTarget && createPortal(sorting, controls.sortTarget)
       : sorting && <details className="cabinet-page__compact-filters"><FilterSortSummary />{sorting}</details>}
@@ -83,16 +73,14 @@ function ConfiguredTable<T extends object>({ storageKey, settingsPlacement = "in
         const rendered = column.render ? column.render(value, record, index) : value;
         const content = rendered && typeof rendered === "object" && "children" in rendered && "props" in rendered
           ? rendered.children : rendered;
-        return <div key={String(column.key ?? i)}>
+        return <div key={String(column.key ?? i)} data-row-actions={column.rowActions || undefined}>
           {typeof column.title === "string" && column.title && <dt>{column.title}</dt>}
           <dd>{content as ReactNode ?? "—"}</dd>
         </div>;
       })}</dl> }]} />
   </>;
   return <>
-    {pageSettings
-      ? host.target && createPortal(configured.settings, host.target)
-      : <div className="table-settings-toolbar">{configured.settings}</div>}
+    {configured.settings && <TableSettings placement={settingsPlacement}>{configured.settings}</TableSettings>}
     <Table<T> {...props} columns={configured.columns} />
   </>;
 }

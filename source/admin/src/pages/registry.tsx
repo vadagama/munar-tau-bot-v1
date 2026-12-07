@@ -1,9 +1,13 @@
+import { sortBuildingOptions } from "../lib/building-options";
+import type { ConstructionPhase } from "../../../core/src/domains/registry/construction-phases";
+import { formatBuildingAddress, formatPremisesAddress } from "../../../core/src/locales/registry";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { mapBuildings, resolveMapBuilding } from "./estate-map/buildings";
 import { Link, useSearchParams } from "react-router-dom";
-import { ListFilter } from "lucide-react";
+import { ListFilter, Link2, Pencil, Trash2, Unlink } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
+import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
 import { RegistryFilters, EMPTY_REGISTRY_FILTERS, filterRegistryRows, type RegistryFilterValues, type RegistrySection } from "./registry-filters";
 import { ProcessOverview } from "../components/process-card";
 import { REGISTRATION_REVIEWER_ROLES } from "../components/process-guidance";
@@ -17,12 +21,12 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, Popconfirm } from "../interactive-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 
 type Row = Record<string, unknown>;
 type Entity = "buildings" | "premises" | "persons" | "connections";
-const CONSTRUCTION_PHASES = [1, 2, 3, 4, 5].map(value => ({ value, label: `${value}-я очередь` }));
 const KINDS = [
   { value: "apartment", label: "Квартира" },
   { value: "commercial", label: "Коммерческое помещение" },
@@ -82,6 +86,7 @@ const STATUS: Record<string, string> = {
   pending: "Не подтверждена",
   revoked: "Прекращена",
   archived: "Архив",
+  needs_clarification: "Уточнение",
 };
 const REGISTRATION_STATES: Record<string, string> = {
   approved: "Зарегистрирован", pending_review: "Ожидает проверки", need_clarification: "Нужны уточнения",
@@ -152,12 +157,23 @@ function DeleteBuildingModal({ row, onClose, onDeleted }: {
     </Modal>
   );
 }
-const residentAddress = (row: Row): string => [...new Set(linkedPremises(row).map(p =>
-  String(p.building_name ?? p.building_code ?? "—"),
-))].join(", ") || "Адрес не указан";
-const residentPremises = (row: Row): string => linkedPremises(row).map(p =>
-  `${String(p.building_name ?? p.building_code ?? "—")} · ${displayKind(p.kind)} ${p.number} · ${displayRole(p.role)}`,
-).join("; ") || "Помещения не привязаны";
+const residentPremisesAddress = (premise: Row) =>
+  formatPremisesAddress(premise.building_name ?? premise.building_code, premise.kind, premise.number);
+
+function ResidentPremises({ row }: { row: Row }) {
+  const links = linkedPremises(row);
+  if (!links.length) return <>Помещения не привязаны</>;
+  return <Space direction="vertical" size="small">
+    {links.map((premise, index) => (
+      <div key={`${premise.id}:${premise.role}:${index}`}>
+        <div>{residentPremisesAddress(premise)}</div>
+        <Typography.Text type="secondary">
+          {displayRole(premise.role)}{premise.status === "pending" ? " · Не подтверждена" : ""}
+        </Typography.Text>
+      </div>
+    ))}
+  </Space>;
+}
 // Удаление жителя = удаление его основной анкеты (ADR-16): доступ закрывается
 // необратимо, поэтому требуются основание и ключ идемпотентности; сервер ещё раз
 // проверяет полномочия и версию анкеты (registration.manage).
@@ -233,11 +249,13 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     [buildings, setBuildings] = useState<Row[]>([]),
     [premises, setPremises] = useState<Row[]>([]),
     [persons, setPersons] = useState<Row[]>([]);
+  const [phases, setPhases] = useState<ConstructionPhase[]>([]);
+  const phaseNames = new Map(phases.map(({ id, name }) => [id, name]));
+  const phaseName = (id: unknown) => id == null ? "Не указана" : phaseNames.get(Number(id)) ?? `${id}-я очередь`;
   const [residentSearch, setResidentSearch] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
   const [registrationState, setRegistrationState] = useState<string>();
   const [residentBuilding, setResidentBuilding] = useState<string>();
-  const [hasPremises, setHasPremises] = useState<string>();
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
   const [manualFilters, setFilters] = useState<RegistryFilterValues>(EMPTY_REGISTRY_FILTERS);
@@ -245,7 +263,6 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
   const corpus = mapBuildings.find(item => item.code === corpusCode);
   const mapBuildingId = resolveMapBuilding(corpus, buildings);
   const filters = corpusCode ? { ...manualFilters, building: mapBuildingId } : manualFilters;
-  const [page, setPage] = useState(1);
   const [form] = Form.useForm();
   const [recovery, setRecovery] = useState<Row | null>(null),
     [pending, setPending] = useState<Row[]>([]);
@@ -316,16 +333,47 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     setBusy(true);
     setError(null);
     try {
-      const [data, b, p, n] = await Promise.all([
+      const [data, b, p, n, connections, phaseList] = await Promise.all([
         apiFetch<{ items: Row[] }>(`/v1/registry/${users === "staff" ? "staff" : entity}`),
-        apiFetch<{ items: Row[] }>("/v1/registry/buildings"),
+        apiFetch<{ items: Row[] }>(users ? "/v1/registry/building-options" : "/v1/registry/buildings"),
         apiFetch<{ items: Row[] }>("/v1/registry/premises"),
-        apiFetch<{ items: Row[] }>("/v1/registry/persons"),
+        users === "residents" ? undefined : apiFetch<{ items: Row[] }>("/v1/registry/persons"),
+        users === "residents" ? apiFetch<{ items: Row[] }>("/v1/registry/connections") : undefined,
+        !users ? loadConstructionPhaseCatalog() : undefined,
       ]);
-      setRows(users === "residents" ? data.items.filter(row => !(row.staff_roles as string[] | undefined)?.length) : data.items);
+      const buildingIds = new Set(b.items.map(building => building.id));
+      const availablePremises = users ? p.items.filter(premise => buildingIds.has(premise.building_id)) : p.items;
+      if (users === "residents") {
+        const premisesById = new Map(availablePremises.map(premise => [premise.id, premise]));
+        const pendingByPerson = new Map<unknown, Row[]>();
+        // Подтверждённые связи приходят в карточке человека. Связь из реестра
+        // видна здесь, только когда её помещение тоже доступно пользователю.
+        for (const connection of connections?.items ?? []) {
+          if (connection.status !== "pending") continue;
+          const premise = premisesById.get(connection.premises_id);
+          if (!premise) continue;
+          const pending = pendingByPerson.get(connection.person_id) ?? [];
+          pending.push({ ...premise, role: connection.role, status: connection.status });
+          pendingByPerson.set(connection.person_id, pending);
+        }
+        setRows(data.items.filter(row => !(row.staff_roles as string[] | undefined)?.length).map(row => {
+          const linked = linkedPremises(row).filter(premise => buildingIds.has(premise.building_id));
+          const pending = (pendingByPerson.get(row.id) ?? []).filter(premise =>
+            !linked.some(existing => existing.id === premise.id && existing.role === premise.role)
+          );
+          return { ...row, linked_premises: [...linked, ...pending] };
+        }));
+      } else {
+        setRows(data.items);
+      }
+      const nextPhases = phaseList?.items ?? LEGACY_CONSTRUCTION_PHASES;
+      setPhases(nextPhases);
+      setFilters(current => typeof current.phase === "number" && !nextPhases.some(item => item.id === current.phase)
+        ? { ...current, phase: "all" }
+        : current);
       setBuildings(b.items);
-      setPremises(p.items);
-      setPersons(n.items);
+      setPremises(availablePremises);
+      setPersons(n?.items ?? data.items);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
@@ -404,42 +452,34 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     ? "Удалится дом вместе со всеми помещениями, связями, приглашениями и анкетами. Обращения сохранятся без привязки. Удаление недоступно при активных аварийных сигналах."
     : "Удалятся связи, приглашения и анкеты помещения. Обращения сохранятся без привязки.";
   const renderActions = (row: Row) => (
-        <Space wrap>
-          <Button onClick={() => open(row)}>Изменить</Button>
-          {entity === "connections" && ["active", "pending"].includes(String(row.status)) && (
-            <Button danger onClick={() => openUnlink(row)}>
-              Отвязать
-            </Button>
-          )}
-          {entity === "persons" && (
-            <Button onClick={() => void openRecovery(row)}>
-              Восстановить Telegram
-            </Button>
-          )}
-          {canDelete && entity === "buildings" && (
-            <Button danger onClick={() => setDeleteBuilding(row)}>
-              Удалить
-            </Button>
-          )}
-          {users === "residents" && Boolean(row.can_manage) && (
-            <Button danger onClick={() => setDeleteResident(row)}>
-              Удалить
-            </Button>
-          )}
-          {canDelete && entity === "premises" && (
-            <Popconfirm
-              title="Удалить без возможности восстановления?"
-              description={deleteHint}
-              okText="Удалить"
-              cancelText="Отмена"
-              okButtonProps={{ danger: true, loading: deleting === String(row.id) }}
-              onConfirm={() => void remove(row)}
-            >
-              <Button danger>Удалить</Button>
-            </Popconfirm>
-          )}
-        </Space>
-      );
+    <div className="ui-row-actions">
+      <RowActionButton label="Изменить" icon={Pencil} onClick={() => open(row)} />
+      {entity === "connections" && ["active", "pending"].includes(String(row.status)) && (
+        <RowActionButton label="Отвязать" icon={Unlink} danger onClick={() => openUnlink(row)} />
+      )}
+      {entity === "persons" && (
+        <RowActionButton label="Восстановить Telegram" icon={Link2} onClick={() => void openRecovery(row)} />
+      )}
+      {canDelete && entity === "buildings" && (
+        <RowActionButton label="Удалить" icon={Trash2} danger onClick={() => setDeleteBuilding(row)} />
+      )}
+      {users === "residents" && Boolean(row.can_manage) && (
+        <RowActionButton label="Удалить" icon={Trash2} danger onClick={() => setDeleteResident(row)} />
+      )}
+      {canDelete && entity === "premises" && (
+        <Popconfirm
+          title="Удалить без возможности восстановления?"
+          description={deleteHint}
+          okText="Удалить"
+          cancelText="Отмена"
+          okButtonProps={{ danger: true, loading: deleting === String(row.id) }}
+          onConfirm={() => void remove(row)}
+        >
+          <RowActionButton label="Удалить" icon={Trash2} danger />
+        </Popconfirm>
+      )}
+    </div>
+  );
   const columns = [
     ...(users === "staff" ? [{ title: "Роли", dataIndex: "staff_roles", render: (roles: string[]) => roles.map(role => ROLE_LABELS[role] ?? role).join(", ") }] : []),
     ...keys.filter(key => entity !== "premises" || !["entrance", "floor"].includes(key)).map((key) => ({
@@ -448,9 +488,11 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
       key,
       render: (v: unknown, row: Row) =>
         key === "construction_phase" ? (
-          v == null ? "Не указана" : `${v}-я очередь`
+          phaseName(v)
+        ) : key === "name" && entity === "buildings" ? (
+          formatBuildingAddress(v ?? row.code)
         ) : key === "building_code" ? (
-          String(row.building_name ?? v ?? "—")
+          formatBuildingAddress(row.building_name ?? v ?? "—")
         ) : key === "kind" ? (
           displayKind(v)
         ) : key === "role" ? (
@@ -468,14 +510,14 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         ),
     })),
     ...(users === "residents" ? [
-      { title: "Адрес", key: "address", render: (_: unknown, row: Row) => residentAddress(row) },
       { title: "Статус регистрации", key: "registration_state", dataIndex: "registration_state",
         render: (value: unknown) => <Tag>{REGISTRATION_STATES[String(value ?? "none")] ?? String(value)}</Tag> },
-      { title: "Привязанные помещения", key: "linked_premises", render: (_: unknown, row: Row) => residentPremises(row) },
+      { title: "Привязанные помещения", key: "linked_premises", render: (_: unknown, row: Row) => <ResidentPremises row={row} /> },
     ] : []),
     {
       title: "Действия",
       key: "actions",
+      rowActions: true as const,
       render: (_: unknown, row: Row) => renderActions(row),
     },
   ];
@@ -496,17 +538,18 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     const person = personById.get(row.person_id);
     return { ...row, building_code: row.building_code ?? building?.name ?? building?.code,
       building_name: building?.name, construction_phase: row.construction_phase ?? building?.construction_phase,
+      construction_phase_name: phaseName(row.construction_phase ?? building?.construction_phase),
       phone_e164: row.phone_e164 ?? person?.phone_e164 };
   });
   const visibleRows = users === "residents" ? rows.filter(row => {
     const links = linkedPremises(row);
     const search = residentSearch.trim().toLocaleLowerCase("ru-RU");
-    const searchable = [row.full_name, row.phone_e164, row.telegram_username ? `@${row.telegram_username}` : "", residentAddress(row), residentPremises(row)].join(" ").toLocaleLowerCase("ru-RU");
+    const searchable = [row.full_name, row.phone_e164, row.telegram_username ? `@${row.telegram_username}` : "",
+      ...links.flatMap(premise => [residentPremisesAddress(premise), displayRole(premise.role)])].join(" ").toLocaleLowerCase("ru-RU");
     const date = row.registered_at ? new Date(String(row.registered_at)).toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" }) : "";
     return (!search || searchable.includes(search))
       && (!registrationState || (row.registration_state ?? "none") === registrationState)
       && (!residentBuilding || links.some(p => p.building_id === residentBuilding))
-      && (!hasPremises || (hasPremises === "yes" ? links.length > 0 : links.length === 0))
       && (!registeredFrom || !!date && date >= registeredFrom)
       && (!registeredTo || !!date && date <= registeredTo);
   }) : users === "staff" ? rows.filter(row => {
@@ -523,24 +566,20 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
       actions={users !== "staff" ? <Button type="primary" onClick={() => open(null)}>Добавить запись</Button> : null}
       filters={users === "residents" ? <Space wrap>
         <PageSearch aria-label="Поиск жителей" placeholder="ФИО, телефон, Telegram или адрес" value={residentSearch}
-          onChange={e => setResidentSearch(e.target.value)} style={{ width: 280 }} />
+          onChange={e => setResidentSearch(e.target.value)} />
         <Select prefix={<ListFilter aria-hidden />} aria-label="Статус регистрации" placeholder="Все статусы" allowClear value={registrationState}
           onChange={setRegistrationState} style={{ width: 230 }}
           options={Object.entries(REGISTRATION_STATES).map(([value, label]) => ({ value, label }))} />
         <Select prefix={<ListFilter aria-hidden />} aria-label="Фильтр по зданию" placeholder="Все здания" allowClear showSearch optionFilterProp="label"
           value={residentBuilding} onChange={setResidentBuilding} style={{ width: 210 }}
-          options={options(buildings, b => String(b.name || b.code))} />
-        <Select prefix={<ListFilter aria-hidden />} aria-label="Наличие помещений" placeholder="Все привязки" allowClear value={hasPremises}
-          onChange={setHasPremises} style={{ width: 220 }} options={[
-            { value: "yes", label: "Есть помещения" }, { value: "no", label: "Без помещений" },
-          ]} />
+          options={sortBuildingOptions(options(buildings, b => String(b.name || b.code)))} />
         <FilterDate label="Период регистрации с" value={registeredFrom}
-          onChange={e => setRegisteredFrom(e.target.value)} style={{ width: 155 }} />
+          onChange={setRegisteredFrom} />
         <FilterDate label="Период регистрации по" value={registeredTo}
-          onChange={e => setRegisteredTo(e.target.value)} style={{ width: 155 }} />
+          onChange={setRegisteredTo} />
       </Space> : users === "staff" ? <Space wrap>
         <PageSearch aria-label="Поиск сотрудников" placeholder="ФИО, телефон, Telegram или роль" value={staffSearch}
-          onChange={e => setStaffSearch(e.target.value)} style={{ width: 320 }} />
+          onChange={e => setStaffSearch(e.target.value)} />
       </Space> : !users && <RegistryFilters section={section} values={filters}
         onChange={values => {
           if (corpusCode && values.building !== filters.building) {
@@ -549,8 +588,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
             setEntityQuery(next, { replace: true });
           }
           setFilters(values);
-          setPage(1);
-        }} buildings={buildings} kinds={KINDS} roles={ROLES} statuses={STATUS} />}>
+        }} buildings={buildings} kinds={KINDS} roles={ROLES} statuses={STATUS} phases={phases} />}>
 
       {corpusCode && !busy && !error && !mapBuildingId && <Alert type="info" showIcon
         message={`Корпус ${corpus?.address || corpusCode}: нет однозначного соответствия в доступном реестре зданий.`} />}
@@ -570,19 +608,19 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         dataSource={visibleRows}
         columns={columns}
         mobileRender={row => <div className="mobile-summary">
-          <Typography.Text strong>{String(row.full_name ?? row.name ?? `${row.building_name ?? row.building_code ?? ""} · ${displayKind(row.kind)} ${row.number ?? ""}`)}</Typography.Text>
+          <Typography.Text strong>{String(row.full_name ?? row.name ?? formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number))}</Typography.Text>
           {users === "residents" && <Tag>{REGISTRATION_STATES[String(row.registration_state ?? "none")] ?? String(row.registration_state)}</Tag>}
           {row.phone_e164 != null && <div>{String(row.phone_e164)}</div>}
           {row.telegram_username != null && <TelegramHandle username={row.telegram_username} />}
-          {users === "residents" && <div>{linkedPremises(row).length ? linkedPremises(row).map((p, i) => <div key={String(p.id ?? i)}>{String(p.building_name ?? p.building_code ?? "—")} · {displayKind(p.kind)} {String(p.number)} · {displayRole(p.role)}</div>) : "Помещения не привязаны"}</div>}
+          {users === "residents" && <ResidentPremises row={row} />}
           {row.comment ? <Typography.Paragraph>{String(row.comment)}</Typography.Paragraph> : null}
-          {entity === "buildings" && <Typography.Text type="secondary">{row.construction_phase == null ? "Очередь не указана" : `${row.construction_phase}-я очередь`}</Typography.Text>}
-          {entity === "connections" && <><div>{String(row.building_name ?? row.building_code ?? "")} · {displayKind(row.kind)} {String(row.number ?? "")}</div><div>{displayRole(row.role)} · {displayBasis(row.basis)}</div><Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text></>}
+          {entity === "buildings" && <Typography.Text type="secondary">{row.construction_phase == null ? "Очередь не указана" : phaseName(row.construction_phase)}</Typography.Text>}
+          {entity === "connections" && <><div>{formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number)}</div><div>{displayRole(row.role)} · {displayBasis(row.basis)}</div><Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text></>}
           {users !== "residents" && row.status != null && <div><Tag>{STATUS[String(row.status)] ?? String(row.status)}</Tag></div>}
           <div className="mobile-summary__actions">{renderActions(row)}</div>
         </div>}
         scroll={{ x: users === "residents" ? 1500 : 900 }}
-        pagination={{ pageSize: 20, showSizeChanger: true, ...(!users ? { current: page, onChange: setPage } : {}) }}
+        batchSize={20}
         locale={{ emptyText: rows.length ? "По выбранным условиям ничего не найдено" : "Записей пока нет" }}
       />
       {deleteBuilding && (
@@ -605,7 +643,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
           <Form form={unlinkForm} layout="vertical" onFinish={() => void submitUnlink()}>
             <Typography.Paragraph>
               Прекратить привязку «{String(unlink.full_name ?? "")}» к помещению
-              {" "}{String(unlink.building_code ?? "—")} · {displayKind(unlink.kind)} {String(unlink.number ?? "")}?
+              {" "}{formatPremisesAddress(unlink.building_name ?? unlink.building_code, unlink.kind, unlink.number)}?
               Пользователь потеряет доступ к помещению, получит уведомление, а действие сохранится в журнале.
             </Typography.Paragraph>
             {unlink.role === "owner" && (
@@ -653,7 +691,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
             <>
               {field("name")}
               <Form.Item name="construction_phase" label={LABELS.construction_phase}>
-                <Select allowClear placeholder="Не указана" options={CONSTRUCTION_PHASES} />
+                <Select allowClear placeholder="Не указана" options={phases.map(({ id, name }) => ({ value: id, label: name }))} />
               </Form.Item>
             </>
           )}
@@ -664,7 +702,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
                 label="Здание"
                 rules={[{ required: true }]}
               >
-                <Select options={options(buildings, (r) => String(r.name || r.code))} />
+                <Select options={sortBuildingOptions(options(buildings, b => String(b.name || b.code)))} />
               </Form.Item>
               <Form.Item
                 name="kind"
@@ -699,7 +737,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
                       options={options(
                         premises,
                         (r) =>
-                          `${r.building_name || r.building_code} · ${displayKind(r.kind)} ${r.number}`,
+                          formatPremisesAddress(r.building_name || r.building_code, r.kind, r.number),
                       )}
                     />
                   </Form.Item>
@@ -735,7 +773,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
                   options={options(
                     premises,
                     (r) =>
-                      `${r.building_name || r.building_code} · ${displayKind(r.kind)} ${r.number}`,
+                      formatPremisesAddress(r.building_name || r.building_code, r.kind, r.number),
                   )}
                 />
               </Form.Item>
@@ -764,7 +802,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
               <Form.Item name="status" label="Состояние">
                 <Select
                   options={Object.entries(STATUS)
-                    .filter(([v]) => v !== "archived")
+                    .filter(([v]) => v !== "archived" && v !== "needs_clarification")
                     .map(([value, label]) => ({ value, label }))}
                 />
               </Form.Item>

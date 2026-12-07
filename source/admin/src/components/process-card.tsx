@@ -8,18 +8,20 @@ import type { ProcessGuidance } from "./process-guidance";
 import { formatDateTime } from "../lib/format-date";
 import "./process-card.css";
 
-export function ProcessOverview({ guidance, state, due, dueLabel = "Срок", participant, participantLabel = "Ответственный", children }: {
- guidance: ProcessGuidance; state?: string; due?: unknown; dueLabel?: string; participant?: string | null; participantLabel?: string; children?: ReactNode;
+export function ProcessOverview({ guidance, state, due, dueLabel = "Срок", participant, participantLabel = "Ответственный", showWaitingFor = true, children }: {
+ guidance: ProcessGuidance; state?: string; due?: unknown; dueLabel?: string; participant?: string | null; participantLabel?: string; showWaitingFor?: boolean; children?: ReactNode;
 }) {
  const date = due ? new Date(String(due)) : null;
+ const deadline = date && !Number.isNaN(date.getTime()) ? formatDateTime(date) : null;
  return <section aria-label="Сейчас по процессу" className="process-overview">
   <div className="process-overview__heading"><h3>Сейчас по процессу</h3>{state && <Badge variant="secondary">{state}</Badge>}</div>
   <strong>{guidance.title}</strong>
   <p>{guidance.description}</p>
   {participant && <span>{participantLabel}: {participant}</span>}
-  <div className="flex flex-wrap gap-4"><span className="text-muted-foreground">Кто действует дальше: {guidance.waitingFor}</span>
-   {date && !Number.isNaN(date.getTime()) && <span>{dueLabel}: {formatDateTime(date)} (Алматы)</span>}
-  </div>
+  {(showWaitingFor || deadline) && <div className="flex flex-wrap gap-4">
+   {showWaitingFor && <span className="text-muted-foreground">Кто действует дальше: {guidance.waitingFor}</span>}
+   {deadline && <span>{dueLabel}: {deadline} (Алматы)</span>}
+  </div>}
   {children}
  </section>;
 }

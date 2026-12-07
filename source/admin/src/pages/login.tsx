@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@munar/ui";
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, LoadingPlaceholder } from "@munar/ui";
 import { useEffect, useState } from "react";
 import { useLogin } from "@refinedev/core";
 import { useNavigate } from "react-router-dom";
@@ -22,7 +22,7 @@ export function LoginPage() {
   // (error_description) не показываем — только общее сообщение.
   const [hasCallbackError] = useState(() => getAuthCallbackError() !== null);
   // Возврат из Telegram получен (?code=... в URL при загрузке): пока идёт
-  // обмен кода — показываем «Завершаем вход», по результату — уводим в
+  // обмен кода — показываем плейсхолдер, по результату — уводим в
   // кабинет или показываем ошибку обмена.
   const [finishing, setFinishing] = useState(() => appEnv.configured && hadPkceCodeAtLoad());
   // Обмен кода провалился — сеанс не создан (supabase-js глушит ошибку в консоль).
@@ -97,7 +97,7 @@ export function LoginPage() {
           {(error || exchangeFailed || hasCallbackError) && <Alert variant="destructive">
             <AlertDescription>{error || "Не удалось завершить вход. Попробуйте войти через Telegram ещё раз."}</AlertDescription>
           </Alert>}
-          {finishing && !exchangeFailed ? <p role="status">Завершаем вход…</p> :
+          {finishing && !exchangeFailed ? <LoadingPlaceholder label="Завершаем вход" compact /> :
             <Button disabled={!appEnv.configured || isLoading} aria-busy={isLoading} onClick={handleLogin}>
               Войти через Telegram
             </Button>}

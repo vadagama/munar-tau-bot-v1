@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TemplatesPage } from "./templates";
@@ -45,6 +46,22 @@ const row = {
   active: null,
   overridden: false,
 };
+it("настройка в строке поиска управляет колонками всех секций каталога", async () => {
+  localStorage.removeItem("columns.template-catalog");
+  vi.mocked(apiFetch).mockResolvedValue({ items: [
+    row,
+    { ...row, key: "help.start", title: "Начало работы", section: "help" },
+  ] });
+  render(<TemplatesPage />);
+  expect(await screen.findAllByRole("columnheader", { name: "Статус" })).toHaveLength(2);
+  const toolbar = screen.getByRole("search", { name: "Фильтры страницы" });
+  expect(screen.getAllByRole("button", { name: "Колонки" })).toHaveLength(1);
+  fireEvent.click(within(toolbar).getByRole("button", { name: "Колонки" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Статус" }));
+  expect(screen.queryByRole("columnheader", { name: "Статус" })).not.toBeInTheDocument();
+  localStorage.removeItem("columns.template-catalog");
+});
+
 it("сохраняет пару языков с причиной и исходной версией", async () => {
   vi.mocked(apiFetch).mockImplementation(async (path) =>
     path.endsWith("/versions") ? { items: [] } : { items: [row] }

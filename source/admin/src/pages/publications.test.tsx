@@ -2,12 +2,167 @@ import { getButton,findButton } from "../test/buttons";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicationsPage } from "./publications";
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("../lib/api", async importOriginal => ({
+  ...await importOriginal<typeof import("../lib/api")>(), apiFetch: vi.fn(),
+}));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["chairman"], identity: { id: "person" } }) }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const card = { id: "pub", title: "Сентябрь", body: "Отчёт", kind: "financial_report", state: "pending_approval", version: 3, financial_versions: [], can_manage: true, can_approve: true };
+it.each([false, true])("создаёт объявление и выбирает аудиторию по очереди или всеми домами (старый API: %s)", async legacy => {
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (options?.method) return { id: "pub" };
+    if (legacy && ["/v1/registry/building-options", "/v1/registry/phases"].includes(path)) {
+      throw new ApiClientError("NOT_FOUND", "Маршрут не найден", 404);
+    }
+    if (path === "/v1/registry/phases") return { items: [{ id: 3, name: "3-я очередь" }] };
+    if (path === (legacy ? "/v1/registry/buildings" : "/v1/registry/building-options")) return { items: [
+      { id: "phase-house", code: "Дом 1", construction_phase: 3 },
+      { id: "other-house", code: "Дом 2", construction_phase: null },
+    ] };
+    if (path === "/v1/incidents/context") return { persons: [] };
+    return { items: [], has_more: false };
+  });
+  render(<PublicationsPage />);
+  fireEvent.click(getButton("Создать публикацию"));
+  const editor = within(await screen.findByRole("region", { name: "Новая публикация" }));
+  const phase = await editor.findByRole("button", { name: "3-я очередь" });
+  expect(editor.queryByText("Маршрут не найден")).not.toBeInTheDocument();
+  const all = editor.getByRole("button", { name: "Все" });
+  expect(editor.queryByText(/Сообщение о взносах/)).not.toBeInTheDocument();
+  fireEvent.click(phase);
+  expect(phase).toHaveAttribute("aria-pressed", "true");
+  expect(editor.getByText("Дом 1")).toBeInTheDocument();
+  expect(editor.queryByText("Дом 2")).not.toBeInTheDocument();
+  fireEvent.click(all);
+  expect(all).toHaveAttribute("aria-pressed", "true");
+  expect(editor.getByText("Дом 2")).toBeInTheDocument();
+  fireEvent.change(editor.getByLabelText("Название"), { target: { value: "Объявление" } });
+  fireEvent.change(editor.getByLabelText("Текст для жителей"), { target: { value: "Текст объявления" } });
+  fireEvent.click(getButton("Создать публикацию", editor));
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/publications", expect.objectContaining({
+    method: "POST", body: expect.objectContaining({ building_ids: ["phase-house", "other-house"], requires_document: false }),
+  })));
+});
+it("создаёт самостоятельный отчёт с фото и документом, повторяя загрузку без нового черновика", async () => {
+  vi.stubGlobal("URL", class extends URL {
+    static override createObjectURL() { return "blob:preview"; }
+    static override revokeObjectURL() {}
+  });
+  let failedUpload = false;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/registry/building-options") return { items: [{ id: "house", code: "Дом 1" }] };
+    if (path === "/v1/incidents/context") return { persons: [] };
+    if (path === "/v1/publications" && options?.method === "POST") return { id: "pub" };
+    if (path === "/v1/publications/pub") return { id: "pub", title: "Отчёт о работе", kind: "work_report", state: "draft" };
+    if (path === "/v1/files/upload-url") {
+      return { attachment_id: (options?.body as { filename: string }).filename.replace(/\.[^.]+$/, "") };
+    }
+    if (path === "/v1/files/pdf/upload" && !failedUpload) {
+      failedUpload = true;
+      throw new Error("Тестовый сбой");
+    }
+    return { items: [] };
+  });
+  render(<PublicationsPage />);
+  fireEvent.click(getButton("Создать публикацию"));
+  const editor = within(await screen.findByRole("region", { name: "Новая публикация" }));
+  await vi.waitFor(() => expect(editor.getByRole("button", { name: "Все" })).toBeEnabled());
+  fireEvent.mouseDown(editor.getByLabelText("Вид"));
+  fireEvent.click(await screen.findByText("Отчёт о работе"));
+  fireEvent.click(editor.getByRole("button", { name: "Все" }));
+  expect(editor.queryByText("Добавить документ-основание")).toBeNull();
+  expect(editor.queryByText("Принятая общая работа")).toBeNull();
+  expect(editor.queryByLabelText("Название")).toBeNull();
+  const input = editor.getByRole("button", { name: "Добавить фото или документы" }).parentElement!.querySelector("input")!;
+  fireEvent.change(input, { target: { files: [
+    new File(["image"], "photo.png", { type: "image/png" }),
+    new File(["document"], "pdf.pdf", { type: "application/pdf" }),
+    ...Array.from({ length: 10 }, (_file, i) => new File(["document"], `attachment-${i}.pdf`, { type: "application/pdf" })),
+  ] } });
+  expect(within(editor.getByRole("list", { name: "Файлы отчёта" })).getAllByRole("listitem")).toHaveLength(12);
+  expect(editor.getByRole("button", { name: "Добавить фото или документы" })).toBeEnabled();
+  fireEvent.click(editor.getByRole("button", { name: "Открыть фото photo.png" }));
+  const preview = screen.getByRole("dialog", { name: "photo.png" });
+  expect(within(preview).getByRole("img")).toHaveAttribute("src", "blob:preview");
+  fireEvent.click(within(preview).getByRole("button", { name: "Закрыть" }));
+  fireEvent.click(editor.getByRole("button", { name: "Создать публикацию" }));
+  await editor.findByText(/Черновик сохранён/);
+  fireEvent.click(editor.getByRole("button", { name: "Повторить сохранение" }));
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/files/attachment-9/complete", { method: "POST" }));
+  const creates = vi.mocked(apiFetch).mock.calls.filter(([path, options]) => path === "/v1/publications" && options?.method === "POST");
+  expect(creates).toHaveLength(1);
+  expect(creates[0]?.[1]?.body).toMatchObject({ kind: "work_report", building_ids: ["house"], requires_document: false });
+  expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/v1/files/photo/complete")).toHaveLength(1);
+});
+
+it("удаляет черновик только после отдельного подтверждения и закрывает карточку", async () => {
+  const draft = { id: "draft", title: "Черновик объявления", kind: "announcement", state: "draft", version: 3, can_delete: true };
+  let deleted = false;
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/publications") return { items: deleted ? [] : [draft] };
+    if (path === "/v1/publications/draft/transitions") { deleted = true; return { ...draft, state: "deleted" }; }
+    return draft;
+  });
+  render(<PublicationsPage />);
+  fireEvent.click(await findButton(draft.title));
+  fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
+  const confirm = within(await screen.findByRole("region", { name: "Удалить черновик" }));
+  expect(deleted).toBe(false);
+  fireEvent.click(confirm.getByRole("button", { name: "Удалить черновик" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: draft.title })).toBeNull();
+  expect(apiFetch).toHaveBeenCalledWith("/v1/publications/draft/transitions", expect.objectContaining({
+    method: "POST", body: { action: "delete", expected_version: 3 }, idempotencyKey: expect.any(String),
+  }));
+});
+
+it("переводит публикацию в архив без поля причины", async () => {
+  const publication = { id: "released", title: "Опубликованное объявление", kind: "announcement", state: "published", version: 3 };
+  vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/publications" ? { items: [publication] } : publication);
+  render(<PublicationsPage />);
+  fireEvent.click(await findButton(publication.title));
+  fireEvent.click(await screen.findByRole("button", { name: "В архив" }));
+  const panel = within(await screen.findByRole("region", { name: "В архив" }));
+  expect(panel.queryByRole("textbox")).toBeNull();
+  fireEvent.click(panel.getByRole("button", { name: "В архив" }));
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/publications/released/transitions", expect.objectContaining({
+    method: "POST", body: { action: "archive", expected_version: 3 },
+  })));
+});
+
+it("показывает миниатюру фотографии и плитку документа в сохранённом отчёте", async () => {
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true }] as IntersectionObserverEntry[], this as unknown as IntersectionObserver); }
+    disconnect() {}
+  });
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const report = { id: "report", title: "Отчёт о работе", body: "Ремонт завершён", kind: "work_report", state: "draft", files: [
+    { id: "photo", filename: "photo.png", mime: "image/png" },
+    { id: "doc", filename: "act.pdf", mime: "application/pdf" },
+  ] };
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/publications") return { items: [report] };
+    if (path === "/v1/publications/report/files/photo/url") return { url: "https://example.test/photo.png" };
+    if (path === "/v1/publications/report/files/doc/url") return { url: "https://example.test/act.pdf" };
+    return report;
+  });
+  render(<PublicationsPage />);
+  fireEvent.click(await findButton("Отчёт о работе"));
+  const gallery = within(await screen.findByRole("list", { name: "Вложения публикации" }));
+  const photo = gallery.getByRole("button", { name: "Открыть фото photo.png" });
+  await vi.waitFor(() => expect(photo.querySelector("img")).toHaveAttribute("src", "https://example.test/photo.png"));
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/publications/report/files/doc/url");
+  fireEvent.click(photo);
+  const preview = within(await screen.findByRole("dialog", { name: "photo.png" }));
+  expect(preview.getByRole("img", { name: "photo.png" })).toBeVisible();
+  fireEvent.click(preview.getByRole("button", { name: "Закрыть" }));
+  fireEvent.click(gallery.getByRole("button", { name: "Открыть файл act.pdf" }));
+  await vi.waitFor(() => expect(open).toHaveBeenCalledWith("https://example.test/act.pdf", "_blank", "noopener,noreferrer"));
+});
+
 it("собирает финансовый выпуск из обязанности и выбранных проверенных версий", async () => {
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (options?.method) return { id: "pub" };
@@ -15,7 +170,7 @@ it("собирает финансовый выпуск из обязанност
     if (path === "/v1/documents/version-options") return { items: [{ id: "report", document_id: "doc-report", title: "Основной отчёт", kind: "financial_report", audience: "owner", version: 1, signed: true }, { id: "basis", document_id: "doc-basis", title: "Решение совета", kind: "decision_basis", audience: "finance", version: 1, signed: true }], has_more: false };
     if (path === "/v1/financial-obligations") return { items: [{ id: "duty", publication_id: null, period_from: "2026-09-01", period_to: "2026-09-30" }], has_more: false };
     if (path === "/v1/financial-obligations/duty") return { id: "duty", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: ["house"], rule_snapshot: { definition: { form_description: "Форма за сентябрь", report_signed_required: true, required_agreements: [{ code: "council", label: "Решение совета", kind: "decision_basis", signed_required: true }] } } };
-    if (path === "/v1/registry/buildings") return { items: [{ id: "house", code: "Дом 1" }] };
+    if (path === "/v1/registry/building-options") return { items: [{ id: "house", code: "Дом 1" }] };
     if (path === "/v1/common-works") return { items: [] };
     if (path === "/v1/incidents/context") return { persons: [] };
     return card;
@@ -77,7 +232,7 @@ it("редактирование обычной публикации восст�
     if (request?.method) return ordinary;
     if (path === "/v1/publications") return { items: [ordinary] };
     if (path === "/v1/publications/pub") return ordinary;
-    if (path === "/v1/registry/buildings") return { items: [{ id: "house", code: "Дом 1" }] };
+    if (path === "/v1/registry/building-options") return { items: [{ id: "house", code: "Дом 1" }] };
     if (path === "/v1/incidents/context") return { persons: [] };
     return { items: [], has_more: false };
  });
@@ -103,7 +258,7 @@ it("недействительное закреплённое основание
     if (request?.method) return ordinary;
     if (path === "/v1/publications") return { items: [ordinary] };
     if (path === "/v1/publications/pub") return ordinary;
-    if (path === "/v1/registry/buildings") return { items: [{ id: "house", code: "Дом 1" }] };
+    if (path === "/v1/registry/building-options") return { items: [{ id: "house", code: "Дом 1" }] };
     if (path === "/v1/documents/version-options") return { items: [{ id: "new", document_id: "doc-new", title: "Новое основание", version: 2 }], has_more: false };
     if (path === "/v1/incidents/context") return { persons: [] };
     return { items: [], has_more: false };

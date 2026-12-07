@@ -86,13 +86,15 @@ it("Telegram-имя в таблицах жителей и сотрудников
   expect(screen.getByText("По выбранным условиям ничего не найдено")).toBeInTheDocument();
 });
 
+const constructionPhases = [1, 2, 3, 4, 5].map(id => ({ id, name: `${id}-я очередь` }));
+
 it("фильтрует здания по очереди, отсутствию очереди и возвращает все", async () => {
   const buildings = [
     { id: "b1", code: "ДОМ-1", name: "ДОМ-1", construction_phase: 1 },
     { id: "b2", code: "ДОМ-2", name: "ДОМ-2", construction_phase: 2 },
     { id: "b3", code: "ДОМ-3", name: "ДОМ-3", construction_phase: null },
   ];
-  vi.mocked(apiFetch).mockImplementation(async path => ({ items: path.endsWith("/buildings") ? buildings : [] }));
+  vi.mocked(apiFetch).mockImplementation(async path => ({ items: path.endsWith("/buildings") ? buildings : path.endsWith("/phases") ? constructionPhases : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="buildings" /></MemoryRouter>);
   expect(await screen.findByText("ДОМ-3")).toBeInTheDocument();
   const select = screen.getByRole("combobox", { name: "Фильтр по очереди строительства" });
@@ -112,8 +114,9 @@ it("фильтрует здания по очереди, отсутствию о
 });
 
 it("сохраняет выбранную очередь здания и явное отсутствие очереди", async () => {
-  vi.mocked(apiFetch).mockResolvedValue({ items: [] });
+  vi.mocked(apiFetch).mockImplementation(async path => ({ items: path.endsWith("/phases") ? constructionPhases : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="buildings" /></MemoryRouter>);
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/phases"));
   fireEvent.click(screen.getByText("Добавить запись", {selector:"button > span"}));
   // Поля выбираются по связанной метке с selector=input: одноимённые
   // сортируемые заголовки таблицы не участвуют в поиске формы.
@@ -139,7 +142,11 @@ it("очистка очереди существующего здания отп
   vi.mocked(apiFetch).mockImplementation(async path => ({ items: path.endsWith("/buildings")
     ? [{ id: "b1", code: "ДОМ-1", name: "ДОМ-1", construction_phase: 3 }] : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="buildings" /></MemoryRouter>);
-  fireEvent.click(await screen.findByText("Изменить", {selector:"button > span"}));
+  const editButton = await screen.findByRole("button", { name: "Изменить" });
+  expect(editButton.closest("td")).toHaveAttribute("data-row-actions", "true");
+  expect(editButton.textContent).toBe("");
+  expect(editButton.querySelector("svg")).not.toBeNull();
+  fireEvent.click(editButton);
   fireEvent.change(screen.getByLabelText("Название", {selector:"input"}), { target: { value: "ДОМ-ИЗМЕНЁН" } });
   const phase = screen.getByLabelText("Очередь строительства", {selector:"input"});
   fireEvent.mouseDown(phase.closest(".field-select")!.querySelector(".field-select-clear")!);
@@ -204,19 +211,35 @@ async function renderResidentDirectory() {
       linked_premises: [{ id: "p1", building_id: "b1", building_code: "107-1", building_name: "Улица Мира, 107/1", kind: "apartment", number: "4", role: "owner" }] },
     { id: "r2", full_name: "Борис Петров", registration_state: "pending_review", registered_at: "2026-10-19T08:00:00Z", linked_premises: [] },
     { id: "r3", full_name: "Вера Иванова", registration_state: null, registered_at: null, linked_premises: [] },
-  ] : path.endsWith("/buildings") ? [{ id: "b1", code: "107-1", name: "Улица Мира, 107/1" }] : [] }));
+  ] : path.endsWith("/building-options") ? [{ id: "b1", code: "107-1", name: "Улица Мира, 107/1" }] : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage users="residents" /></MemoryRouter>);
   expect(await screen.findByText("Анна Соколова")).toBeInTheDocument();
 }
 
-it("жители: адрес, статус основной анкеты и привязанные помещения", async () => {
+it("жители: статус основной анкеты и адрес в привязанных помещениях", async () => {
   await renderResidentDirectory();
-  expect(screen.getByRole("columnheader", { name: /Адрес/ })).toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: /^Адрес/ })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: /Статус регистрации/ })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: /Привязанные помещения/ })).toBeInTheDocument();
-  expect(screen.getByText("Улица Мира, 107/1")).toBeInTheDocument();
-  expect(screen.getByText("Улица Мира, 107/1 · Квартира 4 · Собственник")).toBeInTheDocument();
+  expect(screen.getByText("Улица Мира, 107/1, квартира 4")).toBeInTheDocument();
+  expect(screen.getByText("Собственник")).toBeInTheDocument();
   expect(screen.getByText("Нет анкеты")).toBeInTheDocument();
+});
+
+it("жители: показывает неподтверждённую привязку с адресом, скрывает отозванную связь", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => ({ items:
+    path.endsWith("/persons") ? [{ id: "r1", full_name: "Анна Соколова", linked_premises: [] }] :
+    path.endsWith("/connections") ? [
+      { person_id: "r1", premises_id: "p1", role: "owner", status: "pending" },
+      { person_id: "r1", premises_id: "p2", role: "owner", status: "revoked" },
+    ] : path.endsWith("/building-options") ? [{ id: "b1" }] : path.endsWith("/premises") ? [
+      { id: "p1", building_id: "b1", building_name: "100/13 к.1", kind: "apartment", number: "10" },
+      { id: "p2", building_id: "b1", building_name: "100/13 к.1", kind: "apartment", number: "11" },
+    ] : [] }));
+  render(<MemoryRouter><RegistryPage users="residents" /></MemoryRouter>);
+  expect(await screen.findByText("100/13 корпус 1, квартира 10")).toBeInTheDocument();
+  expect(screen.getByText("Собственник · Не подтверждена")).toBeInTheDocument();
+  expect(screen.queryByText("100/13 корпус 1, квартира 11")).not.toBeInTheDocument();
 });
 
 it("жители: автоматический поиск по ФИО, телефону, адресу и помещению", async () => {
@@ -230,19 +253,17 @@ it("жители: автоматический поиск по ФИО, теле�
   expect(screen.queryByRole("button", { name: "Применить" })).not.toBeInTheDocument();
 });
 
-it("жители: фильтры наличия помещений, здания и регистрации сочетаются", async () => {
+it("жители: фильтры здания и регистрации сочетаются, фильтра наличия помещений нет", async () => {
   await renderResidentDirectory();
   const choose = async (label: string, option: string) => {
     fireEvent.mouseDown(screen.getByLabelText(label, { selector: "input" }));
     fireEvent.click(await screen.findByText(option, { selector: ".field-select-item-option-content" }));
  };
-  await choose("Наличие помещений", "Без помещений");
-  expect(screen.queryByText("Анна Соколова")).not.toBeInTheDocument();
-  expect(screen.getByText("Борис Петров")).toBeInTheDocument();
-  await choose("Наличие помещений", "Есть помещения");
+  expect(screen.queryByRole("combobox", { name: "Наличие помещений" })).not.toBeInTheDocument();
   await choose("Фильтр по зданию", "Улица Мира, 107/1");
   await choose("Статус регистрации", "Зарегистрирован");
   expect(screen.getByText("Анна Соколова")).toBeInTheDocument();
+  expect(screen.queryByText("Борис Петров")).not.toBeInTheDocument();
 });
 
 it("жители: период регистрации включает весь день по времени Алматы", async () => {
@@ -298,14 +319,14 @@ it("жители: ошибка удаления видна в окне удал�
   expect(await within(dialog).findByText("Анкета уже отозвана — обновите страницу")).toBeInTheDocument();
 });
 
-it("помещения: поиск и фильтры работают совместно, смена условий возвращает первую страницу", async () => {
+it("помещения: поиск и фильтры работают совместно, смена условий обновляет строки", async () => {
   const premises = Array.from({length: 25}, (_, i) => ({id:`p${i}`,building_id:"b1",building_code:"107/1",number:`КВ-${i+1}`,kind:"apartment",status:"active"}));
   vi.mocked(apiFetch).mockImplementation(async path => ({items: path.endsWith("/buildings")
     ? [{id:"b1",code:"107/1",construction_phase:1}] : path.endsWith("/premises") ? premises : []}));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="premises" /></MemoryRouter>);
   expect(await screen.findByText("КВ-1")).toBeVisible();
-  fireEvent.click(within(screen.getByRole("navigation", {name:"Страницы таблицы"})).getByRole("button", {name:"2"}));
-  expect(screen.getByText("КВ-25")).toBeVisible();
+  expect(screen.queryByText("КВ-25")).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Страницы таблицы" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Поиск объектов"), {target:{value:"КВ-1"}});
   expect(screen.getByText("КВ-1")).toBeVisible();
   expect(screen.queryByText("КВ-25")).toBeNull();
@@ -322,6 +343,7 @@ it("привязки ищутся по телефону, зданию и ФИО 
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="connections" /></MemoryRouter>);
   expect(await screen.findByText("Иван Петров", {selector:"td"})).toBeVisible();
   expect(screen.getByText("107/1", {selector:"td"})).toBeVisible();
+  expect(screen.queryByRole("combobox", { name: "Фильтр по очереди строительства" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Поиск объектов"), {target:{value:"1112233"}});
   expect(screen.getByText("Иван Петров", {selector:"td"})).toBeVisible();
   fireEvent.mouseDown(screen.getByLabelText("Фильтр по отношению к помещению", {selector:"input"}));
@@ -338,6 +360,12 @@ it("привязки: «Отвязать» прекращает действую
         {...connection, id:"c2", full_name:"Пётр Иванов", status:"revoked"}] : []}));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage section="connections" /></MemoryRouter>);
   expect(await screen.findByText("Иван Петров", {selector:"td"})).toBeVisible();
+  const archived = screen.getByRole("checkbox", { name: "Архивные" });
+  expect(archived).not.toBeChecked();
+  expect(screen.queryByText("Пётр Иванов")).not.toBeInTheDocument();
+  fireEvent.click(archived);
+  expect(archived).toBeChecked();
+  expect(screen.getByText("Пётр Иванов")).toBeVisible();
   // Дата запроса инициатора и основание — по-русски (решение владельца 24.10.2026).
   expect(screen.getAllByText(/20\.10\.2026/, {selector:"td"}).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText("Собственность", {selector:"td"}).length).toBeGreaterThanOrEqual(1);

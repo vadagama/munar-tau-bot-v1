@@ -5,6 +5,7 @@
 // путей, ответ обрезается по длине. HTML в тексте модели остаётся текстом.
 
 import type { ReactNode } from "react";
+import { Table } from "../interactive-ui";
 import { Link } from "react-router-dom";
 
 export interface AssistantSource { title: string; href: string; total?: number; ref?: string }
@@ -46,7 +47,8 @@ export function AssistantMarkdown({ text, sources = [] }: { text: string; source
       if (headers.length > 8 || rows.length > 40 || cells(lines[key + 1]!).length !== headers.length || rows.some(r => r.length !== headers.length)) {
         blocks.push(<pre key={key}>{lines.slice(key, i).join("\n")}</pre>); continue;
       }
-      blocks.push(<div className="assistant-table-scroll" tabIndex={0} role="region" aria-label="Таблица ответа" key={key}><table><thead><tr>{headers.map((h,j) => <th scope="col" key={j}>{format(h)}</th>)}</tr></thead><tbody>{rows.map((r,j) => <tr key={j}>{headers.map((_,k) => <td key={k}>{format(r[k] ?? "")}</td>)}</tr>)}</tbody></table></div>); continue;
+      blocks.push(<div className="assistant-table-scroll" tabIndex={0} role="region" aria-label="Таблица ответа" key={key}><Table<string[]> rowKey={(_, index) => index} dataSource={rows}
+        columns={headers.map((header, index) => ({ key: index, title: format(header), render: (_, row) => format(row[index] ?? "") }))} /></div>); continue;
     }
     if (/^#{1,6} /.test(line)) { blocks.push(<h4 key={key}>{format(line.replace(/^#{1,6} /, ""))}</h4>); i++; continue; }
     if (listItem(line)) {

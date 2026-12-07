@@ -46,6 +46,7 @@ export interface AuditEntryJson {
   id: number;
   at: string;
   actor_person_id: string | null;
+  actor_name?: string | null;
   actor_profile_id: string | null;
   emulation_session_id: string | null;
   emulated_person_id: string | null;

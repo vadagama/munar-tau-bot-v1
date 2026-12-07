@@ -95,6 +95,26 @@ it("счётчик колонки показывает число карточе
   expect(screen.getByTestId("board-count-a")).toHaveTextContent("2");
 });
 
+it("пустые колонки свёрнуты по умолчанию и раскрываются независимо с сохранением фокуса", () => {
+  render(<BoardView columns={[
+    { value: "draft", label: "Черновик" },
+    { value: "new", label: "Новая" },
+  ]} rows={[]} stateOf={() => ""} renderCard={() => null} />);
+
+  const draft = screen.getByRole("button", { name: "Развернуть колонку «Черновик», 0 карточек" });
+  const fresh = screen.getByRole("button", { name: "Развернуть колонку «Новая», 0 карточек" });
+  draft.focus();
+  fireEvent.click(draft);
+  expect(draft).toHaveFocus();
+  expect(draft).toHaveAttribute("aria-expanded", "true");
+  expect(fresh).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("Карточек нет")).toBeVisible();
+
+  fireEvent.click(draft);
+  expect(draft).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Карточек нет")).not.toBeInTheDocument();
+});
+
 it("открытая карточка выделена на доске, остальные — нет", () => {
   render(
     <BoardView

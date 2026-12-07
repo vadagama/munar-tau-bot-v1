@@ -243,7 +243,7 @@ export function StaffPage() {
         </div>}
         loading={busy}
         scroll={{ x: 650 }}
-        pagination={{ pageSize: 20, showSizeChanger: true }}
+        batchSize={20}
         locale={{ emptyText: "Сотрудников не найдено" }}
         columns={[
           {
@@ -269,7 +269,7 @@ export function StaffPage() {
             key: "roles",
             render: (_, row: StaffRow) =>
               row.roles.length
-                ? row.roles.map((r) => <Tag key={r}>{ROLE_LABELS[r]}</Tag>)
+                ? <Space size={8} wrap>{row.roles.map((r) => <Tag key={r}>{ROLE_LABELS[r]}</Tag>)}</Space>
                 : (
                   <Typography.Text type="secondary">
                     {row.scheduled ? "Будущее назначение" : "Бывший сотрудник"}
