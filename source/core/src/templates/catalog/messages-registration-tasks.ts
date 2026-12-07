@@ -188,7 +188,7 @@ function def(
     sampleKk.accesses = "1. <b>Алия Омарова</b>: Пәтер 4";
   }
   if (key === "message.registration.building_unknown") {
-    const link = '<a href="https://t.me/munar_tau_user_bot?start=house_00000000-0000-4000-8000-000000000001_123456abcdef">102/1</a>';
+    const link = '<a href="https://t.me/munar_tau_user_bot?start=house_00000000-0000-4000-8000-000000000001_123456abcdef">100/7 корпус 1</a>';
     sample.buildings = "<b>Очередь 1</b>\n" + link;
     sampleKk.buildings = "<b>1-кезек</b>\n" + link;
   }
@@ -212,14 +212,16 @@ function def(
     buttonRows = buttons?.map(button => [{ id: button.id }]) ?? [];
   }
   if (["message.registration.status_registered", "message.registration.already_registered_premises"].includes(key)) {
-    sample.premises = "- Дом 1, Квартира 4";
-    sampleKk.premises = "- Үй 1, Пәтер 4";
+    sample.premises = "- 1, квартира 4";
+    sampleKk.premises = "- 1, пәтер 4";
   }
   if (key === "message.registration.add_select") {
-    buttonRows = [[{ id: "premise", vars: { code: "1", number: "4" } }], [{
+    buttonRows = [[{ id: "premise", vars: { code: "1", number: "4" },
+      vars_ru: { kind: "квартира" }, vars_kk: { kind: "пәтер" } }], [{
       id: "manual",
     }]];
-    sampleKk.premises = "1. Үй 1, Пәтер 4 — Меншік иесі";
+    sample.premises = "1. 1, квартира 4 — Собственник";
+    sampleKk.premises = "1. 1, пәтер 4 — Меншік иесі";
   }
   const optionConfig = key === "message.registration.kind"
     ? {
@@ -416,9 +418,9 @@ const defs: TemplateDef[] = [
         : "Выберите помещение для {full_name}:\n{premises}",
     [{
       id: "premise",
-      ru: "{code}/{number}",
-      kk: "{code}/{number}",
-      variables: variables("{code}/{number}", ""),
+      ru: "{code}, {kind} {number}",
+      kk: "{code}, {kind} {number}",
+      variables: variables("{code}, {kind} {number}", ""),
     }],
   ),
   def(
@@ -598,9 +600,9 @@ const defs: TemplateDef[] = [
       "\n{premises}",
     [{
       id: "premise",
-      ru: "{code}/{number}",
-      kk: "{code}/{number}",
-      variables: variables("{code}/{number}", ""),
+      ru: "{code}, {kind} {number}",
+      kk: "{code}, {kind} {number}",
+      variables: variables("{code}, {kind} {number}", ""),
     }, { id: "manual", ru: "Ввести вручную", kk: "Қолмен енгізу" }],
   ),
   ...["already_registered", "already_applied", "already_registered_without_premises"].map((name) =>

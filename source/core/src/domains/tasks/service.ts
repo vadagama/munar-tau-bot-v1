@@ -1,3 +1,4 @@
+import { readTaskActivity } from "./activity.ts";
 import { listTaskAssignees, requireTaskAssignee } from "./assignees.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import { syncTaskTimers } from "./timing.ts";
@@ -21,6 +22,7 @@ import { notifyPerson } from "../registrations/notifications.ts";
 import {
   requireTask,
   canAcceptTaskReport,
+  canAskTaskClarification,
   TASK_SELECT,
   taskResource,
   type TaskRow,
@@ -336,22 +338,18 @@ export async function getTask(
 ): Promise<Row> {
   return deps.db.transaction(async (exec) => {
     const row = await requireTask(exec, actor, id);
-    let linkedRequest: Row | null = null;
-    if (row.request_id) {
-      try {
-        const request = await requireRequest(exec, actor, row.request_id);
-        if (await isManager(exec, actor, request)) linkedRequest = { id: request.id, number: request.number };
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") throw error;
-      }
-    }
-    const reports = await exec.query(
-      "select * from task_report where task_id=$1 and ($2::boolean or created_by=$3) order by version",
-      [id,can(actor,"task.manage",taskResource(row)).allow,actor.person.id],
-    );
+    const request = row.request_id
+      ? (await exec.query<RequestRow>("select * from request where id=$1", [row.request_id]))[0]
+      : undefined;
+    const linkedRequest = request && await isManager(exec, actor, request)
+      ? { id: request.id, number: request.number }
+      : null;
+    const canManage = can(actor, "task.manage", taskResource(row)).allow;
+    const { log, reports } = await readTaskActivity(exec, [id], canManage ? undefined : actor.person.id);
     return {
       ...row,
       linked_request: linkedRequest,
+      can_ask_clarification: !!request && await canAskTaskClarification(exec, actor, row, request),
       methodology: row.template_id
         ? (await exec.query(
           "select v.version,v.created_at,p.full_name as author_name from job_template_version v join person p on p.id=v.created_by where v.template_id=$1 and v.version=$2",
@@ -363,14 +361,15 @@ export async function getTask(
       ) } : {}),
       can_manage: can(actor, "task.manage", taskResource(row)).allow,
       can_execute: can(actor, "task.execute", taskResource(row)).allow,
-      log: await exec.query(
-        "select * from task_log where task_id=$1 order by id",
-        [id],
-      ),
+      log,
       reports,
       can_approve: canAcceptTaskReport(actor,row,reports.at(-1)?.created_by),
       pending_files: await exec.query(
-        "select id,filename,size_bytes,status from attachment where task_id=$1 and uploaded_by=$2 and task_report_id is null order by created_at",
+        `select a.id,a.filename,a.size_bytes,a.status,a.mime from attachment a
+         where a.task_id=$1 and a.uploaded_by=$2 and a.task_report_id is null and a.discarded_at is null
+         and not exists (select 1 from task_log l where l.task_id=$1
+           and l.meta->>'action'='found_problem' and (l.meta->'attachment_ids') ? a.id::text)
+         order by a.created_at,a.id`,
         [id, actor.person.id],
       ),
       visits: await exec.query(
@@ -532,7 +531,9 @@ export async function transitionTask(
         if (!report) invalid("Отчёт отсутствует");
         checkVersion(Number(report.version), input.report_version);
         if (action === "approve") {
-          if (!canAcceptTaskReport(actor,row,report.created_by)) throw new ApiError("FORBIDDEN", "Собственную работу должен принять другой администратор");
+          if (!canAcceptTaskReport(actor, row, report.created_by)) {
+            throw new ApiError("FORBIDDEN", "Обратитесь к председателю ОСИ или к уполномоченному сотруднику, который не выполнял задание и не отправлял отчёт");
+          }
           const documentVersions = await documentObligationSnapshot(exec, null, [id], row.document_required ? [id] : []);
           if (input.result_checked !== true) {
             invalid("Подтвердите проверку результата и чек-листа");
@@ -654,12 +655,10 @@ export async function transitionTask(
         };
       }
       if (["cancel", "replace_canceled"].includes(action)) {
-        if (input.stop_checked !== true) {
-          invalid(
-            "Подтвердите проверку остановки и влияния на зависимые работы",
-          );
-        }
         if (row.is_required && (input.replacement_task_id != null || action === "replace_canceled")) {
+          if (input.stop_checked !== true) {
+            invalid("Подтвердите проверку остановки и влияния на зависимые работы");
+          }
           const replacement = await requireTask(
             exec,
             actor,
@@ -721,13 +720,6 @@ export async function transitionTask(
         } else if (row.is_required) {
           // Отмена не погашает обязательный объём. Зависимости остаются на
           // отменённом задании до явной замены и не разрешают старт работ.
-          const dependents = await exec.query<{ started_at: string | null }>(
-            "select started_at from task where depends_on_task_id=$1",
-            [id],
-          );
-          if (dependents.some(t => !!t.started_at)) {
-            content(input.dependency_review, "разбор начатых зависимых работ");
-          }
           reviewMeta = { was_required: true, replacement_task_id: null, dependency_review: input.dependency_review ?? null };
         } else if (
           (await exec.query(

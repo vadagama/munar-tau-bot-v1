@@ -115,8 +115,9 @@ export async function listStaffRequests(
     `select r.*,${CURRENT_OVERDUE} as current_overdue,${UNREAD_MESSAGE} as unread,
      ${NEEDS_REVIEW} as report_pending,${DECLINED} as assignment_declined,
      (select full_name from person where id=r.assigned_admin_person_id) as manager_name,
-     coalesce((select name from building where id=r.building_id),r.location_text) as place_label
-     from request r where ${MANAGER_REQUEST_SCOPE}
+     coalesce(nullif(b.name,''),b.code) as building_name,p.kind as premises_kind,p.number as premises_number,
+     coalesce(b.name,r.location_text) as place_label
+     from request r left join building_with_address b on b.id=r.building_id left join premises p on p.id=r.premises_id where ${MANAGER_REQUEST_SCOPE}
      and (${selection[queue]}) and ($6::text is null or r.state=$6)
      and ($7::text is null or ($7='none' and r.building_id is null) or r.building_id::text=$7)
      and ($8::timestamptz is null or r.created_at >= $8) and ($9::timestamptz is null or r.created_at <= $9)

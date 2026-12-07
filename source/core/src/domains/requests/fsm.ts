@@ -91,6 +91,10 @@ export function allowedActions(state: RequestState): string[] {
     transitions[action]?.[state] !== undefined
   );
 }
+export function canAskRequestClarification(state: RequestState): boolean {
+  return !!transitions.ask_clarification?.[state];
+}
+
 export function nextState(state: RequestState, action: string): RequestState {
   const next = transitions[action]?.[state];
   if (!next) {

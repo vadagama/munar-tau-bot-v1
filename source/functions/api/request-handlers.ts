@@ -16,6 +16,7 @@ import {
   addMessage,
   rateRequest,
   restrictMessage,
+  restoreMessage,
   shareRequest,
 } from "../../core/src/domains/requests/messages.ts";
 import {
@@ -75,7 +76,7 @@ export const REQUEST_ROUTES: Route[] = [
   route("GET", "/v1/requests/context", async (ctx) => ({
     body: {
       premises: await ctx.deps.db.query(
-        `select p.id,p.number,p.kind,p.building_id,b.name building_name from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.is_test=$2 and p.status='active' order by b.name,p.number`,
+        `select p.id,p.number,p.kind,p.building_id,b.name building_name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.is_test=$2 and p.status='active' order by b.name,p.number`,
         [ctx.actor.person.id, ctx.actor.person.isTest],
       ),
       staff: await ctx.deps.db.query(
@@ -89,7 +90,7 @@ export const REQUEST_ROUTES: Route[] = [
         ],
       ),
       buildings: await ctx.deps.db.query(
-        "select id,name,code from building order by code",
+        "select id,name,code from building_with_address order by code",
       ),
     },
   })),
@@ -217,6 +218,18 @@ export const REQUEST_ROUTES: Route[] = [
         ctx.params.id!,
         ctx.params.message!,
         ctx.body,
+      ),
+    }),
+  ),
+  route(
+    "POST",
+    "/v1/requests/:id/messages/:message/restore",
+    async (ctx) => ({
+      body: await restoreMessage(
+        deps(ctx),
+        ctx.actor,
+        ctx.params.id!,
+        ctx.params.message!,
       ),
     }),
   ),

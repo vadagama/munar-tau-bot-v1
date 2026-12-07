@@ -53,7 +53,7 @@ export async function buildingInput(
     throw new ApiError("FORBIDDEN");
   }
   if (
-    (await exec.query("select id from building where id=any($1::uuid[])", [
+    (await exec.query("select id from building_with_address where id=any($1::uuid[])", [
       ids,
     ])).length !== ids.length
   ) invalid("Дом не найден");

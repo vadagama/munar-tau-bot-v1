@@ -35,10 +35,10 @@ export async function selectMedia(
       ) invalid("Медиа выбираются в черновике отчёта о работе");
       const ids = input.attachment_ids;
       if (
-        !Array.isArray(ids) || ids.length > 10 || ids.some((i) =>
+        !Array.isArray(ids) || ids.some((i) =>
           typeof i !== "string"
         ) || new Set(ids).size !== ids.length || input.privacy_checked !== true
-      ) invalid("Выберите до 10 файлов и подтвердите проверку приватности");
+      ) invalid("Выберите файлы и подтвердите проверку приватности");
       const work = await requireCommon(exec, actor, row.common_work_id, true);
       if (work.state !== "completed") invalid("Работа ещё не принята");
       const files = await exec.query(
