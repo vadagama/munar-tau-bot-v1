@@ -1,4 +1,4 @@
-import { Spin } from "./display-ui";
+import { LoadingPlaceholder } from "./display-ui";
 import { ReportsPage } from "./pages/reports";
 import { InitiativesPage } from "./pages/initiatives";
 import { PollsPage } from "./pages/polls";
@@ -27,6 +27,7 @@ import { Toaster } from "sonner";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { authProvider } from "./lib/auth-provider";
+import { initiativesEnabled } from "./lib/cabinet-features";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
 import { AuditPage } from "./pages/audit";
@@ -52,7 +53,7 @@ export default function App() {
                 <Authenticated
                   key="cabinet"
                   redirectOnFail="/login"
-                  loading={<Spin size="large" style={{ display: "block", margin: "120px auto" }} />}
+                  loading={<LoadingPlaceholder />}
                 >
                   <AppLayout />
                 </Authenticated>
@@ -64,7 +65,7 @@ export default function App() {
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/polls" element={<PollsPage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/initiatives" element={<InitiativesPage />} />
+              {initiativesEnabled && <Route path="/initiatives" element={<InitiativesPage />} />}
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/notifications" element={<Navigate to="/notifications/preferences" replace />} />
               <Route path="/notifications/preferences" element={<NotificationsPage key="preferences" section="preferences" />} />

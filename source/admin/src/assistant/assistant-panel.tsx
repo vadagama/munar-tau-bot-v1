@@ -1,4 +1,4 @@
-import { Alert, Card, Space, Spin, Typography } from "../display-ui";
+import { Alert, Card, Space, LoadingPlaceholder, Typography } from "../display-ui";
 // Панель AI-ассистента на главной (план S1.2): сворачиваемая карточка рядом с
 // «Очередью дня» (очередь не заменяет), на мобильном — во всю ширину сетки.
 // Тексты и состояния — по прототипу prototypes/dashboard-library
@@ -43,7 +43,7 @@ function failureDescription(message: AssistantMessageView): string {
 const QUESTION_PROMPTS = ["Что требует внимания?", "Как распределить работу по очередям?", "Составь краткую сводку"];
 
 export function AssistantPanel() {
-  const { status, messages, send, retry, access } = useAssistantSocket();
+  const { status, messages, send, retry, reconnect, access } = useAssistantSocket();
   const [open, setOpen] = useState(readOpen);
   const [question, setQuestion] = useState("");
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -120,11 +120,11 @@ export function AssistantPanel() {
             type="error"
             showIcon
             message={status.message}
-            action={<Button size="small" onClick={() => window.location.reload()}>Обновить</Button>}
+            action={<Button size="small" onClick={reconnect}>Обновить</Button>}
           />
         )}
         {status.kind === "connecting" && (
-          <Typography.Paragraph type="secondary"><Spin size="small" /> Подключение к ассистенту…</Typography.Paragraph>
+          <LoadingPlaceholder label="Подключение к ассистенту" compact />
         )}
         {open && (status.kind === "open" || status.kind === "connecting") && (
           <>
@@ -171,7 +171,7 @@ export function AssistantPanel() {
                   loading={busy}
                   disabled={!question.trim() || !formEnabled}
                 >
-                  {busy ? "Готовлю ответ" : "Спросить"}
+                  Спросить
                 </Button>
               </div>
             </form>
@@ -216,6 +216,8 @@ export function AssistantPanel() {
                   </div>
                 )
               ))}
+              {busy && !messages.some(message => message.role === "assistant" && message.status === "running" && message.text) &&
+                <LoadingPlaceholder label="Ассистент готовит ответ" />}
               <div ref={messagesEndRef} />
             </div>
             <Typography.Paragraph type="secondary" className="assistant-note">

@@ -1,4 +1,5 @@
-import { Alert, Spin } from "../display-ui";
+import { sortBuildingOptions } from "../lib/building-options";
+import { Alert, LoadingPlaceholder } from "../display-ui";
 import { initiativeDeadline } from "./initiative-values";
 import { useEffect,useRef,useState } from "react";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
@@ -18,7 +19,7 @@ export function InitiativeEditor({item,action,onCancel,onSaved}:{item:Initiative
  const initial=useRef({building_ids:item.requested_building_ids,owner_decision_required:item.owner_decision_required,basis:item.plan_basis,responsible_person_id:item.responsible_person_id,estimated_due_at:item.estimated_due_at?dayjs(item.estimated_due_at).tz("Asia/Almaty"):undefined,decision_document_version_id:item.decision_document_version_id});
  async function loadOptions(){const g=generation.current;setBusy(true);setError(null);try{
   if(action==="planned"){const result=await apiFetch<{items:Record<string,unknown>[]}>(`/v1/initiatives/${item.id}/planning-options`);if(g===generation.current)setOptions(taskAssigneeOptions(result.items));}
-  if(action==="publish"){const result=await apiFetch<{items:{id:string;code:string;name?:string}[]}>("/v1/registry/buildings");if(g===generation.current)setOptions(result.items.map(b=>({value:b.id,label:b.name??`Дом ${b.code}`})));}
+  if(action==="publish"){const result=await apiFetch<{items:{id:string;code:string;name?:string}[]}>("/v1/registry/building-options");if(g===generation.current)setOptions(sortBuildingOptions(result.items.map(b => ({ value: b.id, label: b.name ?? `Дом ${b.code}` }))));}
   if(g===generation.current)setReady(true);
  }catch(e){if(g===generation.current)setError(e instanceof Error?e.message:"Список недоступен");}finally{if(g===generation.current)setBusy(false);}}
  useEffect(()=>{if(!ready)void loadOptions();return()=>{generation.current++;};},[]);
@@ -33,7 +34,7 @@ export function InitiativeEditor({item,action,onCancel,onSaved}:{item:Initiative
  return <ActionPanel open full title={transitionNames[action]} form={form} busy={busy} error={error} onCancel={onCancel}>
   <Alert type="info" message={`Сохранённая версия: ${current.version}. Этап: ${transitionNames[current.stage??current.publication_state]}`}/>
   {conflict&&<Button onClick={()=>void reload()}>Загрузить актуальную карточку</Button>}
-  {!ready&&<><Spin aria-label="Загрузка параметров"/><Button disabled={busy} onClick={()=>void loadOptions()}>Повторить загрузку параметров</Button></>}
+  {!ready&&<><LoadingPlaceholder label="Загрузка параметров"/><Button disabled={busy} onClick={()=>void loadOptions()}>Повторить загрузку параметров</Button></>}
   <Form form={form} layout="vertical" initialValues={initial.current} disabled={busy||blocked||!ready}>
    {action==="publish"&&<Form.Item name="building_ids" label="Утверждённая аудитория" rules={[{required:true,message:"Выберите дома"}]}><Select mode="multiple" options={options}/></Form.Item>}
    {action==="planned"&&<>

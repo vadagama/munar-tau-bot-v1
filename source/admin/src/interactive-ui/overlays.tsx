@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Dialog, DropdownMenu, Popover as Popup } from "radix-ui";
 import { Button } from "@munar/ui";
+import { X } from "lucide-react";
 
 interface DialogProps {
   title: ReactNode;
   open: boolean;
   children?: ReactNode;
   footer?: ReactNode;
-  closable?: boolean;
+  closeDisabled?: boolean;
+  closeLabel?: string;
   keyboard?: boolean;
   maskClosable?: boolean;
 }
-function Surface({ title, open, footer, children, closable = true, keyboard = true, maskClosable = true,
-  onClose, width, side, extra, closeIcon, className, bodyStyle }: DialogProps & {
+function Surface({ title, open, footer, children, closeDisabled, closeLabel = "Закрыть", keyboard = true, maskClosable = true,
+  onClose, width, side, extra, className, bodyStyle }: DialogProps & {
   onClose: () => void;
   width?: CSSProperties["width"];
   side?: "left" | "right";
   extra?: ReactNode;
-  closeIcon?: ReactNode;
   className?: string;
   bodyStyle?: CSSProperties;
 }) {
@@ -34,7 +35,10 @@ function Surface({ title, open, footer, children, closable = true, keyboard = tr
         onPointerDownOutside={event => { if (!maskClosable) event.preventDefault(); }}>
         <header className="ui-dialog-header" data-slot="dialog-header">
           <Dialog.Title className="ui-dialog-title">{title}</Dialog.Title>{extra}
-          {closable && <Dialog.Close asChild><Button variant="ghost" size="icon-sm" aria-label="Закрыть">{closeIcon ?? <span aria-hidden>×</span>}</Button></Dialog.Close>}
+          <Dialog.Close asChild>
+            <Button type="button" variant="ghost" size="icon-sm" className="ui-dialog-close"
+              disabled={closeDisabled} aria-label={closeLabel} title={closeLabel}><X aria-hidden /></Button>
+          </Dialog.Close>
         </header>
         <div className="ui-dialog-body" data-slot="dialog-body" style={bodyStyle}>{children}</div>
         {footer != null && <footer className="ui-dialog-footer" data-slot="dialog-footer">{footer}</footer>}
@@ -47,7 +51,6 @@ export function Drawer({ onClose, rootClassName, placement = "right", afterOpenC
   rootClassName?: string;
   width?: CSSProperties["width"];
   placement?: "right" | "left";
-  closeIcon?: ReactNode;
   extra?: ReactNode;
   afterOpenChange?: (open: boolean) => void;
   styles?: { body?: CSSProperties };

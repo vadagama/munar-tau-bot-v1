@@ -1,4 +1,4 @@
-import { Alert, Badge, Space, Typography } from "../display-ui";
+import { Alert, Badge, LoadingPlaceholder, Space, Typography } from "../display-ui";
 import { EmulationRoleSelect } from "./emulation-role-select";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
@@ -6,6 +6,7 @@ import { Menu as MenuIcon, UserRound } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { initiativesEnabled } from "../lib/cabinet-features";
 import { Drawer, Dropdown, Layout, Menu } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -107,19 +108,16 @@ export function AppLayout() {
   const items = [
     { key: "/", label: <MenuLabel label="Главная" count={0} /> },
     { key: "/requests", label: <MenuLabel label="Обращения" count={queue.requestsNew.length + queue.requestsAction.length} /> },
-    ...(canSeeTasks(roles) ? [{ key: "tasks", label: <MenuLabel label="Задания" count={queue.tasksAccept.length + queue.tasksReview.length} />, children: [
-      { key: "/tasks/mine", label: "Мои задания" },
-      { key: "/tasks", label: "Все задания" },
-      ...(manager ? [
-        { key: "/common-works", label: "Общие работы" },
-        { key: "/job-templates", label: "Шаблоны заданий" },
-      ] : []),
+    ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label="Задания" count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
+    ...(manager ? [{ key: "works", label: "Работы", children: [
+      { key: "/common-works", label: "Общие работы" },
+      { key: "/job-templates", label: "Шаблоны работ" },
     ] }] : []),
     { key: "/incidents", label: <MenuLabel label="Аварии" count={queue.incidentsAction.length} /> },
     { key: "/publications", label: "Публикации" },
     { key: "/documents", label: "Документы" },
     { key: "/polls", label: "Опросы" },
-    { key: "/initiatives", label: "Инициативы" },
+    ...(initiativesEnabled ? [{ key: "/initiatives", label: "Инициативы" }] : []),
     ...(canSeeTasks(roles) ? [{key:"/reports",label:"Отчётность"}] : []),
     ...(manager ? [
       { key: "users", label: "Пользователи", children: [
@@ -144,7 +142,7 @@ export function AppLayout() {
     ...(canSeeAudit(roles) ? [{ key: "/audit", label: "Журнал действий" }] : []),
     ...(settings.length ? [{ key: "settings", label: "Настройки", children: settings }] : []),
   ];
-  const selectedPath = location.pathname;
+  const selectedPath = location.pathname === "/tasks/mine" ? "/tasks" : location.pathname;
   const activeGroup = items.find(item => item.children?.some(child => child.key === selectedPath))?.key;
 
   const navigation = <>
@@ -174,9 +172,8 @@ export function AppLayout() {
             { key: "name", label: identity?.fullName ?? "Профиль", disabled: true },
             { key: "logout", label: "Выйти", onClick: () => logout() },
           ] }}><Button type="text" icon={<UserRound />} aria-label="Профиль" /></Dropdown> : <Space wrap style={{ maxWidth: "100%" }}>
-            <Typography.Text type="secondary">
-              {identity?.fullName ?? "…"}
-            </Typography.Text>
+            {identity ? <Typography.Text type="secondary">{identity.fullName}</Typography.Text>
+              : <LoadingPlaceholder label="Загрузка профиля" compact className="w-24" />}
             {identity?.me.emulation && <EmulationRoleSelect
               key={identity.me.profile.id} profileId={identity.me.profile.id}
               onSwitched={refreshIdentity} />}

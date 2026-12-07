@@ -1,10 +1,10 @@
 import { formatDateTime } from "../lib/format-date";
-import { Alert, Descriptions, List, Space, Tag, Typography } from "../display-ui";
+import { Alert, Space, Tag, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
 import { DeadlineInput } from "../components/deadline-input";
-import { ProcessOverview, ProcessActions, ProcessHistory } from "../components/process-card";
+import { ProcessOverview, ProcessActions } from "../components/process-card";
 import { taskGuidance, processActionHint } from "../components/process-guidance";
 import { DetailSection } from "../components/detail-section";
 import { DocumentObligationSummary } from "./document-obligation-summary";
@@ -17,13 +17,18 @@ import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict"
 import { ActionPanel } from "./action-panel";
 import { TaskProblems } from "./task-problems";
 import { TaskReportForm } from "./task-report";
+import { TASK_ACTION_ICONS } from "./task-action-icons";
+import { ClarificationQuestionField } from "./clarification-question-field";
+import { taskInstruction } from "./task-instruction";
+import { TaskMilestones } from "./task-milestones";
+import { useRequestConversation } from "./request-conversation";
 import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import {
   TASK_ACTION_TEXT,
@@ -38,13 +43,13 @@ interface Task extends Row {
   state: string;
   version: number;
   due_at: string;
-  acceptance_due_at?: string | null;
   created_at?: string;
   linked_request?: { id: string; number: string } | null;
   request_id: string;
   can_manage?: boolean;
   can_approve?: boolean;
   can_execute?: boolean;
+  can_ask_clarification?: boolean;
   assignee_person_id?: string | null;
   assignee_name?: string | null;
   log?: Row[];
@@ -62,6 +67,7 @@ const TASK_DONE_STATES = ["accepted_admin", "canceled"];
 const overdue = (t: Task) =>
   new Date(t.due_at).getTime() < Date.now() &&
   !TASK_DONE_STATES.includes(t.state);
+
 export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const { identity, roles } = useCabinetIdentity();
@@ -91,12 +97,39 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     [action, setAction] = useState<string | null>(null),
     [reporting, setReporting] = useState(false);
   const [replacements, setReplacements] = useState<Row[]>([]);
-  const [templateOptions, setTemplateOptions] = useState<Row[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportDirty, setReportDirty] = useState(false);
-  const [problemReporting, setProblemReporting] = useState(false);
   const [works, setWorks] = useState<Row[]>([]);
+  const linkedRequestId = card?.linked_request?.id;
+  const personId = identity?.me.person.id;
+  const [requestSnapshot, setRequestSnapshot] = useState<{ requestId: string; personId?: string; data?: Row; error?: string }>();
+  const linkedRequestEpoch = useRef(0);
+  const linkedRequest = requestSnapshot?.requestId === linkedRequestId && requestSnapshot?.personId === personId ? requestSnapshot : undefined;
+  const loadLinkedRequest = useCallback(async () => {
+    if (!linkedRequestId || !personId) return;
+    const epoch = ++linkedRequestEpoch.current;
+    try {
+      const data = await apiFetch<Row>(`/v1/requests/${linkedRequestId}`);
+      if (epoch === linkedRequestEpoch.current) setRequestSnapshot({ requestId: linkedRequestId, personId, data });
+    } catch (error) {
+      if (epoch !== linkedRequestEpoch.current) return;
+      if (error instanceof ApiClientError && [403, 404].includes(error.status)) {
+        setRequestSnapshot({ requestId: linkedRequestId, personId });
+        return;
+      }
+      setRequestSnapshot(previous => previous?.requestId === linkedRequestId && previous.personId === personId && previous.data
+        ? previous
+        : { requestId: linkedRequestId, personId, error: "Не удалось загрузить обращение" });
+      throw error;
+    }
+  }, [linkedRequestId, personId]);
+  useEffect(() => {
+    setRequestSnapshot(undefined);
+    void loadLinkedRequest().catch(() => {});
+    return () => { linkedRequestEpoch.current++; };
+  }, [loadLinkedRequest]);
+  const conversation = useRequestConversation(linkedRequest?.data ?? null, loadLinkedRequest, saving || reportBusy || actionLoading, personId);
   const [createForm] = Form.useForm(), [actionForm] = Form.useForm();
   const generation = useRef(0), key = useRef(crypto.randomUUID());
   const requestId = Form.useWatch("request_id", createForm);
@@ -118,7 +151,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
       if (current === generation.current) setLoading(false);
     }
   }
-  usePageRefresh(() => refresh(true), !loading && !saving && !actionLoading && !reportBusy);
+  usePageRefresh(() => Promise.all([refresh(true), loadLinkedRequest()]), !loading && !saving && !actionLoading && !reportBusy && !conversation.busy);
   // Сброс фильтров — только при смене действующего лица (эмуляция), не при монтировании:
   // иначе значения из ссылки (/tasks?state=…&from=…) затираются сразу после первой отрисовки.
   const previousPerson = useRef(identity?.me.person.id);
@@ -226,20 +259,8 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     setAction(value);
     setActionLoading(true);
     setReplacements([]);
-    setTemplateOptions([]);
     try {
-      if (value === "revise_template") {
-        try {
-          setTemplateOptions(
-            (await apiFetch<{ items: Row[] }>("/v1/job-templates")).items.filter(
-              (t) => t.active,
-            ),
-          );
-        } catch (e) {
-          setError(message(e));
-        }
-      }
-      if (["cancel", "replace_canceled"].includes(value) && card) {
+      if (value === "replace_canceled" && card) {
         try {
           const r = await apiFetch<{ items: Row[] }>("/v1/tasks");
           setReplacements(
@@ -274,12 +295,22 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     setSaving(true);
     setError(null);
     try {
-      const body: Row = { ...values };
-      if (action === "revise_template") {
-        body.template_version = templateOptions.find((t) =>
-          t.id === values.template_id
-        )?.version;
+      if (action === "ask_clarification" && card) {
+        await apiFetch(`/v1/tasks/${card.id}/clarifications`, {
+          method: "POST",
+          body: { question: values.question },
+          idempotencyKey: key.current,
+        });
+        setAction(null);
+        await Promise.all([open(card.id, true), loadLinkedRequest().catch(() => undefined)]);
+        return;
       }
+      const body: Row = { ...values };
+      if (action === "return") {
+        body.reason = values.expected_result;
+        if (card?.state === "accepted_admin") body.dependency_review = values.expected_result;
+      }
+      if (action === "suspend") body.next_action = values.reason;
       for (const date of ["due_at", "next_action_at", "rework_due_at"]) {
         if (body[date]) body[date] = new Date(String(body[date])).toISOString();
       }
@@ -321,46 +352,41 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const workerActions = card?.can_execute
     ? ({
       awaiting_acceptance: ["accept", "decline"],
-      accepted: ["start", "request_pause"],
-      in_progress: ["request_pause"],
+      accepted: ["start"],
       rework: ["start"],
     } as Record<string, string[]>)[card.state] ?? []
     : [];
+  if (card?.can_ask_clarification) workerActions.push("ask_clarification");
+  const actionTitle = TASK_ACTION_TEXT[action ?? ""];
   const adminActions = card?.can_manage
     ? [
       ...(card.state === "created" ? ["assign"] : []),
       ...(card.state === "canceled" && card.is_required
         ? ["replace_canceled"]
         : []),
-      ...(!["accepted_admin", "canceled", "on_review"].includes(card.state)
-        ? ["revise_template"]
-        : []),
       ...(!["accepted_admin", "canceled"].includes(card.state)
         ? ["cancel"]
         : []),
       ...(["accepted", "in_progress"].includes(card.state) ? ["suspend"] : []),
       ...(card.state === "suspended" ? ["resume"] : []),
-      ...(!["accepted_admin", "canceled", "created"].includes(card.state)
-        ? ["reassign"]
-        : []),
     ]
     : [];
   const reasonNeeded = action &&
     [
       "replace_canceled",
-      "request_pause",
       "decline",
       "suspend",
       "resume",
-      "reassign",
-      "return",
       "cancel",
-      "revise_template",
     ].includes(
       action,
     );
   const reports = (card?.reports as Row[]) ?? [];
   const latestReport = reports[reports.length - 1];
+  const { object, description } = taskInstruction(card);
+  const taskCreator = card?.log?.find(entry => entry.from_state === null)?.actor_name;
+  const hasInstruction = !!description && description.toLowerCase() !== "нужно выполнить";
+  const cardTitle = card ? `${card.number} — ${hasInstruction ? description : card.title}` : null;
   // API возвращает ошибки доставки от новых к старым.
   const latestDeliveryFailure = card?.delivery_failures?.[0];
   if (card?.can_manage && card.state === "on_review") {
@@ -431,21 +457,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const taskActions = card && (
           <ProcessActions primary={taskGuidance(card).primary}>
             {card.can_execute && card.state === "in_progress" && (
-              <Button key="problem"
+              <Button key="report" icon={TASK_ACTION_ICONS.report}
                 onClick={() => {
                   setReportDirty(false);
-                  setProblemReporting(true);
-                  setReporting(true);
-                }}
-              >
-                Найдена проблема
-              </Button>
-            )}
-            {card.can_execute && card.state === "in_progress" && (
-              <Button key="report"
-                onClick={() => {
-                  setReportDirty(false);
-                  setProblemReporting(false);
                   setReporting(true);
                 }}
               >
@@ -455,6 +469,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             {[...workerActions, ...adminActions].map((a) => (
               <Button
                 key={a}
+                icon={TASK_ACTION_ICONS[a]}
                 onClick={() => void beginAction(a)}
               >
                 {TASK_ACTION_TEXT[a]}
@@ -462,67 +477,13 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             ))}
           </ProcessActions>
   );
-  const renderTaskReport = (r: Row) => (
-              <List.Item>
-                <Space direction="vertical">
-                  <Typography.Text strong>
-                    {r === latestReport ? "Текущий отчёт · версия " : "Предыдущий отчёт · версия "}{String(r.version)}
-                  </Typography.Text>
-                  <Typography.Text>
-                    {String(r.performed_work)} — {String(r.result)}
-                  </Typography.Text>
-                  <Typography.Text>{String(r.limitations)}</Typography.Text>
-                  {((r.evidence as Row[]) ?? []).map((e) => (
-                    <div key={String(e.requirementId)}>
-                      {String(e.requirementId)}: {String(e.missingReason ?? "")}
-                      {((e.attachmentIds as string[]) ?? []).map((id) => (
-                        <Button
-                          key={id}
-                          disabled={false}
-                          onClick={async () => {
-                            try {
-                              const f = await apiFetch<{ url: string }>(
-                                `/v1/files/${id}/url`,
-                              );
-                              window.open(
-                                f.url,
-                                "_blank",
-                                "noopener,noreferrer",
-                              );
-                            } catch (err) {
-                              setError(message(err));
-                            }
-                          }}
-                        >
-                          Открыть файл
-                        </Button>
-                      ))}
-                    </div>
-                  ))}
-                </Space>
-              </List.Item>
-  );
-  const taskReports = card && (
-          <DetailSection title="Отчёты"><div id="task-reports">
-          <List
-            dataSource={latestReport ? [latestReport] : []}
-            locale={{ emptyText: "Отчётов пока нет" }}
-            renderItem={renderTaskReport}
-          />
-          </div>
-          {card.state === "on_review" && taskActions}
-          {reports.length > 1 && <details><summary>Предыдущие отчёты ({reports.length - 1})</summary>
-            <List dataSource={reports.slice(0, -1).reverse()} renderItem={renderTaskReport} />
-          </details>}
-          </DetailSection>
-  );
   return (
-    <PageLayout title={mine ? "Мои задания" : "Все задания"}
+    <PageLayout title={mine ? "Мои задания" : "Задания"}
       extra={<ViewToggle kind={view} onChange={setView} />}
-      actions={manager ? <Button type="primary" onClick={() => void newTask()}>Создать задание</Button> : null}
+      actions={manager ? <Button type="primary" icon={TASK_ACTION_ICONS.create} onClick={() => void newTask()}>Создать задание</Button> : null}
       filters={<ListFilters dateLabels={["Дата создания с", "Дата создания по"]}
         search={<PageSearch aria-label="Поиск заданий" placeholder="Номер или описание" value={search}
-          onChange={event => setSearch(event.target.value)} style={{ width: 280, maxWidth: "100%" }} />}
+          onChange={event => setSearch(event.target.value)} />}
         values={{ state: stateFilter, related: assigneeFilter, from, to }}
         onChange={next => { setStateFilter(next.state); setAssigneeFilter(next.related); setFrom(next.from); setTo(next.to); }}
         stateLabel="Состояние задания" stateOptions={BOARD_COLUMNS}
@@ -581,8 +542,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
       <CardDrawer
         presentation={entityQuery.get("entity_page") === "1" ? "page" : "drawer"}
         open={!!card || creating || !!action || reporting}
-        title={card ? `${card.number} — ${card.title}` : "Новое задание"}
-        closeDisabled={saving || reportBusy || actionLoading}
+        title={cardTitle ? <span className="task-card-heading" title={cardTitle}>{cardTitle}</span> : "Новое задание"}
+        closeDisabled={saving || reportBusy || actionLoading || conversation.busy}
+        hasUnsavedChanges={conversation.hasUnsavedChanges}
         onClose={() => {
           // Отзыв закрывает карточку окончательно: незавершённый open() её не вернёт.
           generation.current++;
@@ -612,64 +574,47 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           )}
           {!!card.overdue_at && overdue(card) && <Alert type="warning" showIcon message={`Просрочка зафиксирована ${formatDateTime(card.overdue_at)} (Алматы)`} />}
           <ProcessOverview participantLabel="Исполнитель" participant={card.assignee_name} guidance={taskGuidance(card)} state={TASK_STATE_TEXT[card.state]?.ru}
-            dueLabel={card.state === "awaiting_acceptance" && card.acceptance_due_at ? "Принять до" : "Выполнить до"}
-            due={card.state === "awaiting_acceptance" ? card.acceptance_due_at ?? card.due_at : card.due_at}>
-            {card.state === "on_review"
-              ? <Button type="link" href="#task-reports">Перейти к отчёту</Button>
+            showWaitingFor={false}>
+            {card.state === "on_review" && latestReport
+              ? <Button type="link" icon={TASK_ACTION_ICONS.open_report} href="#task-reports">Перейти к отчёту</Button>
               : taskActions}
           </ProcessOverview>
-          {card.state === "on_review" && taskReports}
           <DetailSection title="Информация о задании">
-          {!!card.linked_request && <Typography.Paragraph>
-            Обращение: <Typography.Link href={`/requests?request=${encodeURIComponent(String((card.linked_request as Row).id))}`}>
-              {String((card.linked_request as Row).number)}
-            </Typography.Link>
-          </Typography.Paragraph>}
-          <Descriptions
-            column={1}
-            items={[{
-              key: "created",
-              label: "Дата создания",
-              children: card.created_at ? new Date(card.created_at).toLocaleString("ru-RU", {timeZone:"Asia/Almaty"}) : "Не указана",
-            }, {
-              key: "required",
-              label: "Объём",
-              children: card.is_required === true ? "Обязательное задание" : card.is_required === false ? "Дополнительное задание" : "Не указан",
-            }]}
-          />
-          {!!card.acceptance_due_at && card.state === "awaiting_acceptance" && <p>Выполнить до: {formatDateTime(card.due_at)} (Алматы)</p>}
-          </DetailSection>
-          <DetailSection title="Инструкция">
-            <Typography.Paragraph style={{whiteSpace:"pre-wrap"}}>{card.instruction}</Typography.Paragraph>
+            {hasInstruction && <p className="process-card-description">{description}</p>}
+            <dl className="cabinet-descriptions" style={{gridTemplateColumns:"minmax(0,1fr)"}}>
+              <div>
+                <dt>Дата создания:</dt>
+                <dd>{card.created_at ? new Date(card.created_at).toLocaleString("ru-RU", {timeZone:"Asia/Almaty"}) : "Не указана"}</dd>
+              </div>
+              <div><dt>Инициатор:</dt><dd>{String(taskCreator ?? "Не указан")}</dd></div>
+            </dl>
             {!!card.methodology && <Typography.Text type="secondary">
               Методичка, версия {String((card.methodology as Row).version)} · {String((card.methodology as Row).author_name)} · {new Date(String((card.methodology as Row).created_at)).toLocaleDateString("ru-RU",{timeZone:"Asia/Almaty"})}
             </Typography.Text>}
+            <TaskMilestones key={`${card.id}:${personId}`} task={card}
+              description={hasInstruction ? description : card.title} object={object}
+              linkedRequest={linkedRequest?.data && card.linked_request
+                ? { data: linkedRequest.data, reference: card.linked_request }
+                : undefined}
+              log={card.log ?? []} reports={reports}
+              reviewActions={card.state === "on_review" ? taskActions : undefined} />
           </DetailSection>
-          {roles.some(r => r !== "tech_admin") && <DetailSection title="Комплект документов"><DocumentObligationSummary kind="task" id={String(card.id)} actRequired={card.document_required === true} /></DetailSection>}
+          {roles.some(r => r !== "tech_admin") && <DocumentObligationSummary kind="task" id={String(card.id)} actRequired={card.document_required === true} />}
           <TaskProblems task={card} onSaved={() => open(card.id, true)} />
-          {card.state !== "on_review" && taskReports}
-          <ProcessHistory title="История задания">
-          <List
-            dataSource={card.log ?? []}
-            locale={{ emptyText: "Событий пока нет" }}
-            renderItem={(item) => (
-              <List.Item>
-                {formatDateTime(item.at)} —{" "}
-                {TASK_STATE_TEXT[String(item.to_state)]?.ru}
-                {item.reason ? `: ${String(item.reason)}` : ""}
-              </List.Item>
-            )}
-          />
-          </ProcessHistory>
+          {linkedRequestId && !linkedRequest && <DetailSection title="Переписка">Загрузка переписки…</DetailSection>}
+          {linkedRequest?.error && <DetailSection title="Переписка">
+            <Alert type="error" showIcon message={linkedRequest.error} />
+            <Button icon={TASK_ACTION_ICONS.refresh} onClick={() => void loadLinkedRequest().catch(() => undefined)}>Повторить загрузку</Button>
+          </DetailSection>}
+          {conversation.section}
           </div>
         )}
       <ActionPanel
         hasUnsavedChanges={() => reportDirty}
         busy={reportBusy}
-        full
         error={error}
-        description={problemReporting ? "Проблема будет сохранена с местом и материалами. Администратор, заместитель или председатель ОСИ отдельно определит дальнейшее задание." : "Отчёт с доказательствами будет отправлен на проверку. Завершение исполнения не означает приёмку администратором, заместителем или председателем ОСИ."}
-        title={problemReporting ? "Найденная проблема" : "Отчёт исполнителя"}
+        description="Отчёт с доказательствами будет отправлен на проверку. Завершение исполнения не означает приёмку администратором, заместителем или председателем ОСИ."
+        title="Отчёт исполнителя"
         open={reporting}
         onCancel={() => setReporting(false)}
       >
@@ -678,8 +623,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             onConflict={async () => { setCard(await apiFetch<Task>("/v1/tasks/" + card.id)); }}
             onBusyChange={setReportBusy}
             onDirtyChange={setReportDirty}
-            problem={problemReporting}
-            key={card.id + ":" + problemReporting}
+            onFilesChange={pending_files => setCard(previous =>
+              previous?.id === card.id ? { ...previous, pending_files } : previous)}
+            key={card.id}
             task={card}
             onSaved={async () => {
               await open(card.id, true);
@@ -763,10 +709,10 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           </Form.Item>
           <Form.List name="required_evidence">
             {(fields, { add, remove }) => (
-              <>
+              <div className="cabinet-field">
                 <Typography.Text>Доказательства по чек-листу</Typography.Text>
                 {fields.map((field) => (
-                  <Space key={field.key} align="baseline">
+                  <Space key={field.key} align="baseline" wrap>
                     <Form.Item name={[field.name, "id"]} rules={required}>
                       <Input
                         placeholder="Например, фото результата"
@@ -789,13 +735,13 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
                     >
                       <Checkbox>Обязательно</Checkbox>
                     </Form.Item>
-                    <Button onClick={() => remove(field.name)}>Убрать</Button>
+                    <Button icon={TASK_ACTION_ICONS.remove} onClick={() => remove(field.name)}>Убрать</Button>
                   </Space>
                 ))}
-                <Button onClick={() => add({ required: true })}>
+                <Button className="justify-self-start" icon={TASK_ACTION_ICONS.create} onClick={() => add({ required: true })}>
                   Добавить доказательство
                 </Button>
-              </>
+              </div>
             )}
           </Form.List>
           <Form.Item name="access_required" valuePropName="checked">
@@ -809,7 +755,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           <Form.Item name="is_required" valuePropName="checked">
             <Checkbox>Обязательно для результата обращения</Checkbox>
           </Form.Item>
-          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" loading={saving}>
+          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" icon={TASK_ACTION_ICONS.create} loading={saving}>
             Создать
           </Button>
         </Form>
@@ -819,8 +765,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
         form={actionForm}
         error={error}
         busy={saving || actionLoading}
-        full={!!action && ["cancel", "replace_canceled", "revise_template"].includes(action)}
-        title={action ? TASK_ACTION_TEXT[action] : "Действие"}
+        title={actionTitle ?? "Действие"}
         open={!!action}
         onCancel={() => {
           if (!saving) setAction(null);
@@ -834,6 +779,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             key.current = crypto.randomUUID();
           }}
         >
+          {action === "ask_clarification" && <ClarificationQuestionField />}
           {action === "assign" && (
             <Form.Item
               name="assignee_person_id"
@@ -890,7 +836,8 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               <Form.Item
                 name="expected_result"
                 label="Ожидаемый результат исправления"
-                rules={required}
+                extra={card?.state === "accepted_admin" ? "Укажите также, как возврат повлияет на зависимые задания." : undefined}
+                rules={[...required, { whitespace: true, message: "Опишите ожидаемый результат исправления" }]}
               >
                 <Input.TextArea />
               </Form.Item>
@@ -901,38 +848,9 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               >
                 <DeadlineInput />
               </Form.Item>
-              {card?.state === "accepted_admin" && (
-                <Form.Item
-                  name="dependency_review"
-                  label="Влияние возврата на зависимые задания"
-                  rules={required}
-                >
-                  <Input.TextArea />
-                </Form.Item>
-              )}
             </>
           )}
-          {action === "revise_template" && (
-            <>
-              <Alert
-                type="info"
-                message="Срок и выполненные материалы сохранятся. Исполнитель будет уведомлён; задание потребуется назначить и принять заново."
-              />
-              <Form.Item
-                name="template_id"
-                label="Новая методичка"
-                rules={required}
-              >
-                <Select
-                  options={templateOptions.map((t) => ({
-                    value: t.id,
-                    label: `${t.name}, версия ${t.version}`,
-                  }))}
-                />
-              </Form.Item>
-            </>
-          )}
-          {action && ["cancel", "replace_canceled"].includes(action) && (
+          {action === "replace_canceled" && (
             <>
               <Form.Item
                 name="stop_checked"
@@ -951,12 +869,10 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               {!!card?.is_required && (
                 <Form.Item
                   name="replacement_task_id"
-                  label={action === "replace_canceled" ? "Обязательное заменяющее задание" : "Заменяющее задание (необязательно)"}
-                  rules={action === "replace_canceled" ? required : []}
-                  extra={action === "cancel" ? "Без замены обязательный объём останется невыполненным и будет блокировать завершение обращения или общей работы. Замену можно оформить позже." : undefined}
+                  label="Обязательное заменяющее задание"
+                  rules={required}
                 >
                   <Select
-                    allowClear={action === "cancel"}
                     notFoundContent="Подходящих заданий нет. Создайте замену позже."
                     options={replacements.map((t) => ({
                       value: t.id,
@@ -983,28 +899,20 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
             </Form.Item>
           )}
           {action === "suspend" && (
-            <>
-              <Form.Item
-                name="next_action"
-                label="Следующее действие"
-                rules={required}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item
-                name="next_action_at"
-                label="Дата следующего действия"
-                rules={required}
-              >
-                <DeadlineInput />
-              </Form.Item>
-            </>
+            <Form.Item
+              name="next_action_at"
+              label="Дата следующего действия"
+              rules={required}
+            >
+              <DeadlineInput />
+            </Form.Item>
           )}
-          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" loading={saving}>
-            {action ? TASK_ACTION_TEXT[action] : "Подтвердить"}
+          <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" icon={action ? TASK_ACTION_ICONS[action] : TASK_ACTION_ICONS.accept} loading={saving}>
+            {actionTitle ?? "Подтвердить"}
           </Button>
         </Form>
       </ActionPanel>
+      {conversation.restriction}
       </CardDrawer>
 
     </PageLayout>

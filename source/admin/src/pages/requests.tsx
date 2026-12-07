@@ -1,6 +1,9 @@
+import { sortBuildingOptions } from "../lib/building-options";
+import { formatPremisesAddress } from "../../../core/src/locales/registry";
+import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { TriangleAlert } from "lucide-react";
 import { Badge as StatusBadge } from "@munar/ui";
-import { Alert, Card, Descriptions, Empty, List, Space, Spin, Tag, Typography } from "../display-ui";
+import { Alert, Card, Empty, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
 import { DeadlineInput } from "../components/deadline-input";
@@ -11,8 +14,9 @@ import type { ConfigurableColumn } from "../components/table-columns";
 import { toast } from "sonner";
 import { taskAssigneeOptions } from "./task-assignees";
 import { REQUEST_ACTION_ICONS } from "./request-action-icons";
-import { TASK_STATE_TEXT } from "../../../core/src/locales/tasks";
-import { DetailSection } from "../components/detail-section";
+import { ClarificationQuestionField } from "./clarification-question-field";
+import { RequestMilestones } from "./request-milestones";
+import { RequestResultReport } from "./request-result-report";
 import { DocumentObligationSummary } from "./document-obligation-summary";
 import { PageLayout } from "../components/page-layout";
 import { requestOverdue, requestOverdueDetails } from "./request-overdue";
@@ -25,8 +29,10 @@ import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Tabs } from "../interactive-ui";
-import { Form, Input, InputNumber, Select, Upload } from "../forms-ui";
+import { useRequestConversation } from "./request-conversation";
+import { RequestInformation, REQUEST_KINDS as KINDS } from "./request-information";
+import { OpenTasksNotice, type RelatedTask } from "./open-tasks-notice";
+import { Form, Input, InputNumber, Select, type FormInstance } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
@@ -44,13 +50,6 @@ export const REQUEST_STATES: Record<string, string> = {
   canceled: "Отменена",
   rejected: "Отказано",
 };
-const KINDS: Record<string, string> = {
-  request: "Заявка на работу",
-  question: "Вопрос",
-  complaint: "Жалоба",
-  emergency: "Экстренная ситуация",
-};
-
 function requestKindLabel(value: unknown) {
   const kind = String(value);
   if (kind === "emergency") return <StatusBadge variant="destructive"><TriangleAlert aria-hidden />{KINDS[kind]}</StatusBadge>;
@@ -103,6 +102,54 @@ const BOARD_COLUMNS = Object.entries(REQUEST_STATES).map(([value, label]) => ({
   value,
   label,
 }));
+function RequestLocationFields({ form, buildings, premises, premisesLabel }: {
+  form: FormInstance;
+  buildings: Row[];
+  premises: Row[];
+  premisesLabel: string;
+}) {
+  const buildingId = Form.useWatch("building_id", form);
+  const buildingNames = new Map(buildings.map(building => [building.id, building.name ?? building.code]));
+  const buildingOptions = sortBuildingOptions(buildings.map(building => ({
+    value: String(building.id),
+    label: building.name ?? building.code,
+  })));
+  const availablePremises = premises.filter(premise =>
+    buildingNames.has(premise.building_id) && (!buildingId || premise.building_id === buildingId)
+  );
+
+  return <>
+    <Form.Item name="building_id" label="Дом">
+      <Select
+        allowClear
+        options={buildingOptions}
+        onChange={nextBuilding => {
+          const selectedPremises = form.getFieldValue("premises_id");
+          if (selectedPremises && (!nextBuilding || !premises.some(premise =>
+            premise.id === selectedPremises && premise.building_id === nextBuilding
+          ))) {
+            form.setFieldValue("premises_id", undefined);
+          }
+        }}
+      />
+    </Form.Item>
+    <Form.Item name="premises_id" label={premisesLabel}>
+      <Select
+        allowClear
+        notFoundContent={buildingId ? "Нет доступных помещений в этом доме" : "Нет доступных помещений"}
+        options={availablePremises.map(premise => ({
+          value: String(premise.id),
+          label: formatPremisesAddress(
+            buildingId ? undefined : premise.building_name ?? buildingNames.get(premise.building_id) ?? premise.building_code,
+            premise.kind,
+            premise.number,
+          ),
+        }))}
+      />
+    </Form.Item>
+  </>;
+}
+
 export function RequestsPage() {
   const { identity, roles } = useCabinetIdentity();
   const [view, setView] = useBoardView("view.requests");
@@ -131,10 +178,7 @@ export function RequestsPage() {
   // Состояние можно задать ссылкой вида /requests?state=new (очередь дня на главной).
   const [state, setState] = useState<string | undefined>(
     () => new URLSearchParams(window.location.search).get("state") ?? undefined);
-  const [channel, setChannel] = useState("resident"),
-    [message, setMessage] = useState("");
   const [cardEditing, setCardEditing] = useState(false);
-  const [restricting, setRestricting] = useState<Row | null>(null);
   const [placeEdit, setPlaceEdit] = useState(false);
   const [placeForm] = Form.useForm();
   const [create, setCreate] = useState(false),
@@ -146,12 +190,9 @@ export function RequestsPage() {
       premises: [],
       buildings: [],
     });
-  const [candidates, setCandidates] = useState<Row[]>([]),
-    [attachments, setAttachments] = useState<string[]>([]),
-    [fileBusy, setFileBusy] = useState(false);
+  const [candidates, setCandidates] = useState<Row[]>([]);
   const [form] = Form.useForm(), [actionForm] = Form.useForm();
   // Повтор после неопределённого ответа сохраняет ключ и тело операции.
-  const draftMessages = useRef<Record<string, string>>({});
   const openEpoch = useRef(0);
   const startWorkKey = useRef(crypto.randomUUID());
   const [executors, setExecutors] = useState<Row[]>([]);
@@ -166,31 +207,30 @@ export function RequestsPage() {
       .finally(() => { if (active) setExecutorsLoading(false); });
     return () => { active = false; };
   }, [action, card?.id]);
-  const messageKey = useRef(crypto.randomUUID()),
-    createKey = useRef(crypto.randomUUID());
+  const createKey = useRef(crypto.randomUUID());
   const listEpoch = useRef(0);
-  const load = async (cursor?: string) => {
+  const load = async (cursor?: string, count = 1) => {
     const epoch = ++listEpoch.current;
     setBusy(true);
     setError(null);
     try {
-      const result = await apiFetch<
+      const result = await readRowWindow(cursor ?? "", count, start => apiFetch<
         { items: Row[]; next_cursor?: string | null }
       >(dashboardMode ? "/v1/dashboard/requests" : "/v1/requests/search", {
         method: "POST",
         body: {
           search: appliedSearch,
           state,
-          cursor,
+          cursor: start || undefined,
           building_id: buildingFilter,
           from: from ? `${from}T00:00:00+05:00` : dashboardMode ? chartFrom ?? undefined : undefined,
           to: to ? (dashboardMode ? new Date(Date.parse(`${to}T00:00:00+05:00`) + 86400000).toISOString() : `${to}T23:59:59.999+05:00`) : dashboardMode ? chartUntil ?? undefined : undefined,
           ...(dashboardMode ? { measure: chartMeasure, kind: chartKind, queue: dashboardQueue } : {}),
         },
-      });
+      }), page => page.items, page => page.next_cursor ?? null, () => epoch === listEpoch.current);
       if (epoch !== listEpoch.current) return;
-      setRows(result.items);
-      setNextCursor(result.next_cursor ?? null);
+      setRows(previous => mergeRowBatch(cursor ? previous : [], result.rows));
+      setNextCursor(result.next);
     } catch (e) {
       if (epoch === listEpoch.current) setError(errorText(e));
     } finally {
@@ -205,11 +245,7 @@ export function RequestsPage() {
       const row = await apiFetch<Row>(`/v1/requests/${id}`);
       if (epoch !== openEpoch.current) return;
       setCard(row);
-      setMessage("");
-      draftMessages.current = {};
-      messageKey.current = crypto.randomUUID();
-      setAttachments([]);
-      setChannel("resident");
+      conversation.reset();
       if (
         row.author_person_id === identity?.me.person.id &&
         row.can_share !== false
@@ -236,20 +272,22 @@ export function RequestsPage() {
     window.history.replaceState(null, "", url);
     void open(requestId);
   }, [identity?.me.person.id, routeQuery.get("request")]);
-  const refresh = async () => {
+  const refresh = async (count?: number) => {
+    const epoch = openEpoch.current;
     if (card) {
       const next = await apiFetch<Row>(`/v1/requests/${card.id}`);
+      if (epoch !== openEpoch.current) return;
       setCard(next);
     }
-    await load();
+    await load(undefined, count);
   };
-  usePageRefresh(() => load(), !busy && !saving);
   useEffect(() => {
     // Фильтры выбора применяются сразу, набор текста — после короткой паузы.
     const timer = window.setTimeout(() => setAppliedSearch(search), 250);
     return () => window.clearTimeout(timer);
   }, [search]);
   useEffect(() => {
+    setRows([]); setNextCursor(null);
     void load();
     return () => { listEpoch.current++; };
   }, [appliedSearch, state, buildingFilter, from, to, staff, identity?.me.person.id, dashboardMode, dashboardQueue, chartFrom, chartUntil, chartMeasure, chartKind]);
@@ -270,11 +308,13 @@ export function RequestsPage() {
   const own = card?.author_person_id === identity?.me.person.id &&
     card?.can_act_as_author !== false;
   const manage = card?.can_manage === true;
+  const conversation = useRequestConversation(card, refresh, saving, identity?.me.person.id);
+  usePageRefresh(() => card && !cardEditing ? refresh(rows.length) : load(undefined, rows.length), !busy && !saving && !conversation.busy);
   const perform = async (directAction?: "start_review") => {
     const nextAction = directAction ?? action;
-    if (!card || !nextAction || saving || fileBusy || (directAction && cardEditing)) return;
+    if (!card || !nextAction || saving || conversation.busy || (directAction && cardEditing)) return;
     try {
-      const values = directAction ? {} : await actionForm.validateFields();
+      const { selected_task_report_id, ...values } = directAction ? {} : await actionForm.validateFields();
       setSaving(true);
       setError(null);
       const payload = {
@@ -286,6 +326,7 @@ export function RequestsPage() {
         confirmation_payload: {
           summary: values.summary,
           document_version_ids: [],
+          ...(nextAction === "submit_result" && selected_task_report_id ? { selected_task_report_id } : {}),
         },
         next_action_at: values.next_action_at
           ? new Date(values.next_action_at).toISOString()
@@ -325,69 +366,6 @@ export function RequestsPage() {
       setSaving(false);
     }
   };
-  const send = async () => {
-    if (!card || saving || fileBusy || cardEditing) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await apiFetch(`/v1/requests/${card.id}/messages`, {
-        method: "POST",
-        body: { text: message, channel, attachments },
-        idempotencyKey: messageKey.current,
-      });
-      messageKey.current = crypto.randomUUID();
-      setMessage("");
-      delete draftMessages.current[channel];
-      setAttachments([]);
-      await refresh();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const upload = async (file: File, retryId?: string) => {
-    if (!card || fileBusy || cardEditing) return false;
-    setFileBusy(true);
-    setError(null);
-    try {
-      const f = retryId
-        ? await apiFetch<{ attachment_id: string }>(
-          `/v1/files/${retryId}/retry`,
-          { method: "POST" },
-        )
-        : await apiFetch<{ attachment_id: string }>("/v1/files/upload-url", {
-          method: "POST",
-          body: {
-            owner_type: "request",
-            owner_id: card.id,
-            bucket: channel,
-            filename: file.name,
-            size: file.size,
-            mime: file.type,
-          },
-        });
-      // Сохраняем ссылку и при сбое: FIL-02, сообщение можно отправить с incomplete.
-      if (!retryId) setAttachments((old) => [...old, f.attachment_id]);
-      await apiFetch(`/v1/files/${f.attachment_id}/upload`, {
-        method: "POST",
-        file,
-      });
-      await apiFetch(`/v1/files/${f.attachment_id}/complete`, {
-        method: "POST",
-      });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setFileBusy(false);
-      try {
-        await refresh();
-      } catch (e) {
-        setError(errorText(e));
-      }
-    }
-    return false;
-  };
   const submitNew = async () => {
     try {
       const values = await form.validateFields();
@@ -412,6 +390,10 @@ export function RequestsPage() {
     }
   };
   const stateName = String(card?.state ?? "");
+  const relatedTasks = (card?.tasks as RelatedTask[] | undefined) ?? [];
+  const openTasks = relatedTasks.filter(task => task.state !== "accepted_admin" && task.state !== "canceled");
+  const guidance = card ? requestGuidance(card, manage, own) : null;
+  const canCheckTasks = manage && stateName === "in_work" && relatedTasks.length > 0 && !guidance?.primary;
   const actions = [
     ...(manage ? STAFF[stateName] ?? [] : []),
     ...(own
@@ -439,7 +421,7 @@ export function RequestsPage() {
       render: (v, r) => (
         <Button
           type="link"
-          disabled={saving || fileBusy}
+          disabled={saving || conversation.busy}
           onClick={() => void open(String(r.id))}
         >
           {String(v ?? "Черновик")}
@@ -478,11 +460,11 @@ export function RequestsPage() {
       filters={<ListFilters
         dateCaption={dashboardMode && chartMeasure === "closed" ? "Дата закрытия" : "Дата создания"}
         search={<PageSearch aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" value={search}
-          onChange={e => setSearch(e.target.value)} onSearch={() => setAppliedSearch(search)} style={{ width: 280 }} />}
+          onChange={e => setSearch(e.target.value)} onSearch={() => setAppliedSearch(search)} />}
         values={{ state, related: buildingFilter, from, to }}
         onChange={next => { setState(next.state); setBuildingFilter(next.related); setFrom(next.from); setTo(next.to); }}
         stateLabel="Статус обращения" stateOptions={Object.entries(REQUEST_STATES).map(([value, label]) => ({ value, label }))}
-        relatedLabel="Фильтр по зданию" relatedOptions={context.buildings.map(b => ({ value: String(b.id), label: String(b.name) }))}
+        relatedLabel="Фильтр по зданию" relatedOptions={sortBuildingOptions(context.buildings.map(b => ({ value: String(b.id), label: b.name ?? b.code })))}
       />} >
 
       {dashboardMode && <Alert type="info" showIcon className="dashboard-filter-summary"
@@ -521,7 +503,7 @@ export function RequestsPage() {
                 {String(r.description ?? "")}
               </Typography.Paragraph>
               <Typography.Text type="secondary">
-                {requestKindLabel(r.kind)}
+                Инициатор: {String(r.author_name ?? "").trim() || "не указан"}
               </Typography.Text>
               {!!(r.open_at ?? r.created_at) && (
                 <Typography.Text
@@ -537,9 +519,9 @@ export function RequestsPage() {
           )}
         />
       ) : (
-        <ConfigurableTable<Row> storageKey="columns.requests" onMobileRowClick={saving || fileBusy ? undefined : row => void open(String(row.id))} settingsPlacement="page"
+        <ConfigurableTable<Row> storageKey="columns.requests" onMobileRowClick={saving || conversation.busy ? undefined : row => void open(String(row.id))} settingsPlacement="page"
           mobileRender={row => <div className="mobile-summary">
-            <div className="mobile-summary__top"><Button type="link" disabled={saving || fileBusy} onClick={() => void open(String(row.id))}>{String(row.number ?? "Черновик")}</Button><Tag>{REQUEST_STATES[String(row.state)]}</Tag></div>
+            <div className="mobile-summary__top"><Button type="link" disabled={saving || conversation.busy} onClick={() => void open(String(row.id))}>{String(row.number ?? "Черновик")}</Button><Tag>{REQUEST_STATES[String(row.state)]}</Tag></div>
             <p className="mobile-summary__title">{String(row.description ?? "")}</p>
             <span className="mobile-summary__meta">{String(row.author_name ?? "Инициатор не указан")} · {requestKindLabel(row.kind)}</span>
             <Typography.Text type="secondary">Дата регистрации: {formatDateTime(row.open_at ?? row.created_at)}</Typography.Text>
@@ -547,13 +529,15 @@ export function RequestsPage() {
           </div>}
           rowKey="id"
           loading={busy}
+          onLoadMore={nextCursor && !card && !create ? () => void load(nextCursor) : undefined}
+          loadMoreFailed={!!error}
           dataSource={rows}
           locale={{ emptyText: <Empty description="Обращений пока нет" /> }}
           scroll={{ x: 900 }}
           columns={tableColumns}
         />
       )}
-      {nextCursor && (
+      {view === "board" && nextCursor && (
         <Button
           loading={busy}
           onClick={() => void load(nextCursor)}
@@ -567,9 +551,23 @@ export function RequestsPage() {
         title={card
           ? `${card.number ?? "Черновик"} · ${REQUEST_STATES[stateName]}`
           : "Новое обращение"}
+        notice={card && requestOverdue(card) && (
+          <Alert
+            role="alert"
+            aria-label="Просрочка обращения"
+            type="error"
+            showIcon
+            message="Обращение просрочено"
+            description={
+              <Space direction="vertical" size={4}>
+                {requestOverdueDetails(card).map(detail => <span key={detail}>{detail}</span>)}
+              </Space>
+            }
+          />
+        )}
         onEditingChange={setCardEditing}
-        closeDisabled={saving || fileBusy}
-        hasUnsavedChanges={() => !!message.trim() || attachments.length > 0}
+        closeDisabled={saving || conversation.busy}
+        hasUnsavedChanges={conversation.hasUnsavedChanges}
         onClose={() => {
           openEpoch.current++;
           setCard(null);
@@ -577,34 +575,19 @@ export function RequestsPage() {
           if (routeQuery.get("entity_page") === "1") setRouteQuery({});
         }}
       >
-        {error && card && !action && !placeEdit && !create && !restricting && <Alert role="alert" type="error" showIcon message={error} />}
-        {card && (
+        {error && card && !action && !placeEdit && !create && <Alert role="alert" type="error" showIcon message={error} />}
+        {card && guidance && (
           <div key={String(card.id)} className="process-card-content">
-            {requestOverdue(card) && (
-              <Alert
-                role="alert"
-                aria-label="Просрочка обращения"
-                type="error"
-                showIcon
-                message="Обращение просрочено"
-                description={
-                  <Space direction="vertical" size={4}>
-                    {requestOverdueDetails(card).map(detail => <span key={detail}>{detail}</span>)}
-                  </Space>
-                }
-              />
-            )}
-            <ProcessOverview guidance={requestGuidance(card, manage, own)} state={REQUEST_STATES[stateName]}
+            <ProcessOverview guidance={guidance} state={REQUEST_STATES[stateName]} showWaitingFor={false}
               due={["closed", "canceled", "rejected", "awaiting_confirmation"].includes(stateName) ? undefined : !card.first_response_at ? card.first_response_due_at : card.due_at} dueLabel={!card.first_response_at ? "Первый ответ до" : "Выполнение до"}>
-              <section aria-label="Действия по процессу">
-                {manage && stateName === "in_work" && !requestGuidance(card, manage, own).primary &&
-                  <Button type="primary" href="#request-tasks">Проверить связанные задания</Button>}
-                <ProcessActions primary={requestGuidance(card, manage, own).primary}>
+              <section className="request-process-actions" aria-label="Действия по процессу">
+                <ProcessActions primary={canCheckTasks ? "check_tasks" : guidance.primary}>
+                  {canCheckTasks && <Button key="check_tasks" href="#request-tasks">Проверить связанные задания</Button>}
                   {[...new Set(actions)].map((a) => (
                     <Button
                       key={a}
                       icon={REQUEST_ACTION_ICONS[a]}
-                      disabled={saving || fileBusy || cardEditing}
+                      disabled={saving || conversation.busy || cardEditing}
                       loading={saving && a === "start_review"}
                       onClick={() => {
                         if (a === "start_review") {
@@ -614,9 +597,13 @@ export function RequestsPage() {
                         actionForm.resetFields();
                         if (a === "start_work") {
                           startWorkKey.current = crypto.randomUUID();
-                          actionForm.setFieldsValue({ plan: card.kind === "request"
-                            ? String(card.description ?? "")
-                            : `Подготовить ответ по обращению ${card.number}` });
+                          const prefix = `Выполнить задачу по обращению ${card.number}`;
+                          const description = String(card.description ?? "").trim();
+                          const limit = 10000 - prefix.length - " «»".length;
+                          const quoted = description.length > limit
+                            ? `${description.slice(0, limit - 1).trimEnd()}…`
+                            : description;
+                          actionForm.setFieldsValue({ plan: quoted ? `${prefix} «${quoted}»` : prefix });
                         }
                         setAction(a);
                       }}
@@ -629,63 +616,7 @@ export function RequestsPage() {
                   <RatingEditor id={String(card.id)} onError={setError} />}
               </section>
             </ProcessOverview>
-            <DetailSection title="Информация об обращении">
-              <Descriptions
-                column={{ xs: 1, sm: 2 }}
-                items={[{
-                  key: "author",
-                  label: "Инициатор",
-                  children: String(card.author_name ?? "Не указан"),
-                }, {
-                  key: "kind",
-                  label: "Вид",
-                  children: KINDS[String(card.kind)],
-                }, {
-                  key: "place",
-                  label: "Место",
-                  children: String(
-                    card.place_label ?? card.location_text ?? "Общая территория",
-                  ),
-                }, {
-                  key: "source",
-                  label: "Источник",
-                  children: ({
-                    bot: "Telegram",
-                    web: "Кабинет",
-                    admin: "Администратор",
-                    phone: "Телефон",
-                    personal: "Лично",
-                    whatsapp: "WhatsApp",
-                  } as Record<string, string>)[String(card.source)] ??
-                    String(card.source),
-                }, {
-                  key: "close",
-                  label: "Подтверждение",
-                  children: card.close_method === "administrative"
-                    ? "Закрыто администратором"
-                    : card.close_method === "author"
-                    ? "Подтверждено автором"
-                    : "Ожидается",
-                }]}
-              />
-              <div>
-                <Typography.Text type="secondary">Сообщение:</Typography.Text>
-                <Typography.Paragraph style={{ whiteSpace: "pre-wrap" }}>
-                  {String(card.description)}
-                </Typography.Paragraph>
-              </div>
-              {!!card.confirmation && (
-                <Alert
-                  type="info"
-                  message={`Результат, версия ${
-                    String(card.confirmation_version)
-                  }`}
-                  description={String(
-                    ((card.confirmation as Row).payload as Row)?.summary ?? "",
-                  )}
-                />
-              )}
-              {!!card.confirmation && <List dataSource={((((card.confirmation as Row).payload as Row)?.task_results as Row[])??[])} renderItem={r=><List.Item><div>{String(r.task_number)} — отчёт, версия {String(r.report_version)}<p>{String(r.performed_work)}. {String(r.result)}</p>{!!r.limitations&&<p>Ограничения: {String(r.limitations)}</p>}</div></List.Item>}/>}
+            <RequestInformation request={card}>
                 {manage && (
                   <Space wrap>
                     <Button
@@ -816,186 +747,11 @@ export function RequestsPage() {
                     ))}
                   </Space>
                 )}
-            </DetailSection>
-            {manage && <DetailSection title="Связанные задания">
-              <div id="request-tasks" />
-              <List dataSource={(card.tasks as Row[] | undefined) ?? []}
-                locale={{ emptyText: "Связанных заданий пока нет" }}
-                renderItem={task => <List.Item key={String(task.id)}>
-                  <Space direction="vertical" size={4}>
-                    <Typography.Link href={`/tasks?task=${encodeURIComponent(String(task.id))}`}>{String(task.number)}</Typography.Link>
-                    <Typography.Text>{String(task.assignee_name ?? "Исполнитель не назначен")} · {TASK_STATE_TEXT[String(task.state)]?.ru ?? String(task.state)}</Typography.Text>
-                    <Typography.Text type="secondary">Срок: {new Date(String(task.due_at)).toLocaleString("ru-RU", { timeZone: "Asia/Almaty" })}</Typography.Text>
-                  </Space>
-                </List.Item>} />
-            </DetailSection>}
+              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} />
+            </RequestInformation>
 
-            {staff && <DetailSection title="Комплект документов"><DocumentObligationSummary kind="request" id={String(card.id)} /></DetailSection>}
-            <DetailSection title="Переписка">
-              <Tabs
-                activeKey={channel}
-                onChange={(value) => {
-                  if (saving || fileBusy) return;
-                  if (attachments.length) {
-                    setError(
-                      "Сначала отправьте принятые вложения в выбранный канал",
-                    );
-                    return;
-                  }
-                  draftMessages.current[channel] = message;
-                  setMessage(draftMessages.current[value] ?? "");
-                  messageKey.current = crypto.randomUUID();
-                  setChannel(value);
-                }}
-                items={[
-                  { key: "resident", label: "Жителю" },
-                  ...(manage ? [{ key: "internal", label: "Внутреннее" }] : []),
-                ]}
-              />
-              {channel === "internal" && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  message="Внутреннее сообщение: житель его не увидит"
-                />
-              )}
-              <List
-                locale={{ emptyText: "В этом канале пока нет сообщений" }}
-                dataSource={(card.messages as Row[]).filter((m) =>
-                  m.channel === channel
-                )}
-                renderItem={(m) => (
-                  <List.Item
-                    actions={manage && !m.restricted_at
-                      ? [
-                        <Button
-                          key="restrict"
-                          size="small"
-                          onClick={() => { setError(null); setRestricting(m); }}
-                        >
-                          Ограничить
-                        </Button>,
-                      ]
-                      : []}
-                  >
-                    <List.Item.Meta
-                      title={`${m.channel === "internal" ? "Внутреннее · " : ""}${
-                        formatDateTime(m.created_at)
-                      }`}
-                      description={
-                        <Typography.Paragraph style={{ whiteSpace: "pre-wrap" }}>
-                          <em>{String(m.author_name ?? "Автор не указан")}</em>{": "}
-                          <span>{String(m.text)}</span>
-                          {!!m.restricted_at && (
-                            <Tag color="red">Доступ ограничен</Tag>
-                          )}
-                        </Typography.Paragraph>
-                      }
-                    />
-                  </List.Item>
-                )}
-              />
-              <List
-                size="small"
-                locale={{ emptyText: "Вложений в этом канале нет" }}
-                dataSource={(card.attachments as Row[]).filter((a) =>
-                  a.bucket === channel
-                )}
-                renderItem={(a) => (
-                  <List.Item>
-                    <Space>
-                      <Typography.Text>{String(a.filename)}</Typography.Text>
-                      {a.status === "complete"
-                        ? (
-                          <Button disabled={false}
-                            size="small"
-                            onClick={async () => {
-                              try {
-                                const r = await apiFetch<{ url: string }>(
-                                  `/v1/files/${a.id}/url`,
-                                );
-                                window.open(
-                                  r.url,
-                                  "_blank",
-                                  "noopener,noreferrer",
-                                );
-                              } catch (e) {
-                                setError(errorText(e));
-                              }
-                            }}
-                          >
-                            Скачать
-                          </Button>
-                        )
-                        : (
-                          <Space>
-                            <Tag color="orange">Не сохранено</Tag>
-                            <Upload
-                              beforeUpload={(file) => upload(file, String(a.id))}
-                              showUploadList={false}
-                              disabled={fileBusy || cardEditing}
-                            >
-                              <Button size="small">Загрузить повторно</Button>
-                            </Upload>
-                          </Space>
-                        )}
-                    </Space>
-                  </List.Item>
-                )}
-              />
-              <Input.TextArea
-                disabled={card.can_comment === false || cardEditing}
-                aria-label="Текст сообщения"
-                value={message}
-                onChange={(e) => {
-                  setMessage(e.target.value);
-                  messageKey.current = crypto.randomUUID();
-                }}
-                maxLength={10000}
-                rows={3}
-                placeholder={channel === "internal"
-                  ? "Служебное обсуждение"
-                  : "Сообщение жителю"}
-              />
-              <Space wrap>
-                <Button
-                  type="primary"
-                  loading={saving}
-                  disabled={card.can_comment === false || cardEditing || fileBusy ||
-                    (!message.trim() && !attachments.length)}
-                  onClick={() => void send()}
-                >
-                  Отправить
-                </Button>
-                <Upload
-                  beforeUpload={(file) => upload(file)}
-                  showUploadList={false}
-                  disabled={fileBusy || cardEditing || attachments.length >= 10}
-                >
-                  <Button loading={fileBusy}>Добавить файл</Button>
-                </Upload>
-                <Typography.Text type="secondary">
-                  До 10 файлов по 20 МиБ. Антивирусная проверка не выполняется.
-                </Typography.Text>
-              </Space>
-            </DetailSection>
-            <DetailSection title="История состояний">
-              <details>
-                <summary>Показать историю</summary>
-                <List
-                  dataSource={card.log as Row[]}
-                  renderItem={(l) => (
-                    <List.Item>
-                      {(l.meta as Row)?.action === "classified"
-                        ? "Исправлено место или классификация"
-                        : REQUEST_STATES[String(l.to_state)]}
-                      {l.reason ? `: ${String(l.reason)}` : ""} ·{" "}
-                      {formatDateTime(l.at)}
-                    </List.Item>
-                  )}
-                />
-              </details>
-            </DetailSection>
+            {staff && <DocumentObligationSummary kind="request" id={String(card.id)} />}
+            {!cardEditing && conversation.section}
             {manage && ((card.delivery_failures as Row[] | undefined)?.length ?? 0) > 0 && (
               <Button danger href="/notifications/failures">Открыть журнал доставки</Button>
             )}
@@ -1035,27 +791,8 @@ export function RequestsPage() {
         }}
       >
         <Form form={placeForm} name="request-location" layout="vertical">
-          <Form.Item name="building_id" label="Дом">
-            <Select
-              allowClear
-              options={context.buildings.map((b) => ({
-                value: String(b.id),
-                label: String(b.name ?? b.code),
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="premises_id" label="Помещение">
-            <Select
-              allowClear
-              options={registry.premises.map((p) => ({
-                value: String(p.id),
-                label: `${
-                  context.buildings.find((b) => b.id === p.building_id)?.name ??
-                    "Дом"
-                }, ${p.number}`,
-              }))}
-            />
-          </Form.Item>
+          <RequestLocationFields form={placeForm} buildings={context.buildings}
+            premises={registry.premises} premisesLabel="Помещение" />
           <Form.Item
             name="location_text"
             label="Место на общем имуществе или территории"
@@ -1140,33 +877,12 @@ export function RequestsPage() {
               }))}
             />
           </Form.Item>
-          <Form.Item name="premises_id" label="Моё помещение">
-            <Select
-              allowClear
-              options={[
-                ...context.premises,
-                ...registry.premises.filter((p) =>
-                  !context.premises.some((c) => c.id === p.id)
-                ),
-              ].map((p) => ({
-                value: String(p.id),
-                label: `${
-                  p.building_name ?? context.buildings.find((b) =>
-                    b.id === p.building_id
-                  )?.name ?? "Дом"
-                }, ${p.number}`,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="building_id" label="Дом общего имущества">
-            <Select
-              allowClear
-              options={context.buildings.map((b) => ({
-                value: String(b.id),
-                label: String(b.name ?? b.code),
-              }))}
-            />
-          </Form.Item>
+          <RequestLocationFields form={form} buildings={context.buildings}
+            premises={[
+              ...context.premises,
+              ...registry.premises.filter(premise => !context.premises.some(ownPremise => ownPremise.id === premise.id)),
+            ]}
+            premisesLabel="Моё помещение" />
           <Form.Item
             name="location_text"
             label="Место на общем имуществе или территории"
@@ -1219,23 +935,16 @@ export function RequestsPage() {
           ) && (
             <Form.Item
               name="reason"
-              label={action === "reject" && card?.work_started_at
-                ? "Причина отклонения и урегулирование обязательств"
+              label={action === "reject"
+                ? card?.work_started_at ? "Причина отклонения и урегулирование обязательств" : "Причина отклонения"
                 : "Причина / пояснение"}
+              extra={action === "reject" ? "Если известно, укажите здесь же, куда жителю обратиться дальше." : undefined}
               rules={[{ required: true, whitespace: true }]}
             >
               <Input.TextArea rows={3} />
             </Form.Item>
           )}
-          {action === "ask_clarification" && (
-            <Form.Item
-              name="question"
-              label="Конкретный вопрос"
-              rules={[{ required: true, whitespace: true }]}
-            >
-              <Input.TextArea />
-            </Form.Item>
-          )}
+          {action === "ask_clarification" && <ClarificationQuestionField />}
           {action === "answer_clarification" && (
             <Form.Item name="answer" label="Ответ" rules={[{ required: true }]}>
               <Input.TextArea />
@@ -1244,7 +953,7 @@ export function RequestsPage() {
           {action === "start_work" && <>
             <Form.Item name="assignee_person_id" label="Исполнитель" rules={[{ required: true, message: "Выберите исполнителя" }]}>
               <Select loading={executorsLoading} showSearch optionFilterProp="label"
-                notFoundContent={executorsLoading ? "Загрузка исполнителей…" : "Нет действующих сотрудников ОСИ"}
+                notFoundContent="Нет действующих сотрудников ОСИ"
                 options={taskAssigneeOptions(executors)} />
             </Form.Item>
             <Form.Item name="due_at" label="Срок выполнения" rules={[{ required: true, message: "Укажите срок" }, {
@@ -1264,13 +973,12 @@ export function RequestsPage() {
             </Form.Item>
           )}
           {action === "submit_result" && (
-            <Form.Item
-              name="summary"
-              label="Итоговый ответ жителю"
-              rules={[{ required: true }]}
-            >
-              <Input.TextArea rows={4} />
-            </Form.Item>
+            <>
+              <Form.Item name="summary" label="Итоговый ответ жителю" rules={[{ required: true }]}>
+                <Input.TextArea rows={4} />
+              </Form.Item>
+              <RequestResultReport tasks={relatedTasks} form={actionForm} onError={setError} />
+            </>
           )}
           {action === "hold" && (
             <>
@@ -1321,15 +1029,6 @@ export function RequestsPage() {
               <Input.TextArea />
             </Form.Item>
           )}
-          {action === "reject" && (
-            <Form.Item
-              name="route"
-              label="Дальнейший маршрут"
-              rules={[{ required: true }]}
-            >
-              <Input />
-            </Form.Item>
-          )}
           {action === "confirm_result" && (
             <Typography.Paragraph>
               Подтверждаете результат версии{" "}
@@ -1338,24 +1037,12 @@ export function RequestsPage() {
             </Typography.Paragraph>
           )}
         </Form>
+        {action === "submit_result" && card && openTasks.length > 0 &&
+          <OpenTasksNotice key={String(card.id)} requestId={String(card.id)} tasks={openTasks} />}
       </ActionPanel>
-        <ActionPanel open={!!restricting} title="Ограничить ошибочно раскрытое сообщение"
-          busy={saving} error={error} onCancel={() => setRestricting(null)}
-          okText="Ограничить доступ" onOk={async () => {
-            if (!card || !restricting || saving) return;
-            setSaving(true); setError(null);
-            try {
-              await apiFetch(`/v1/requests/${card.id}/messages/${restricting.id}/restrict`, {
-                method: "POST", body: { reason: "Ограничение ошибочно раскрытого сообщения администратором" },
-              });
-              setRestricting(null); await refresh();
-            } catch (e) { setError(errorText(e)); } finally { setSaving(false); }
-          }}>
-          <Typography.Paragraph>{String(restricting?.text ?? "")}</Typography.Paragraph>
-          <Alert type="warning" showIcon message="Уже доставленные копии отозвать нельзя." />
-        </ActionPanel>
+        {conversation.restriction}
       </CardDrawer>
-      {busy && card && <Spin />}
+      {busy && card && <LoadingPlaceholder />}
 
     </PageLayout>
   );
@@ -1367,7 +1054,7 @@ function RatingEditor(
     [comment, setComment] = useState(""),
     [saved, setSaved] = useState(false);
   return (
-    <Card size="small" title="Оценка результата">
+    <Card size="small" title="Оценка результата" className="request-rating">
       <Space wrap>
         <InputNumber
           aria-label="Оценка от 1 до 5"

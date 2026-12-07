@@ -1,3 +1,4 @@
+import { formatPremisesAddress } from "../../../core/src/locales/registry";
 import { Alert, Space } from "../display-ui";
 import { PageSearch } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
@@ -48,7 +49,7 @@ export function InvitesPage() {
     <PageLayout title="Приглашения"
       filters={<Space wrap>
         <PageSearch aria-label="Поиск приглашений" placeholder="Кто пригласил, Telegram или помещение"
-          value={search} onChange={e => setSearch(e.target.value)} style={{ width: 320 }} />
+          value={search} onChange={e => setSearch(e.target.value)} />
       </Space>}>
 
       {error && <Alert showIcon type="error" message={error} />}
@@ -69,7 +70,7 @@ export function InvitesPage() {
             title: "Помещение",
             render: (_, r) =>
               r.kind
-                ? `${r.building_code} · ${displayKind(r.kind)} ${r.number}`
+                ? formatPremisesAddress(r.building_name ?? r.building_code, r.kind, r.number)
                 : "—",
           },
           { title: "Отношение", dataIndex: "role", render: displayRole },

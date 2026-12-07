@@ -1,5 +1,42 @@
-import { describe, expect, it } from "vitest";
-import { analyticsLink, moveWidget, parseDashboardPreferences } from "./dashboard";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError, apiFetch } from "./api";
+import { analyticsLink, moveWidget, parseDashboardPreferences, useDashboardResource } from "./dashboard";
+
+vi.mock("./api", async importOriginal => ({
+  ...await importOriginal<typeof import("./api")>(),
+  apiFetch: vi.fn(),
+}));
+vi.mock("./identity", () => ({
+  useCabinetIdentity: () => ({
+    identity: { me: { profile: { id: "profile" }, person: { id: "person", is_test: false } } },
+    roles: [],
+  }),
+}));
+
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+it("shares concurrent reads and retains loaded widgets during a rate limit", async () => {
+  const dashboard = { widgets: [] };
+  vi.mocked(apiFetch).mockResolvedValueOnce(dashboard);
+  const { result } = renderHook(() => [
+    useDashboardResource<typeof dashboard>("/v1/dashboard"),
+    useDashboardResource<typeof dashboard>("/v1/dashboard"),
+  ] as const);
+  await waitFor(() => expect(result.current.map(resource => resource.data)).toEqual([dashboard, dashboard]));
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+
+  vi.mocked(apiFetch).mockRejectedValueOnce(new ApiClientError("RATE_LIMITED", "Превышен лимит запросов", 429));
+  await act(async () => { await Promise.all(result.current.map(resource => resource.reload())); });
+  expect(result.current.map(resource => resource.data)).toEqual([dashboard, dashboard]);
+  expect(result.current[0].error).toBe("Превышен лимит запросов");
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+
+  vi.mocked(apiFetch).mockResolvedValueOnce(dashboard);
+  await act(async () => { await Promise.all(result.current.map(resource => resource.reload())); });
+  expect(result.current.map(resource => resource.error)).toEqual([undefined, undefined]);
+  expect(apiFetch).toHaveBeenCalledTimes(3);
+});
 describe("personal dashboard settings", () => {
   it("recovers corrupt settings and rejects unknown widgets and limits", () => {
     expect(parseDashboardPreferences("bad").hidden).toEqual([]);

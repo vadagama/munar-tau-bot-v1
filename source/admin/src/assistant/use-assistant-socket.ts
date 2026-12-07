@@ -9,10 +9,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 import { appEnv } from "../lib/env";
 import { useCabinetIdentity } from "../lib/identity";
 import { getSupabase } from "../lib/supabase";
+import { usePageRefresh } from "../lib/use-page-refresh";
 import type { AssistantTableData } from "./assistant-table";
 
 /** Ответ GET /v1/assistant/settings/me (S0 + поля эпохи из S1.3). */
@@ -110,13 +111,14 @@ export function useAssistantSocket() {
   const testPerson = me?.person.is_test === true;
 
   const [access, setAccess] = useState<AssistantAccess | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
+  const [accessError, setAccessError] = useState<{ message: string; rateLimited: boolean } | null>(null);
   const [messages, setMessages] = useState<AssistantMessageView[]>([]);
   const [connected, setConnected] = useState(false);
   const [socketError, setSocketError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
 
   const generationRef = useRef(0);
+  const accessRequest = useRef<Promise<void> | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectRef = useRef<number | null>(null);
   const attemptRef = useRef(0);
@@ -128,17 +130,22 @@ export function useAssistantSocket() {
   /** Момент последнего входящего сообщения сервера — окно тишины watchdog-а. */
   const lastTrafficRef = useRef(Date.now());
 
-  const reloadAccess = useCallback(async () => {
-    try {
-      const view = await apiFetch<AssistantAccess>("/v1/assistant/settings/me");
+  const reloadAccess = useCallback(() => {
+    if (accessRequest.current) return accessRequest.current;
+    const request = apiFetch<AssistantAccess>("/v1/assistant/settings/me").then(view => {
       if (!aliveRef.current) return;
       setAccess(view);
       setAccessError(null);
-    } catch (error) {
+    }, (error: unknown) => {
       if (!aliveRef.current) return;
       setAccess(null);
-      setAccessError(error instanceof Error ? error.message : "Не удалось проверить доступ ассистента");
-    }
+      setAccessError({
+        message: error instanceof Error ? error.message : "Не удалось проверить доступ ассистента",
+        rateLimited: error instanceof ApiClientError && error.status === 429,
+      });
+    }).finally(() => { accessRequest.current = null; });
+    accessRequest.current = request;
+    return request;
   }, []);
 
   useEffect(() => {
@@ -148,6 +155,7 @@ export function useAssistantSocket() {
       aliveRef.current = false;
     };
   }, [reloadAccess]);
+  usePageRefresh(reloadAccess, accessError?.rateLimited === true);
 
   // Токен сеанса: чтение при подключении и реакция на refresh supabase-js.
   useEffect(() => {
@@ -455,7 +463,7 @@ export function useAssistantSocket() {
     if (me === undefined && access === null && accessError === null) return { kind: "loading" };
     if (emulation || testPerson) return { kind: "disabled" };
     if (access === null) {
-      return accessError !== null ? { kind: "error", message: accessError } : { kind: "loading" };
+      return accessError !== null ? { kind: "error", message: accessError.message } : { kind: "loading" };
     }
     if (!access.enabled) return { kind: "disabled" };
     if (wsUrl === null) return { kind: "unconfigured" };
@@ -465,5 +473,15 @@ export function useAssistantSocket() {
     return connected ? { kind: "open" } : { kind: "connecting" };
   }, [me, access, accessError, emulation, testPerson, wsUrl, socketError, connected]);
 
-  return { status, messages, send, retry, reloadAccess, access };
+  function reconnect() {
+    if (accessError) {
+      void reloadAccess();
+      return;
+    }
+    setSocketError(null);
+    setConnected(false);
+    setGeneration(value => value + 1);
+  }
+
+  return { status, messages, send, retry, reconnect, access };
 }

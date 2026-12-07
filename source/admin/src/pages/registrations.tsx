@@ -1,6 +1,7 @@
-import { Alert, Card, Descriptions, Space, Spin, Tag, Typography } from "../display-ui";
+import { formatPremisesAddress } from "../../../core/src/locales/registry";
+import { Alert, Card, Descriptions, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
-import { ListFilter } from "lucide-react";
+import { Check, CircleHelp, Flag, ListFilter, Trash2, X, type LucideIcon } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { REGISTRATION_REVIEWER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
@@ -13,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, Timeline } from "../interactive-ui";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 import { BoardView, ViewToggle, useBoardView } from "./board";
@@ -36,6 +38,7 @@ const DECISION_LABELS: Record<string, string> = {
   reject: "Отказать",
   dispute: "Открыть спор",
 };
+const DECISION_ICONS: Record<string, LucideIcon> = { approve: Check, clarify: CircleHelp, reject: X, dispute: Flag };
 // Уточнение и спор временно скрыты (решение владельца 24.10.2026): эндпоинты
 // clarify/dispute сохранены — для возврата вернуть их в списки ниже.
 const decisionsFor = (r: Row): string[] =>
@@ -180,23 +183,22 @@ export function RegistrationsPage() {
       setSaving(false);
     }
   };
-  const decisionButtons = (r: Row) => [
-    ...decisionsFor(r).map((decision) => (
-      <Button
-        key={decision}
-        danger={decision === "reject"}
-        onClick={() => {
-          form.resetFields();
-          setAction({ row: r, decision });
-        }}
-      >
-        {DECISION_LABELS[decision]}
-      </Button>
-    )),
-    ...(r.can_manage ? [
-      // Исправление временно скрыто (решение владельца 24.10.2026): manage с
-      // operation:"edit" сохранён — кнопка возвращается рядом с «Удалить».
-      <Button key="delete" danger onClick={() => openManagement(r, "delete")}>Удалить</Button>,
+  const decisionButtons = (row: Row, compact = false) => [
+    ...decisionsFor(row).map(decision => {
+      const label = DECISION_LABELS[decision] ?? decision;
+      const onClick = () => {
+        form.resetFields();
+        setAction({ row, decision });
+      };
+      return compact
+        ? <RowActionButton key={decision} label={label} icon={DECISION_ICONS[decision] ?? Flag} danger={decision === "reject"} onClick={onClick} />
+        : <Button key={decision} danger={decision === "reject"} onClick={onClick}>{label}</Button>;
+    }),
+    ...(row.can_manage ? [
+      // Исправление временно скрыто (решение владельца 24.10.2026).
+      compact
+        ? <RowActionButton key="delete" label="Удалить" icon={Trash2} danger onClick={() => openManagement(row, "delete")} />
+        : <Button key="delete" danger onClick={() => openManagement(row, "delete")}>Удалить</Button>,
     ] : []),
   ];
   const visible = rows.filter((r) => {
@@ -216,8 +218,8 @@ export function RegistrationsPage() {
       extra={<ViewToggle kind={view} onChange={setView} />}
       filters={<Space wrap>
         <PageSearch aria-label="Поиск анкет" placeholder="ФИО, телефон или Telegram" value={search}
-          onChange={e => setSearch(e.target.value)} style={{ width: 320 }} />
-        <Select aria-label="Тип анкеты" value={registrationKind ?? undefined} allowClear placeholder="Все анкеты"
+          onChange={e => setSearch(e.target.value)} />
+        <Select prefix={<ListFilter aria-hidden />} aria-label="Тип анкеты" value={registrationKind ?? undefined} allowClear placeholder="Все анкеты"
           options={[{ value: "primary", label: "Регистрации" }, { value: "binding", label: "Привязки помещений" }]}
           onChange={value => { const next = new URLSearchParams(routeQuery); if (value) next.set("kind", value); else next.delete("kind"); setRouteQuery(next); }} />
         <Select prefix={<ListFilter aria-hidden />}
@@ -243,7 +245,7 @@ export function RegistrationsPage() {
             { key: "type", label: "Тип", children: row.premises_id ? "Привязка помещения" : "Основная регистрация" },
             { key: "state", label: "Состояние", children: STATES[String(row.state)] },
             { key: "phone", label: "Телефон", children: String(draft?.phone_e164 ?? "—") },
-            { key: "place", label: "Помещение", children: row.premises_id ? `${row.building_code ?? "Дом"} · ${row.number ?? "Помещение"}` : "Без помещения" },
+            { key: "place", label: "Помещение", children: row.premises_id ? formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number) : "Без помещения" },
           ]} /><Space wrap>{decisionButtons(row)}{row.person_id ? <Button onClick={() => void openJournal(row)}>Журнал регистрации</Button> : null}</Space></> : <Typography.Text>Запись удалена или недоступна для ваших полномочий.</Typography.Text>}
         </Card>;
       })()}
@@ -323,7 +325,7 @@ export function RegistrationsPage() {
           loading={busy}
           dataSource={visible}
           scroll={{ x: 720 }}
-          pagination={{ pageSize: 20 }}
+          batchSize={20}
           locale={{ emptyText: rows.length ? "По выбранным условиям ничего не найдено" : "Анкет нет" }}
           columns={[
             {
@@ -366,8 +368,9 @@ export function RegistrationsPage() {
             },
             {
               title: "Действия",
+              rowActions: true,
               render: (_, r) => (
-                <Space wrap>{decisionButtons(r)}</Space>
+                <div className="ui-row-actions">{decisionButtons(r, true)}</div>
               ),
             },
           ]}
@@ -402,7 +405,7 @@ export function RegistrationsPage() {
         onClose={() => setJournal(null)}
       >
         {journalError && <Alert type="error" showIcon message={journalError} />}
-        {journalBusy && <Spin />}
+        {journalBusy && <LoadingPlaceholder />}
         {journalData && <>
           <Typography.Title level={5} style={{ marginTop: 0 }}>Анкеты заявителя</Typography.Title>
           <Space direction="vertical" size={8} style={{ display: "flex" }}>
@@ -412,7 +415,7 @@ export function RegistrationsPage() {
                   <Tag color={r.state === "disputed" ? "orange" : undefined}>{STATES[String(r.state)]}</Tag>
                   {r.superseded_by ? <Tag>Историческая</Tag> : null}
                   {r.premises_id ? (
-                    <Typography.Text type="secondary">Привязка · {String(r.building_code ?? "")}, {String(r.number ?? "")}</Typography.Text>
+                    <Typography.Text type="secondary">Привязка · {formatPremisesAddress(r.building_name ?? r.building_code, r.kind, r.number)}</Typography.Text>
                   ) : (
                     <Typography.Text type="secondary">Основная анкета</Typography.Text>
                   )}

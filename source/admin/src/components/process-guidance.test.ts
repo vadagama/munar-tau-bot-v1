@@ -18,7 +18,7 @@ describe("подсказки процесса", () => {
   expect(taskGuidance({state:"accepted",can_manage:true}).primary).toBeUndefined();
   expect(taskGuidance({state:"accepted",can_execute:true}).primary).toBe("start");
  });
- it("собственный отчёт не получает действие приёмки", () => {
+ it("действие приёмки зависит от разрешения API", () => {
   expect(taskGuidance({state:"on_review",can_manage:true,can_approve:false}).primary).toBeUndefined();
   expect(taskGuidance({state:"on_review",can_manage:true,can_approve:true}).primary).toBe("approve");
  });
@@ -59,7 +59,8 @@ describe("подсказки процесса", () => {
  it("на шаге исполнителя указывает имя, а на проверке не назначает его проверяющим", () => {
   expect(taskGuidance({state:"in_progress",assignee_name:"Виктор Пелевин"}).waitingFor).toBe("Исполнитель: Виктор Пелевин");
   const review=taskGuidance({state:"on_review",assignee_name:"Виктор Пелевин",can_manage:true,can_approve:false});
-  expect(review.waitingFor).toContain("не исполнитель и не автор отчёта");
+  expect(review.waitingFor).toContain("Председатель ОСИ");
+  expect(review.waitingFor).toContain("не выполнял задание и не отправлял отчёт");
   expect(review.waitingFor).not.toContain("Виктор");
   expect(review.primary).toBeUndefined();
  });
