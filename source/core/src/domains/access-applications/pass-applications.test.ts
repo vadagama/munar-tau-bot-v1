@@ -39,7 +39,7 @@ it("паркинг проверяет место заявителя и сохр�
     if (sql.includes("from connection c join premises")) return [{ id: premisesId }];
     if (sql.includes("from access_application_assignment")) return [{ kind: "parking_access" }];
     if (sql.includes("from premises p")) return [{ building_id: "building" }];
-    if (sql.includes("insert into access_application") && params?.length === 8) return [{ id: "draft", version: 1 }];
+    if (sql.includes("insert into access_application") && params?.length === 11) return [{ id: "draft", version: 1 }];
     throw new Error(`Неожиданный запрос ${sql}`);
   });
   const draft = await createPassDraft(depsFor(query as DbClient["query"]), actor, {
@@ -47,5 +47,5 @@ it("паркинг проверяет место заявителя и сохр�
   }, "create");
   expect(draft).toEqual({ id: "draft", version: 1 });
   const insert = query.mock.calls.find(([sql]) => sql.includes("insert into access_application"));
-  expect(insert?.[1]).toEqual(["parking_access", authorId, premisesId, true, "123 ABC 02", null, null, null]);
+  expect(insert?.[1]).toEqual(["parking_access", authorId, premisesId, true, "123 ABC 02", null, null, null, null, null, null]);
 });

@@ -1,0 +1,35 @@
+export const BARRIER_KINDS = {
+  barrier: "Шлагбаум",
+  wicket: "Калитка",
+  parking_gate: "Ворота на паркинг",
+  entrance_door: "Дверь в подъезд",
+} as const;
+
+export type BarrierKind = keyof typeof BARRIER_KINDS;
+
+export const APPLICATION_KINDS = {
+  gate_opening: "Открыть шлагбаум",
+  permanent_vehicle: "Постоянный проезд",
+  parking_access: "Доступ на паркинг",
+  entrance_pass: "Пропуск в подъезд",
+} as const;
+
+export type ApplicationKind = keyof typeof APPLICATION_KINDS;
+
+export type FieldMode = "hidden" | "optional" | "required";
+
+export interface ApplicationVariant {
+  id: string;
+  name: string;
+  kind: ApplicationKind;
+  is_test: boolean;
+  person_id: string;
+  reserve_person_id: string;
+  barrier_ids: string[];
+  building_ids: string[];
+  premises_ids: string[];
+  comment_mode: FieldMode;
+  track_mode: FieldMode;
+  reaction_minutes: number | null;
+  advance_minutes: number | null;
+}

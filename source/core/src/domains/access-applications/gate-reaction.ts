@@ -20,7 +20,7 @@ export async function acceptGateApplication(deps: RegistryDeps, actor: Actor, id
     if (app.state !== "new") throw new ApiError("INVALID_TRANSITION", "Назначение уже изменилось");
     const [accepted] = await exec.query<{ id: string; state: "in_work"; version: number }>(
       `update access_application set state='in_work',accepted_at=clock_timestamp(),version=version+1
-        where id=$1 and (kind<>'gate_opening' or reserved_at is not null or manual_after_expiry or reaction_due_at > clock_timestamp()) returning id,state,version`,
+        where id=$1 and ((kind<>'gate_opening' and not reserve_escalation) or reserved_at is not null or manual_after_expiry or reaction_due_at > clock_timestamp()) returning id,state,version`,
       [id],
     );
     if (!accepted) throw new ApiError("INVALID_TRANSITION", "Срок принятия истёк");
@@ -38,7 +38,7 @@ export async function sweepGateReactions(deps: RegistryDeps, deadline = Date.now
       building_id: string | null;
     }>(
       `select id,number,assigned_person_id,reserve_person_id,is_test,building_id from access_application
-        where kind='gate_opening' and state='new' and reserved_at is null and not manual_after_expiry
+        where (kind='gate_opening' or reserve_escalation) and state='new' and reserved_at is null and not manual_after_expiry
           and reaction_due_at <= statement_timestamp()
         order by reaction_due_at,id for update skip locked limit 20`,
     );

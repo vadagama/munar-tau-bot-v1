@@ -9,6 +9,7 @@ export interface GateCard {
   author_person_id: string; assigned_person_id: string | null; building_id: string | null;
   barrier_name: string | null; plate_number: string | null; track_url: string | null;
   premises_id: string | null; recipient_person_id: string | null; recipient_name: string | null; entrance: string | null;
+  variant_id?: string | null; variant_name?: string | null; applicant_comment?: string | null;
   barrier_id: string | null; arrival_mode: "scheduled" | "on_arrival" | null;
   expected_arrival_at: string | Date | null; reaction_due_at: string | Date | null;
   clarification_state: string | null; cancellation_requested: boolean; result_version: number;
@@ -29,8 +30,8 @@ export async function listApplicationPremises(exec: DbExecutor, actor: Actor) {
 
 export async function listOwnApplications(exec: DbExecutor, actor: Actor, offset = 0, archive = false) {
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
-  return exec.query<{ id: string; number: string | null; state: string; kind: string }>(
-    `select id,number,state,kind from access_application where author_person_id=$1 and is_test=$2
+  return exec.query<{ id: string; number: string | null; state: string; kind: string; variant_name: string | null }>(
+    `select id,number,state,kind,variant_name from access_application where author_person_id=$1 and is_test=$2
       and (state in ('closed','canceled','rejected'))=$4
       order by case when state='draft' then 0 else 1 end,created_at desc,id limit 9 offset $3`,
     [actor.person.id, actor.person.isTest, offset, archive],
@@ -43,7 +44,7 @@ export async function requireGateCard(exec: DbExecutor, actor: Actor, id: string
     `select a.id,a.number,a.state,a.version,a.kind,a.author_person_id,a.assigned_person_id,a.building_id,
          coalesce(a.barrier_name,b.name) as barrier_name,a.plate_number,a.track_url,a.expected_arrival_at,a.reaction_due_at,
          a.clarification_state,a.cancellation_requested,a.result_version,a.premises_id,a.recipient_person_id,a.recipient_name,a.entrance,
-         a.barrier_id,a.arrival_mode,
+         a.barrier_id,a.arrival_mode,a.variant_id,a.variant_name,a.applicant_comment,
          exists(select 1 from timer t where t.entity_id=a.id and t.stage='access-application:manager' and t.state='fired')
            as manager_review_due
        from access_application a left join access_barrier b on b.id=a.barrier_id where a.id=$1 and a.is_test=$2
@@ -86,8 +87,8 @@ export async function listStaffApplications(exec: DbExecutor, actor: Actor, arch
   const buildingIds = [...new Set(assignments.flatMap(a => a.scopeBuildingIds ?? []))];
   const managed = [...new Set(assignments
     .filter(a => ["administrator", "deputy"].includes(a.role)).flatMap(a => a.scopeBuildingIds ?? []))];
-  return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at">>(
-    `select id,number,state,kind,barrier_name,reaction_due_at from access_application
+  return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at" | "variant_name">>(
+    `select id,number,state,kind,barrier_name,reaction_due_at,variant_name from access_application
        where is_test=$1 and state<>'draft' and
          (state in ('closed','canceled','rejected'))=$2 and
          ($3 or building_id=any($4::uuid[]) or (assigned_person_id=$5 and building_id=any($6::uuid[])))

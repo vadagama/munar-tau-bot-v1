@@ -28,6 +28,7 @@ const actionNames: Record<string, string> = {
 };
 interface Application {
   id: string; number: string; kind: string; state: string;
+  variant_name?: string | null; applicant_comment?: string | null;
   barrier_name?: string | null; reaction_due_at?: string | null;
 }
 interface Card extends Application {
@@ -122,7 +123,7 @@ export function AccessApplicationsPage() {
     <ConfigurableTable<Application> rowKey="id" loading={busy} dataSource={queue.items}
       columns={[
         { title: "Номер", dataIndex: "number", render: (number: string, row: Application) => <Link to={`/access-applications/${row.id}`}>{number}</Link> },
-        { title: "Вид", dataIndex: "kind", render: (kind: string) => kinds[kind] ?? kind },
+        { title: "Вид", dataIndex: "kind", render: (kind: string, row) => row.variant_name ?? kinds[kind] ?? kind },
         { title: "Состояние", dataIndex: "state", render: (state: string) => states[state] ?? state },
         { title: "Срок реакции", dataIndex: "reaction_due_at", render: (date: unknown) => date ? formatDateTime(date) : "—" },
       ]} />
@@ -144,9 +145,10 @@ export function AccessApplicationsPage() {
       {cardError && <Alert type="error" message={cardError} />}
       {card && <>
         <dl>
-          <dt>Вид</dt><dd>{kinds[card.kind] ?? card.kind}</dd>
+          <dt>Вид</dt><dd>{card.variant_name ?? kinds[card.kind] ?? card.kind}</dd>
           <dt>Состояние</dt><dd>{states[card.state] ?? card.state}</dd>
-          {card.barrier_name && <><dt>Шлагбаум</dt><dd>{card.barrier_name}</dd></>}
+          {card.applicant_comment && <><dt>Комментарий</dt><dd>{card.applicant_comment}</dd></>}
+          {card.barrier_name && <><dt>{card.variant_name ? "Ограждение" : "Шлагбаум"}</dt><dd>{card.barrier_name}</dd></>}
           {card.plate_number && <><dt>Госномер</dt><dd>{card.plate_number}</dd></>}
           {card.recipient_name && <><dt>Получатель</dt><dd>{card.recipient_name}</dd></>}
           {card.entrance && <><dt>Подъезд</dt><dd>{card.entrance}</dd></>}
