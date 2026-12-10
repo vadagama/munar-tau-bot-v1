@@ -108,5 +108,7 @@ it("удаляет созданный вид только после подтв�
   await waitFor(() => expect(screen.queryByRole("row", { name: /Гостевой проход/ })).toBeNull());
   expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/variants/variant", { method: "DELETE" });
   const base = screen.getByRole("row", { name: /Открыть шлагбаум/ });
-  expect(within(base).queryByRole("button", { name: /Удалить/ })).toBeNull();
+  const baseDelete = within(base).getByRole("button", { name: /Удалить/ });
+  expect(baseDelete).toBeDisabled();
+  expect(baseDelete).toHaveAttribute("title", "Базовый вид заявки");
 });

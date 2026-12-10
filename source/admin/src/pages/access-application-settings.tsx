@@ -191,8 +191,9 @@ export function AccessApplicationSettingsPage() {
           <div className="ui-row-actions">
             <RowActionButton label={`Редактировать «${row.label}»`} icon={Pencil} disabled={readOnly}
               onClick={() => open(row.variant ?? row.kind)} />
-            {row.variant && <RowActionButton label={`Удалить «${row.label}»`} icon={Trash2} danger disabled={readOnly}
-              onClick={() => { setRemovalError(""); setVariantToRemove(row.variant); }} />}
+            <RowActionButton label={`Удалить «${row.label}»`} icon={Trash2} danger disabled={readOnly || !row.variant}
+              title={!row.variant ? "Базовый вид заявки" : readOnly ? "Доступно после обновления сервера" : undefined}
+              onClick={() => { setRemovalError(""); setVariantToRemove(row.variant); }} />
           </div> },
       ]} />
     {variantToRemove && <Modal open title={`Удалить «${variantToRemove.name}»?`}
