@@ -59,10 +59,13 @@ export async function createGateDraft(
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     const { id } = await idempotent(exec, actor, "access-application.gate.draft", key, { ...form, ...variantFields, ...(edit ? { edit } : {}) }, async () => {
-      const premises = await requireGatePremises(exec, actor, form.premises_id);
+      const premises = form.premises_id ? await requireGatePremises(exec, actor, form.premises_id) : null;
 
       const variant = await loadVariant(exec, actor, input.variant_id, "gate_opening", true);
-      if (variant) validateVariantObjects(variant, form.premises_id, premises.building_id, form.barrier_id);
+      if (variant) {
+        if (!premises || !form.premises_id) throw new ApiError("VALIDATION_FAILED", "Выберите помещение");
+        validateVariantObjects(variant, form.premises_id, premises.building_id, form.barrier_id);
+      }
       const comment = variant ? variantField(input.applicant_comment, variant.comment_mode, "Комментарий") : null;
       const track = variant ? variantField(form.track_url, variant.track_mode, "Ссылка на трек") : form.track_url;
 
@@ -80,7 +83,7 @@ export async function createGateDraft(
         );
         if (!changed) throw new ApiError("VALIDATION_FAILED", "Шлагбаум недоступен");
         await recordAudit(deps, exec, actor, "access_application.draft.edit", "access_application",
-          edit.id, [premises.building_id], { version: previous.version }, { version: previous.version + 1 });
+          edit.id, premises ? [premises.building_id] : [], { version: previous.version }, { version: previous.version + 1 });
         return changed;
       }
       const [draft] = await exec.query<{ id: string }>(
@@ -98,7 +101,7 @@ export async function createGateDraft(
       );
       if (!draft) throw new ApiError("VALIDATION_FAILED", "Шлагбаум недоступен");
       await recordAudit(deps, exec, actor, "access_application.draft.create", "access_application",
-        draft.id, [premises.building_id], null, { kind: "gate_opening", state: "draft" });
+        draft.id, premises ? [premises.building_id] : [], null, { kind: "gate_opening", state: "draft" });
       return draft;
     });
     return getGateDraft(exec, actor, id);

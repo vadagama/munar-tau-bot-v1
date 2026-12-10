@@ -12,7 +12,8 @@ it("показывает свой вид и отправляет обязате�
     if (path.endsWith("/context")) return {
       kinds: ["gate_opening"],
       variants: [{ id, name: "Гостевой паркинг", kind: "parking_access", comment_mode: "required", track_mode: "hidden" }],
-      premises: req?.query?.variant_id ? [{ id: "space", label: "Место 17" }] : [], barriers: [], recipients: [],
+      premises: req?.query?.variant_id ? [{ id: "space", label: "Место 17" }] : [], barriers: [],
+      self_id: "self", recipients: [{ id: "self", full_name: "Заявитель" }],
     };
     if (path.endsWith("/drafts")) return { id: "saved" };
     if (path.endsWith("/saved")) return { kind: "parking_access", state: "draft", files: [], messages: [], actions: [] };
@@ -77,4 +78,34 @@ it("ZAY-02: клиент загружает фотографию к общему
   await waitFor(() => expect(screen.getByRole("button", { name: "Отправить заявку" })).toBeEnabled());
   expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/upload", { method: "POST", file });
   expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/complete", { method: "POST" });
+});
+
+it("подаёт клининг с выбранным зданием и описанием без полей пропуска", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path.endsWith("/context")) return {
+      kinds: ["gate_opening", "cleaning"], buildings: [{ id: "building", label: "Дом 7" }],
+      premises: [], recipients: [], barriers: [],
+    };
+    if (path.endsWith("/drafts")) return { id: "cleaning-draft" };
+    if (path.endsWith("/cleaning-draft")) return {
+      id: "cleaning-draft", kind: "cleaning", state: "draft", files: [], actions: [], messages: [],
+    };
+    return { items: [], has_more: false };
+  });
+  render(<ResidentApplications lang="ru" />);
+  fireEvent.click(screen.getByRole("button", { name: "Новая заявка" }));
+  await screen.findByRole("option", { name: "Клининг" });
+  fireEvent.change(screen.getByLabelText("Вид заявки"), { target: { value: "cleaning" } });
+  await screen.findByRole("option", { name: "Дом 7" });
+  fireEvent.change(screen.getByLabelText("Здание"), { target: { value: "building" } });
+  fireEvent.change(screen.getByLabelText("Описание"), { target: { value: "Вымыть пол на третьем этаже" } });
+  expect(screen.queryByLabelText("Госномер")).toBeNull();
+  expect(screen.queryByLabelText("Получатель")).toBeNull();
+  const save = screen.getByRole("button", { name: "Сохранить черновик" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/resident/access-applications/drafts", expect.objectContaining({
+    method: "POST", body: { kind: "cleaning", target_building_id: "building", applicant_comment: "Вымыть пол на третьем этаже",
+      expected_version: undefined },
+  })));
 });

@@ -24,9 +24,9 @@ export function applicationActions(actor: Actor, card: GateCard): ApplicationAct
     if (state === "awaiting_confirmation") actions.push("confirm", "return");
     return actions;
   }
-  const manages = canManageGate(actor, card.building_id);
+  const manages = canManageGate(actor, card.building_id, card.kind === "gate_opening");
   const assigned = card.assigned_person_id === actor.person.id &&
-    canHandleGateApplication(actor, card.building_id, actor.person.isTest);
+    canHandleGateApplication(actor, card.building_id, actor.person.isTest, card.kind === "gate_opening");
   if (!manages && !assigned) return [];
   const actions: ApplicationAction[] = ["message"];
   if ((state === "in_work" || state === "rework") && assigned) actions.push("clarify", "result");
@@ -120,7 +120,7 @@ export async function performApplicationAction(
 
 export async function applicationAssignees(deps: RegistryDeps, actor: Actor, id: string) {
   const card = await requireGateCard(deps.db, actor, id);
-  if (!canManageGate(actor, card.building_id) || !isOpenApplication(card.state)) throw new ApiError("FORBIDDEN");
+  if (!canManageGate(actor, card.building_id, card.kind === "gate_opening") || !isOpenApplication(card.state)) throw new ApiError("FORBIDDEN");
   return (await listGateStaff(deps.db)).filter(person => person.is_test === actor.person.isTest);
 }
 
@@ -137,14 +137,14 @@ export async function reassignApplication(
   return deps.db.transaction(async exec => {
     const authorize = async () => {
       const app = await requireGateCard(exec, actor, id, { lock: true });
-      if (!canManageGate(actor, app.building_id) || !isOpenApplication(app.state)) throw new ApiError("FORBIDDEN");
+      if (!canManageGate(actor, app.building_id, app.kind === "gate_opening") || !isOpenApplication(app.state)) throw new ApiError("FORBIDDEN");
       return app;
     };
     return idempotent(exec, actor, "access-application.reassign", key, { id, personId, expectedVersion, reason }, async () => {
       const app = await authorize();
       checkVersion(app.version, expectedVersion);
       const assignee = await recipientActor(exec, personId);
-      if (!canHandleGateApplication(assignee, app.building_id, actor.person.isTest)) {
+      if (!canHandleGateApplication(assignee, app.building_id, actor.person.isTest, app.kind === "gate_opening")) {
         throw new ApiError("VALIDATION_FAILED", "У исполнителя нет доступа к заявке");
       }
       if (app.assigned_person_id === personId) return { id, version: app.version };

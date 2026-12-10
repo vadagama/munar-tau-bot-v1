@@ -1,9 +1,9 @@
 import { createGateDraft, getGateDraft } from "../../core/src/domains/access-applications/gate-drafts.ts";
 import { submitGateDraft } from "../../core/src/domains/access-applications/gate-submission.ts";
 import { acceptGateApplication } from "../../core/src/domains/access-applications/gate-reaction.ts";
-import { createPassDraft, listPassKinds, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
+import { createPassDraft, listPassKinds, listPassBuildings, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
 import { configureApplicationAssignment, listApplicationSettings } from "../../core/src/domains/access-applications/application-settings.ts";
-import { archiveApplicationVariant, filterVariantPremises, listResidentVariants, loadVariant, saveApplicationVariant } from "../../core/src/domains/access-applications/application-variants.ts";
+import { archiveApplicationVariant, filterVariantPremises, listResidentVariants, loadVariant } from "../../core/src/domains/access-applications/application-variants.ts";
 import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
 import { listApplicationPremises, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
@@ -18,24 +18,6 @@ const deps = (ctx: RouteContext) => ({ db: ctx.deps.db, audit: ctx.deps.audit })
 const key = (ctx: RouteContext) => ctx.request.headers.get("idempotency-key");
 
 export const ACCESS_APPLICATION_ROUTES: Route[] = [
-  {
-    method: "POST",
-    path: "/v1/access-applications/variants",
-    action: "access_application.configure",
-    evaluateAs: "effective",
-    handler: ctx => databaseValidation(async () => ({
-      status: 201, body: await saveApplicationVariant(deps(ctx), ctx.actor, ctx.body, key(ctx)),
-    })),
-  },
-  {
-    method: "PATCH",
-    path: "/v1/access-applications/variants/:id",
-    action: "access_application.configure",
-    evaluateAs: "effective",
-    handler: ctx => databaseValidation(async () => ({
-      body: await saveApplicationVariant(deps(ctx), ctx.actor, ctx.body, key(ctx), parseGateId(ctx.params.id, "Выберите вид заявки")),
-    })),
-  },
   {
     method: "DELETE",
     path: "/v1/access-applications/variants/:id",
@@ -80,20 +62,35 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     action: "access_application.use",
     evaluateAs: "effective",
     handler: ctx => databaseValidation(async () => {
-      const kind = ctx.url.searchParams.get("kind") ?? "gate_opening";
+      const requested = ctx.url.searchParams.get("kind") ?? "gate_opening";
+      const kind = requested === "gate_opening" ? requested : passKind(requested);
       const premisesId = ctx.url.searchParams.get("premises_id");
+      const buildingId = ctx.url.searchParams.get("target_building_id");
       const exec = ctx.deps.db;
       const actor = ctx.actor;
+      const variant = await loadVariant(exec, actor, ctx.url.searchParams.get("variant_id"), kind);
       const gate = kind === "gate_opening";
-      const variant = await loadVariant(exec, actor, ctx.url.searchParams.get("variant_id"), gate ? "gate_opening" : passKind(kind));
-      const barriers = gate ? await listAvailableBarriers(exec, actor, variant) : [];
-      const eligible = gate ? await listApplicationPremises(exec, actor) : await listPassPremises(exec, actor, passKind(kind));
+      const usesBuilding = kind === "cleaning" || kind === "entrance_pass" && !variant;
+      const barriers = gate || kind === "permanent_vehicle" && !variant
+        ? await listAvailableBarriers(exec, actor, variant) : [];
+      const eligible = gate ? await listApplicationPremises(exec, actor)
+        : kind === "cleaning" ? [] : await listPassPremises(exec, actor, kind);
       const premises = await filterVariantPremises(exec, variant, eligible);
-      const recipients = !gate && premisesId && kind !== "parking_access" && premises.some(item => item.id === premisesId)
-        ? await listPassRecipients(exec, actor, premisesId, passKind(kind)) : [];
+      const buildings = usesBuilding && (kind === "entrance_pass" || kind === "cleaning")
+        ? await listPassBuildings(exec, actor, kind) : [];
+      const recipients = gate || kind === "cleaning" ? []
+        : usesBuilding && buildingId && buildings.some(item => item.id === buildingId)
+          ? await listPassRecipients(exec, actor, buildingId, kind, true)
+          : premisesId && premises.some(item => item.id === premisesId)
+            ? await listPassRecipients(exec, actor, premisesId, kind) : [];
       const options = await listPassKinds(exec, actor);
       const variants = await listResidentVariants(exec, actor);
-      return { body: { kinds: ["gate_opening", ...options], variants, barriers, premises, recipients, self_id: actor.person.id } };
+      const names = await exec.query<{ kind: string; name: string }>(
+        "select kind,name from access_application_kind_settings where name is not null",
+      );
+      return { body: { kinds: ["gate_opening", ...options], names: Object.fromEntries(names.map(({ kind, name }) => [kind, name])),
+        variants, barriers, premises, buildings, recipients, self_id: actor.person.id } };
+
     }),
   },
   {
@@ -193,7 +190,7 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
       const files = await listApplicationFiles(ctx.deps.db, ctx.actor, card.id);
       const messages = await listApplicationMessages(ctx.deps.db, ctx.actor, card.id);
       return { body: { ...card, files, messages, actions: applicationActions(ctx.actor, card),
-        can_reassign: isOpenApplication(card.state) && canManageGate(ctx.actor, card.building_id),
+        can_reassign: isOpenApplication(card.state) && canManageGate(ctx.actor, card.building_id, card.kind === "gate_opening"),
         can_accept: card.state === "new" && card.assigned_person_id === ctx.actor.person.id } };
     }),
   },

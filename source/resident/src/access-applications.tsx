@@ -5,7 +5,7 @@ import type { ApplicationVariant } from "../../core/src/domains/access-applicati
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
 type Lang = "ru" | "kk";
-type Kind = "gate_opening" | "permanent_vehicle" | "parking_access" | "entrance_pass";
+type Kind = "gate_opening" | "permanent_vehicle" | "parking_access" | "entrance_pass" | "cleaning";
 type Display = readonly [string, string];
 const base = "/v1/resident/access-applications";
 const kinds: Record<Kind, Display> = {
@@ -13,6 +13,7 @@ const kinds: Record<Kind, Display> = {
   permanent_vehicle: ["Постоянный проезд", "Тұрақты көлік кіруі"],
   parking_access: ["Доступ на паркинг", "Паркингке кіру"],
   entrance_pass: ["Пропуск в подъезд", "Кіреберіске рұқсаттама"],
+  cleaning: ["Клининг", "Тазалау"],
 };
 const states: Record<string, Display> = {
   draft: ["Черновик", "Нобай"], new: ["Новая", "Жаңа"], in_work: ["В работе", "Жұмыста"],
@@ -27,6 +28,7 @@ const actions: Record<string, Display> = {
 };
 type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null };
 interface Detail extends Item {
+  target_building_id?: string | null; target_building_name?: string | null;
   variant_id?: string | null; applicant_comment?: string | null;
   version: number; premises_id: string | null; barrier_id: string | null; barrier_name: string | null;
   recipient_person_id: string | null; recipient_name: string | null; entrance: string | null; plate_number: string | null;
@@ -38,6 +40,7 @@ interface Detail extends Item {
 }
 interface Context {
   kinds: Kind[]; self_id: string;
+  names?: Partial<Record<Kind, string>>; buildings?: { id: string; label: string }[];
   variants?: Pick<ApplicationVariant, "id" | "name" | "kind" | "comment_mode" | "track_mode">[];
   premises: { id: string; label: string; entrance?: number | null }[];
   barriers: { id: string; name: string }[];
@@ -157,6 +160,7 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
         <h2>{card.variant_name ?? display(lang, kinds[card.kind])}</h2>
         <p>{display(lang, states[card.state] ?? [card.state, card.state])}</p>
         {card.applicant_comment && <p>{say("Комментарий", "Пікір")} — {card.applicant_comment}</p>}
+        {card.target_building_name && <p>{card.target_building_name}</p>}
         {card.barrier_name && <p>{card.barrier_name}</p>}
         {card.plate_number && <p>{say("Госномер", "Мемлекеттік нөмір")} — {card.plate_number}</p>}
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
@@ -235,6 +239,7 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   const [variantId, setVariantId] = useState(draft?.variant_id ?? "");
   const [comment, setComment] = useState(draft?.applicant_comment ?? "");
   const [premises, setPremises] = useState(draft?.premises_id ?? "");
+  const [building, setBuilding] = useState(draft?.target_building_id ?? "");
   const [recipient, setRecipient] = useState(draft?.recipient_person_id ?? "");
   const [barrier, setBarrier] = useState(draft?.barrier_id ?? "");
   const [entrance, setEntrance] = useState(draft?.entrance ?? "");
@@ -249,26 +254,34 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   useEffect(() => {
     let current = true;
     setContext(undefined);
-    void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, ...(variantId ? { variant_id: variantId } : {}) } })
+    void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, target_building_id: building, ...(variantId ? { variant_id: variantId } : {}) } })
       .then(value => { if (current) setContext(value); })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
-  }, [kind, premises, variantId]);
+  }, [kind, premises, building, variantId]);
   const [variants, setVariants] = useState<NonNullable<Context["variants"]>>([]);
   useEffect(() => { if (context?.variants) setVariants(context.variants); }, [context]);
   const variant = variants.find(item => item.id === variantId);
   const fieldsReady = !variantId || !!variant;
+  const usesBuilding = kind === "cleaning" || kind === "entrance_pass" && !variantId;
+  const usesPremises = !usesBuilding && (kind !== "gate_opening" || !!variantId);
+  const usesBarrier = kind === "gate_opening" || kind === "permanent_vehicle" && !variantId;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!context || busy || !fieldsReady) return;
     setBusy(true); setError("");
     const fields = {
-      kind, premises_id: premises, expected_version: draft?.version,
+      kind, expected_version: draft?.version,
+      ...(usesPremises && { premises_id: premises }),
+      ...(usesBuilding && { target_building_id: building }),
+      ...(usesBarrier && { barrier_id: barrier }),
+      ...(kind === "cleaning" && { applicant_comment: comment.trim() }),
       ...(variant && { variant_id: variant.id, applicant_comment: variant.comment_mode === "hidden" ? null : comment.trim() }),
-      ...(kind === "gate_opening" ? { barrier_id: barrier, arrival_mode: scheduled ? "scheduled" : "on_arrival",
+      ...(kind === "gate_opening" ? { arrival_mode: scheduled ? "scheduled" : "on_arrival",
         expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
-      ...(kind !== "entrance_pass" ? { plate_number: plate.trim() } : { entrance: entrance.trim() }),
-      ...(kind === "permanent_vehicle" || kind === "entrance_pass" ? { recipient_person_id: recipient || context.self_id } : {}),
+      ...(kind !== "entrance_pass" && kind !== "cleaning" ? { plate_number: plate.trim() }
+        : variantId && kind === "entrance_pass" ? { entrance: entrance.trim() } : {}),
+      ...(kind !== "gate_opening" && kind !== "cleaning" ? { recipient_person_id: recipient || context.self_id } : {}),
     };
     const fingerprint = JSON.stringify(fields);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
@@ -290,26 +303,32 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
           const selected = variants.find(item => item.id === event.target.value);
           setKind(selected?.kind ?? event.target.value as Kind);
           setVariantId(selected?.id ?? "");
-          setPremises(""); setRecipient(""); setEntrance(""); setBarrier(""); setTrack(""); setComment("");
+          setPremises(""); setBuilding(""); setRecipient(""); setEntrance(""); setBarrier(""); setTrack(""); setComment("");
         }}>
-          {[...new Set(context?.kinds ?? [kind])].map(value => <option key={value} value={value}>{display(lang, kinds[value])}</option>)}
+          {[...new Set(context?.kinds ?? [kind])].map(value => <option key={value} value={value}>{context?.names?.[value] ?? display(lang, kinds[value])}</option>)}
           {variants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           {variantId && !variant && draft?.variant_name && <option value={variantId}>{draft.variant_name}</option>}
         </select>
       </label>
-      <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
+      {usesPremises && <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
         <select value={premises} required disabled={busy} onChange={event => { setPremises(event.target.value); setRecipient(""); }}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.premises.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
         </select>
-      </label>
+      </label>}
+      {usesBuilding && <label>{say("Здание", "Ғимарат")}
+        <select value={building} required disabled={busy} onChange={event => { setBuilding(event.target.value); setRecipient(""); }}>
+          <option value="">{say("Выберите", "Таңдаңыз")}</option>
+          {context?.buildings?.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+        </select>
+      </label>}
+      {usesBarrier && <label>{variant ? say("Ограждение", "Қоршау") : say("Шлагбаум", "Шлагбаум")}
+        <select value={barrier} required disabled={busy} onChange={e => setBarrier(e.target.value)}>
+          <option value="">{say("Выберите", "Таңдаңыз")}</option>
+          {context?.barriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>}
       {kind === "gate_opening" && <>
-        <label>{variant ? say("Ограждение", "Қоршау") : say("Шлагбаум", "Шлагбаум")}
-          <select value={barrier} required disabled={busy} onChange={e => setBarrier(e.target.value)}>
-            <option value="">{say("Выберите", "Таңдаңыз")}</option>
-            {context?.barriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
         <label>{say("Когда нужен проезд", "Қашан кіру қажет")}
           <select value={scheduled ? "later" : "now"} disabled={busy} onChange={e => setScheduled(e.target.value === "later")}>
             <option value="now">{say("Уже подъехал", "Келіп тұрмын")}</option>
@@ -323,18 +342,21 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
           <input type="url" required={variant?.track_mode === "required"} disabled={busy} value={track} onChange={e => setTrack(e.target.value)} />
         </label>}
       </>}
-      {(kind === "permanent_vehicle" || kind === "entrance_pass") && <label>{say("Получатель", "Алушы")}
+      {(kind !== "gate_opening" && kind !== "cleaning") && <label>{say("Получатель", "Алушы")}
         <select value={recipient || context?.self_id || ""} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.recipients.map(item => <option key={item.id} value={item.id}>
             {item.id === context.self_id ? say("Для себя", "Өзім үшін") : item.full_name}</option>)}
         </select>
       </label>}
-      {kind === "entrance_pass" ? <label>{say("Подъезд", "Кіреберіс")}
+      {kind === "entrance_pass" && variantId ? <label>{say("Подъезд", "Кіреберіс")}
         <input value={knownEntrance ?? entrance} disabled={busy || knownEntrance != null}
           maxLength={300} required onChange={e => setEntrance(e.target.value)} />
-      </label> : <label>{say("Госномер", "Мемлекеттік нөмір")}
+      </label> : kind !== "entrance_pass" && kind !== "cleaning" && <label>{say("Госномер", "Мемлекеттік нөмір")}
         <input required maxLength={300} disabled={busy} value={plate} onChange={e => setPlate(e.target.value)} />
+      </label>}
+      {kind === "cleaning" && <label>{say("Описание", "Сипаттама")}
+        <textarea required maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
       {variant && variant.comment_mode !== "hidden" && <label>{say("Комментарий", "Пікір")}
         <textarea required={variant.comment_mode === "required"} maxLength={1000} value={comment}

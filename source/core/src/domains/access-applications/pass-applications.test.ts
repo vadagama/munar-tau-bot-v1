@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { Actor } from "../../pdp/types.ts";
 import type { DbClient } from "../../db/client.ts";
 import { MemoryAuditRepo } from "../../testing/memory.ts";
-import { createPassDraft, submitPassDraft } from "./pass-applications.ts";
+import { createPassDraft, listPassRecipients, submitPassDraft } from "./pass-applications.ts";
 
 const authorId = "11111111-1111-4111-8111-111111111111";
 const recipientId = "22222222-2222-4222-8222-222222222222";
@@ -26,6 +26,8 @@ it("при подаче постоянного пропуска перепров
     if (sql.includes("from connection c join premises")) return [{ id: premisesId, entrance: 2 }];
     if (sql.includes("from connection c join person")) return [{ id: recipientId, full_name: "Алия" }];
     if (sql.includes("from attachment")) return [];
+    if (sql.includes("from premises p")) return [{ building_id: "building" }];
+    if (sql.startsWith("select clock_timestamp")) return [{ at: "2027-01-01T00:00:00Z" }];
     throw new Error(`Неожиданный запрос ${sql}`);
   });
   await expect(submitPassDraft(depsFor(query as DbClient["query"]), actor, "draft", 1, "submit"))
@@ -39,7 +41,8 @@ it("паркинг проверяет место заявителя и сохр�
     if (sql.includes("from connection c join premises")) return [{ id: premisesId }];
     if (sql.includes("from access_application_assignment")) return [{ kind: "parking_access" }];
     if (sql.includes("from premises p")) return [{ building_id: "building" }];
-    if (sql.includes("insert into access_application") && params?.length === 11) return [{ id: "draft", version: 1 }];
+    if (sql.includes("join person n")) return [];
+    if (sql.includes("insert into access_application") && params?.length === 13) return [{ id: "draft", version: 1 }];
     throw new Error(`Неожиданный запрос ${sql}`);
   });
   const draft = await createPassDraft(depsFor(query as DbClient["query"]), actor, {
@@ -47,5 +50,31 @@ it("паркинг проверяет место заявителя и сохр�
   }, "create");
   expect(draft).toEqual({ id: "draft", version: 1 });
   const insert = query.mock.calls.find(([sql]) => sql.includes("insert into access_application"));
-  expect(insert?.[1]).toEqual(["parking_access", authorId, premisesId, true, "123 ABC 02", null, null, null, null, null, null]);
+  expect(insert?.[1]).toEqual(["parking_access", authorId, premisesId, true, "123 ABC 02", actor.person.id, actor.person.fullName, null, null, null, null, null, null]);
+});
+
+it("не раскрывает получателей парковочного места, если собственник не связан с ним", async () => {
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("from connection c join premises")) return [];
+    throw new Error("Запрос получателей не должен выполняться");
+  });
+  await expect(listPassRecipients({ query: query as DbClient["query"] }, actor, premisesId, "parking_access"))
+    .rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+it("сохраняет черновик клининга с выбранным зданием без связи с помещением", async () => {
+  const query = vi.fn(async (sql: string, _params?: readonly unknown[]) => {
+    if (/audience_clock|pg_advisory_xact_lock|from idempotency_key|insert into idempotency_key/.test(sql)) return [];
+    if (sql.includes("from building_with_address")) return [{ id: premisesId, label: "Дом 7" }];
+    if (sql.includes("access_application_assignment")) return [];
+    if (sql.includes("insert into access_application")) return [{ id: "draft", version: 1 }];
+    throw new Error(`Неожиданный запрос: ${sql}`);
+  });
+  await expect(createPassDraft(depsFor(query as DbClient["query"]), actor, {
+    kind: "cleaning", target_building_id: premisesId, applicant_comment: "Третий этаж",
+  }, "create-cleaning")).resolves.toEqual({ id: "draft", version: 1 });
+  expect(query.mock.calls.find(([sql]) => sql.includes("insert into access_application"))?.[1]).toEqual([
+    "cleaning", authorId, null, true, null, null, null, null, null, null, "Третий этаж", null, premisesId,
+  ]);
 });
