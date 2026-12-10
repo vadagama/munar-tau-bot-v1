@@ -1,0 +1,51 @@
+import { expect, it, vi } from "vitest";
+import type { Actor } from "../../pdp/types.ts";
+import type { DbClient } from "../../db/client.ts";
+import { MemoryAuditRepo } from "../../testing/memory.ts";
+import { createPassDraft, submitPassDraft } from "./pass-applications.ts";
+
+const authorId = "11111111-1111-4111-8111-111111111111";
+const recipientId = "22222222-2222-4222-8222-222222222222";
+const premisesId = "33333333-3333-4333-8333-333333333333";
+const actor: Actor = {
+  person: { id: authorId, fullName: "", status: "active", isTest: true },
+  profile: { id: "profile", personId: authorId, isTest: true, language: "ru" },
+  assignments: [], emulation: null,
+};
+function depsFor(query: DbClient["query"]) {
+  return { db: { query, transaction: cb => cb({ query }), close: async () => {} } as DbClient, audit: new MemoryAuditRepo() };
+}
+
+it("при подаче постоянного пропуска перепроверяет связь получателя и требует фото для подъезда", async () => {
+  const query = vi.fn(async (sql: string) => {
+    if (/audience_clock|pg_advisory_xact_lock|from idempotency_key/.test(sql)) return [];
+    if (sql.includes("from access_application a")) return [{
+      id: "draft", author_person_id: authorId, version: 1, state: "draft", kind: "entrance_pass",
+      premises_id: premisesId, recipient_person_id: recipientId,
+    }];
+    if (sql.includes("from connection c join premises")) return [{ id: premisesId, entrance: 2 }];
+    if (sql.includes("from connection c join person")) return [{ id: recipientId, full_name: "Алия" }];
+    if (sql.includes("from attachment")) return [];
+    throw new Error(`Неожиданный запрос ${sql}`);
+  });
+  await expect(submitPassDraft(depsFor(query as DbClient["query"]), actor, "draft", 1, "submit"))
+    .rejects.toMatchObject({ code: "VALIDATION_FAILED", message: "Приложите фотографию получателя" });
+  expect(query.mock.calls.some(([sql]) => sql.includes("insert into number_sequence"))).toBe(false);
+});
+
+it("паркинг проверяет место заявителя и сохраняет госномер без данных водителя", async () => {
+  const query = vi.fn(async (sql: string, params?: readonly unknown[]) => {
+    if (/audience_clock|pg_advisory_xact_lock|from idempotency_key|insert into idempotency_key/.test(sql)) return [];
+    if (sql.includes("from connection c join premises")) return [{ id: premisesId }];
+    if (sql.includes("from access_application_assignment")) return [{ kind: "parking_access" }];
+    if (sql.includes("from premises p")) return [{ building_id: "building" }];
+    if (sql.includes("insert into access_application") && params?.length === 8) return [{ id: "draft", version: 1 }];
+    throw new Error(`Неожиданный запрос ${sql}`);
+  });
+  const draft = await createPassDraft(depsFor(query as DbClient["query"]), actor, {
+    kind: "parking_access", premises_id: premisesId, plate_number: "123 ABC 02",
+  }, "create");
+  expect(draft).toEqual({ id: "draft", version: 1 });
+  const insert = query.mock.calls.find(([sql]) => sql.includes("insert into access_application"));
+  expect(insert?.[1]).toEqual(["parking_access", authorId, premisesId, true, "123 ABC 02", null, null, null]);
+});

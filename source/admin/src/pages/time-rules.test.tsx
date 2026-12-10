@@ -6,6 +6,22 @@ import {ruleContract} from "../../../core/src/domains/timing/contracts";
 import {getButton} from "../test/buttons";
 vi.mock("../lib/api",()=>({apiFetch:vi.fn()}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.clearAllMocks();});
+it("ZAY-04: регламент охраны сохраняет минуты реакции и упреждение", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [{
+    key: "gate_response", version: null, params: null, kind: "operational", contract: ruleContract("gate_response"),
+  }] });
+  render(<TimeRulesPage />);
+  const row = (await screen.findByText("Реакция охраны на открытие шлагбаума")).closest("tr")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Новая версия" }));
+  fireEvent.change(screen.getByLabelText("Срок реакции, минут"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Начать отсчёт за, минут до приезда"), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("Причина изменения"), { target: { value: "Первый регламент охраны" } });
+  fireEvent.click(getButton("Сохранить версию"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/time-rules/gate_response", {
+    method: "POST",
+    body: { params: { hours: 2 / 60, clock: "calendar", advance_minutes: 5 }, reason: "Первый регламент охраны" },
+  }));
+});
 it("FIN-04: ненастроенные сроки финансовых отчётов имеют понятные названия",async()=>{
  vi.mocked(apiFetch).mockResolvedValue({items:["financial_monthly_publication","financial_annual_publication"].map(key=>({id:null,key,version:null,params:null,contract:ruleContract(key)}))});
  render(<TimeRulesPage/>);

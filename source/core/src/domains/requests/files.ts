@@ -12,6 +12,7 @@ import { invalid, type Row } from "../registry/validation.ts";
 import { requireRequest } from "./access.ts";
 import { type DbExecutor } from "../../db/client.ts";
 import { publicationLog, requirePublication, type Publication } from "../publications/service.ts";
+import { requireGateCard } from "../access-applications/gate-queries.ts";
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const FILE_TYPES: Record<string, string[]> = {
   jpg: ["image/jpeg"],
@@ -152,10 +153,13 @@ export async function prepareFile(
     const ownerType = input.owner_type ?? "request";
     if(ownerType === "initiative")await lockAudience(exec);
     if (
-      !["request", "message", "task", "document", "initiative", "publication"].includes(String(ownerType)) ||
+      !["request", "message", "task", "document", "initiative", "publication", "access_application"].includes(String(ownerType)) ||
       typeof input.owner_id !== "string"
     ) invalid("Некорректный владелец вложения");
     const requestId = input.owner_id;
+    const application = ownerType === "access_application"
+      ? await requireGateCard(exec, actor, requestId, { write: true, lock: true })
+      : null;
     if (ownerType === "message") {
       // Отправленные сообщения неизменяемы: материалы добавляются следующим сообщением.
       invalid("Загрузите файл для обращения и приложите к новому сообщению");
@@ -169,7 +173,7 @@ export async function prepareFile(
     if (!["resident", "internal"].includes(String(bucket))) {
       throw new ApiError("FORBIDDEN");
     }
-    if(initiative || publication){if(bucket!=="resident")throw new ApiError("FORBIDDEN");}
+    if(initiative || publication || application){if(bucket!=="resident")throw new ApiError("FORBIDDEN");}
     else if (document) {
       checkVersion(document.version, input.expected_version);
       if (bucket !== documentBucket) throw new ApiError("FORBIDDEN");
@@ -204,6 +208,7 @@ export async function prepareFile(
       input.mime || FILE_TYPES[extension]?.[0],
     );
     if(initiative && !["image/jpeg","image/png","image/webp","image/heic","image/heif"].includes(f.mime))throw new ApiError("FILE_LIMIT","К инициативе можно приложить фотографии");
+    if (application && !f.mime.startsWith("image/")) throw new ApiError("FILE_LIMIT", "Приложите изображение");
     if (publication && /^(video\/|application\/(zip|x-zip-compressed|x-7z-compressed|vnd\.rar))/.test(f.mime)) {
       throw new ApiError("FILE_LIMIT", "К отчёту можно приложить фотографии и документы");
     }
@@ -226,9 +231,9 @@ export async function prepareFile(
     }
     const id = crypto.randomUUID();
     await exec.query(
-      "insert into attachment(id,request_id,task_id,owner_type,owner_id,bucket,storage_path,filename,size_bytes,mime,uploaded_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-      [id,ownerType === "task" || document || initiative || publication ? null : requestId,ownerType === "task" ? requestId : null,ownerType,requestId,bucket,
-        `${requestId}/${id}`,f.filename,f.size,f.mime,actor.person.id],
+      "insert into attachment(id,request_id,task_id,owner_type,owner_id,bucket,storage_path,filename,size_bytes,mime,uploaded_by,access_application_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+      [id,ownerType === "task" || document || initiative || publication || application ? null : requestId,ownerType === "task" ? requestId : null,ownerType,requestId,bucket,
+        `${requestId}/${id}`,f.filename,f.size,f.mime,actor.person.id,application?.id ?? null],
     );
     const version=initiative?await advanceInitiativePhotos(deps,exec,actor,initiative,"initiative.photo.prepare"):undefined;
     return {
@@ -250,6 +255,11 @@ async function fileAccess(
     id,
   ]);
   if (!a) throw new ApiError("NOT_FOUND");
+  if (a.owner_type === "access_application") {
+    if (a.discarded_at || (write && a.uploaded_by !== actor.person.id)) throw new ApiError("NOT_FOUND");
+    await requireGateCard(deps.db, actor, String(a.access_application_id), { write });
+    return a;
+  }
   if (a.owner_type === "publication") {
     if (!write || a.uploaded_by !== actor.person.id) throw new ApiError("NOT_FOUND");
     await requirePublicationUpload(deps.db, actor, String(a.owner_id));
@@ -361,7 +371,7 @@ export async function uploadFile(
     throw new ApiError("FILE_LIMIT", "Размер не совпадает с заявленным");
   }
   verifyFileHeader(String(a.filename), bytes);
-  if(a.owner_type === "initiative" || a.owner_type === "publication"){
+  if(a.owner_type === "initiative" || a.owner_type === "publication" || a.owner_type === "access_application"){
     try{const info=await storage.info(String(a.bucket),String(a.storage_path));
       if(info.size===a.size_bytes&&info.mime===a.mime)return {attachment_id:id,status:"incomplete"};
     }catch{ /* первая попытка: объекта ещё нет */ }

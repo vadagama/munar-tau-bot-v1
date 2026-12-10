@@ -52,3 +52,5 @@ $$;
 
 -- VS-8: document/document_scope/document_version/document_log закрыты тем же
 -- общим RLS/revoke; все версии, ссылки файлов и проверки — только через PDP API.
+
+-- ADR-026: access_application, access_barrier и access_barrier_shift закрыты тем же RLS/revoke.

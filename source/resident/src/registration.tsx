@@ -111,9 +111,10 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange, initialInvite }: {
+export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite }: {
   lang: Lang;
   requests: ReactNode;
+  applications: ReactNode;
   initialInvite: boolean;
   onDeleted: () => Promise<void>;
   onAccessChange: (hasAccess: boolean) => void;
@@ -123,6 +124,7 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<"sent" | "saved" | null>(null);
   const [viewInvite, setViewInvite] = useState(() => initialInvite || window.location.hash === "#accept-invite");
+  const [viewApplications, setViewApplications] = useState(() => window.location.hash === "#applications");
   const [viewProfile, setViewProfile] = useState(() => window.location.hash === "#profile");
   const [viewPremises, setViewPremises] = useState(() => window.location.hash.startsWith("#premises"));
   const [operation, setOperation] = useState<"submit" | "edit" | "delete" | null>(null);
@@ -174,6 +176,7 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     function back() {
       setOperation(null);
       setViewInvite(window.location.hash === "#accept-invite");
+      setViewApplications(window.location.hash === "#applications");
       setViewProfile(window.location.hash === "#profile");
       setViewPremises(window.location.hash.startsWith("#premises"));
     }
@@ -236,7 +239,8 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     }
   }} />;
   const showPremises = status?.access && viewPremises;
-  const showRequests = status?.access && !viewProfile && !showPremises;
+  const showApplications = status?.access && viewApplications && !viewProfile && !showPremises;
+  const showRequests = status?.access && !viewProfile && !showPremises && !showApplications;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -245,9 +249,19 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
     : null;
   return <>
     {status?.access && <nav className="resident-nav actions" aria-label={words.profile}>
+      <Button disabled={busy} variant={showApplications ? "default" : "outline"} aria-current={showApplications ? "page" : undefined}
+        onClick={() => {
+          if (showApplications) return;
+          window.history.pushState(null, "", "#applications");
+          setOperation(null);
+          setViewProfile(false);
+          setViewPremises(false);
+          setViewApplications(true);
+        }}>{lang === "kk" ? "Кіру өтінімдері" : "Заявки"}</Button>
       <Button disabled={busy} variant={showRequests ? "default" : "outline"} aria-current={showRequests ? "page" : undefined}
         onClick={() => {
-          if (showPremises) {
+          if (showPremises || showApplications) {
+            setViewApplications(false);
             window.history.pushState(null, "", "#requests");
             setViewPremises(false);
           } else if (viewProfile) window.history.go(operation ? -2 : -1);
@@ -260,6 +274,7 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
           setOperation(null);
           setViewProfile(false);
           setViewPremises(true);
+          setViewApplications(false);
         }}>{lang === "kk" ? "Үй-жайлар" : "Помещения"}</Button>
       <Button disabled={busy} variant={viewProfile ? "default" : "outline"} aria-current={viewProfile ? "page" : undefined}
         onClick={() => {
@@ -267,12 +282,14 @@ export function ResidentRegistration({ lang, requests, onDeleted, onAccessChange
           setError(null);
           setViewPremises(false);
           setViewProfile(true);
+          setViewApplications(false);
           if (!operation) void refresh();
         }}>{words.profile}</Button>
     </nav>}
     {status?.access && <div hidden={!showRequests}>{requests}</div>}
+    {showApplications && applications}
     {showPremises && <ResidentPremises lang={lang} onAcceptInvite={openInvite} />}
-    {!showRequests && !showPremises && <main>
+    {!showRequests && !showPremises && !showApplications && <main>
       <h1>{words.profile}</h1>
       {error != null && <Alert variant="destructive"><AlertDescription>{localizedError(error, words)}</AlertDescription></Alert>}
       {notice && <p role="status">{words[notice]}</p>}

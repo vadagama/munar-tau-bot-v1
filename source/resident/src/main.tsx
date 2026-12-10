@@ -14,6 +14,7 @@ import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 import { ResidentRequestCard, ResidentRequestForm, type ResidentRequest as Item } from "./request-view";
 import { PremisesInvite, pendingInvite } from "./premises-invite";
 import { ResidentRegistration } from "./registration";
+import { ResidentApplications } from "./access-applications";
 import "./styles.css";
 
 type Lang = "ru" | "kk";
@@ -113,7 +114,7 @@ function App() {
   return <div className="resident-ui"><header><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} />
     <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
     {session && <Button variant="outline" onClick={() => void (hasProfile ? logout() : client?.auth.signOut({ scope: "local" }))}>{kk ? "Шығу" : "Выйти"}</Button>}</div></header>
-    {session ? <ResidentRegistration key={session.user.id} lang={lang} initialInvite={Boolean(pendingInvite())} onAccessChange={setHasProfile} requests={<Requests lang={lang} />}
+    {session ? <ResidentRegistration key={session.user.id} lang={lang} initialInvite={Boolean(pendingInvite())} onAccessChange={setHasProfile} requests={<Requests lang={lang} />} applications={<ResidentApplications lang={lang} />}
       onDeleted={async () => { setRemoved(true); await client?.auth.signOut({ scope: "local" }); }} /> : session === undefined ? <main><LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка профиля"} /></main> :
     invite ? <><PremisesInvite lang={lang} onClose={() => setInvite(false)} onLogin={login} />
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</> :

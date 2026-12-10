@@ -11,6 +11,7 @@ import { PUBLICATION_ROUTES } from "./publication-handlers.ts";
 import { INCIDENT_ROUTES } from "./incident-handlers.ts";
 import { NOTIFICATION_ROUTES } from "./notification-handlers.ts";
 import { REQUEST_ROUTES } from "./request-handlers.ts";
+import { ACCESS_APPLICATION_ROUTES } from "./access-application-handlers.ts";
 import { TASK_ROUTES } from "./task-handlers.ts";
 import { RESIDENT_ACCESS_ROUTES } from "./resident-accesses.ts";
 import { RESIDENT_PREMISES_ROUTES } from "./resident-premises.ts";
@@ -552,6 +553,7 @@ export const ROUTES: readonly Route[] = [
   ...RESIDENT_PREMISES_ROUTES,
   ...RESIDENT_ACCESS_ROUTES,
   ...REQUEST_ROUTES,
+  ...ACCESS_APPLICATION_ROUTES,
   ...TASK_ROUTES,
   ...INCIDENT_ROUTES,
   ...PUBLICATION_ROUTES,

@@ -107,6 +107,8 @@ export function AppLayout() {
   ];
   const items = [
     { key: "/", label: <MenuLabel label="Главная" count={0} /> },
+    ...(roles.some(role => ["chairman", "administrator", "deputy", "executor", "duty"].includes(role))
+      ? [{ key: "/access-applications", label: "Заявки" }] : []),
     { key: "/requests", label: <MenuLabel label="Обращения" count={queue.requestsNew.length + queue.requestsAction.length} /> },
     ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label="Задания" count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
     ...(manager ? [{ key: "works", label: "Работы", children: [
@@ -132,6 +134,8 @@ export function AppLayout() {
         { key: "/registry/premises", label: "Помещения" },
         { key: "/registry/connections", label: "Привязки помещений" },
         { key: "/registry/phases", label: "Очереди" },
+        ...(!identity?.me.emulation && roles.some(role => role === "chairman" || role === "administrator")
+          ? [{ key: "/registry/barriers", label: "Ограждения" }] : []),
       ] },
     ] : []),
     ...(!manager && roles.includes("tech_admin") ? [{ key: "/registrations", label: "Регистрации" }] : []),
@@ -142,7 +146,8 @@ export function AppLayout() {
     ...(canSeeAudit(roles) ? [{ key: "/audit", label: "Журнал действий" }] : []),
     ...(settings.length ? [{ key: "settings", label: "Настройки", children: settings }] : []),
   ];
-  const selectedPath = location.pathname === "/tasks/mine" ? "/tasks" : location.pathname;
+  const selectedPath = location.pathname === "/tasks/mine" ? "/tasks"
+    : location.pathname.startsWith("/access-applications/") ? "/access-applications" : location.pathname;
   const activeGroup = items.find(item => item.children?.some(child => child.key === selectedPath))?.key;
 
   const navigation = <>

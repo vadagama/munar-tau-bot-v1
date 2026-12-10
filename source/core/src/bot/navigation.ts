@@ -35,6 +35,7 @@ export function navigationReply(
       // здесь открывают это же меню.
       rows.push(
         ...(registered ? [] : [[b("register", "/register")]] as InlineButton[][]),
+        ...(registered ? [[b("applications", "/applications")]] : []),
         [b("requests", "/requests"), b("newrequest", "/newrequest")],
         [b("objects", "/objects"), b("add", "/add")],
         [b("invite", "/invite"), b("bind", "/bind"), b("accesses", "/accesses")],

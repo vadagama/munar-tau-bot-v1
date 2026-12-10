@@ -114,6 +114,8 @@ ADR фиксируют решения об аутентификации и ра�
 - [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md).
 - [ADR-024. Регистрация жителя до появления профиля](decisions/024-resident-registration-session.md).
 - [ADR-025. Привязка профиля по числовому Telegram ID](decisions/025-telegram-oidc-profile-id.md).
+- [ADR-026. Хранение и обработка заявок на доступ](decisions/026-access-applications.md).
+- [Приёмка заявок на проезд и пропуска](access-applications-acceptance.md).
 
 [Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)
 

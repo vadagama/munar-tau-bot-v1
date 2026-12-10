@@ -31,9 +31,12 @@ interface Rule {
     end?: number;
     timezone?: string;
     days?: number[];
+    advance_minutes?: number;
   };
 }
 const names: Record<string, string> = {
+  gate_response: "Реакция охраны на открытие шлагбаума",
+  entrance_pass_issue: "Выдача пропуска в подъезд",
   financial_monthly_publication: "Размещение месячного финансового отчёта",
   financial_annual_publication: "Размещение годового финансового отчёта",
   document_prepare: "Подготовка обязательного документа до приёмки",
@@ -51,9 +54,16 @@ const names: Record<string, string> = {
   registration_stage: "Этап рассмотрения",
   dispute_total: "Общий срок спора",
 };
+const reactionMinutes = (hours: number) => Math.round(hours * 6000) / 100;
 const ruleDetails=(rule:Rule)=>{
  if(!rule.version)return "Не настроен — назначение недоступно";
  const p=typeof rule.params==="string" ? JSON.parse(rule.params) as Rule["params"] : rule.params;
+ if (rule.key === "gate_response") {
+   const start = p.advance_minutes === undefined
+     ? "начало смены"
+     : p.advance_minutes === 0 ? "время приезда" : `за ${p.advance_minutes} мин до приезда`;
+   return `${reactionMinutes(p.hours)} мин; для предварительной заявки — ${start}`;
+ }
  return `${p.hours} ${p.clock==="working" ? "рабочих" : "календарных"} ч${p.clock==="working" ? `; график ${p.start ?? 8}:00–${p.end ?? 20}:00, ${p.timezone ?? "Asia/Almaty"}; дни: ${(p.days ?? [0,1,2,3,4,5,6]).map(d=>["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(", ")}` : ""}`;
 };
 export function TimeRulesPage() {
@@ -95,7 +105,14 @@ export function TimeRulesPage() {
     try {
       const values = await form.validateFields();
       setBusy(true);
-      const { reason, ...params } = values;
+      const { reason, ...fields } = values;
+      const params = editing?.key === "gate_response"
+        ? {
+          hours: Number(fields.reaction_minutes) / 60,
+          clock: "calendar",
+          ...(fields.advance_minutes == null ? {} : { advance_minutes: fields.advance_minutes }),
+        }
+        : fields;
       await apiFetch(`/v1/registry/time-rules/${editing!.key}`, {
         method: "POST",
         body: { params, reason },
@@ -111,10 +128,14 @@ export function TimeRulesPage() {
   };
   const editRule = (r: Rule) => {
     form.resetFields();
-    form.setFieldsValue({...r.params, timezone: r.params.timezone ?? "Asia/Almaty", days: r.params.days ?? [0,1,2,3,4,5,6]});
+    if (r.key === "gate_response") form.setFieldsValue({
+      reaction_minutes: r.version ? reactionMinutes(r.params.hours) : undefined,
+      advance_minutes: r.params.advance_minutes,
+    });
+    else form.setFieldsValue({...r.params, timezone: r.params.timezone ?? "Asia/Almaty", days: r.params.days ?? [0,1,2,3,4,5,6]});
     setEditing(r);
   };
-  const duration = (r: Rule) => !r.version ? "Не настроен" : r.key === "digest_time" ? "Окончание текущей смены" : r.key === "work_schedule" ? `${r.params.start}:00–${r.params.end}:00 (${r.params.timezone})` : `${r.params.hours} ${r.params.clock === "working" ? "рабочих" : "календарных"} ч`;
+  const duration = (r: Rule) => !r.version ? "Не настроен" : r.key === "gate_response" ? `${reactionMinutes(r.params.hours)} мин` : r.key === "digest_time" ? "Окончание текущей смены" : r.key === "work_schedule" ? `${r.params.start}:00–${r.params.end}:00 (${r.params.timezone})` : `${r.params.hours} ${r.params.clock === "working" ? "рабочих" : "календарных"} ч`;
   const renderDetails = (r: Rule) => <Space direction="vertical">
           {r.contract && <Typography.Paragraph>Начало: {r.contract.start}<br/>Отсчёт: {r.contract.calendar_pause}<br/>{r.contract.business_pause}<br/>Погашение: {r.contract.finish}<br/>По истечении: {r.contract.effect}<br/>Условия, версия {r.contract.version}{r.contract_legacy ? " (исходные условия старой версии)" : ""}</Typography.Paragraph>}
           {r.kind==="legal" && <Alert type="warning" message={`Правовой регламент: ${r.legal_source ?? "источник не заполнен"}; редакция: ${r.legal_revision ?? "не заполнена"}`} description={`Допустимая длительность: ${r.legal_limits?.min_hours ?? "не задана"}–${r.legal_limits?.max_hours ?? "не задана"} ч`} />}
@@ -173,7 +194,7 @@ export function TimeRulesPage() {
         </Space>}
       >
         <Form name="registration-time-rule" form={form} layout="vertical">
-          {editing?.key !== "work_schedule" && <Alert type="info" showIcon
+          {editing?.key !== "work_schedule" && editing?.key !== "gate_response" && <Alert type="info" showIcon
             message="Часы, рабочие дни и часовой пояс общие для всех правил с рабочим отсчётом времени."
             description={<Button type="link" disabled={!rules.some(r => r.key === "work_schedule") || busy} onClick={() => {
               const schedule = rules.find(r => r.key === "work_schedule");
@@ -183,6 +204,17 @@ export function TimeRulesPage() {
             }}>Открыть общий график</Button>} style={{marginBottom: 16}} />}
           {editing?.key === "work_schedule" && <Alert type="info" showIcon message="Изменения общего графика применяются к новым срокам всех правил с рабочим отсчётом. Уже запущенные таймеры сохраняют прежний график." style={{marginBottom: 16}} />}
 
+          {editing?.key === "gate_response" ? <>
+            <Form.Item name="reaction_minutes" label="Срок реакции, минут"
+              rules={[{ required: true, type: "number", min: 0.01, max: 527040 }]}>
+              <InputNumber min={0.01} max={527040} precision={2} />
+            </Form.Item>
+            <Form.Item name="advance_minutes" label="Начать отсчёт за, минут до приезда"
+              rules={[{ type: "integer", min: 0 }]}>
+              <InputNumber min={0} precision={0} />
+            </Form.Item>
+            <Typography.Paragraph>Для предварительных заявок оставьте поле пустым, чтобы начать отсчёт с начала смены.</Typography.Paragraph>
+          </> : <>
           <Form.Item
             name="hours"
             hidden={editing?.key==="work_schedule"}
@@ -204,6 +236,7 @@ export function TimeRulesPage() {
               ]}
             />
           </Form.Item>
+          </>}
           <Form.Item hidden={editing?.key!=="work_schedule"} name="start" label="Открытие, час">
             <InputNumber disabled={editing?.key!=="work_schedule"} min={0} max={23} precision={0} />
           </Form.Item>

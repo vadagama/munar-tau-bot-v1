@@ -13,13 +13,14 @@ import { taskStep } from "./tasks.ts";
 import type { DbExecutor } from "../db/client.ts";
 import { registrationScenarios } from "./registration.ts";
 import { requestStep } from "./requests.ts";
+import { applicationStep, staffApplicationStep } from "./access-applications.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { ApiError } from "../errors/api.ts";
 export function botScenarios(deps: RegistryDeps) {
   const scenarios = registrationScenarios(deps);
-  for (const id of ["requests","tasks","incidents","staff-requests","documents","polls","initiatives","reports"]) scenarios.register({
+  for (const id of ["requests","tasks","incidents","staff-requests","documents","polls","initiatives","reports","access-applications","staff-applications"]) scenarios.register({
     id,
-    description: id === "reports" ? "REP: моя работа и опубликованные планы" : id === "initiatives" ? "IDEA/MOD: инициативы и оспаривания" : id === "polls" ? "POL: информационные опросы" : id === "documents" ? "DOC/WRK: документы и обязанности" : id === "requests" ? "REQ/SHR/MSG: обращения и переписка" : id === "incidents" ? "EMG/PUB: аварии и публикации" : "WRK: задания исполнителя",
+    description: id === "access-applications" || id === "staff-applications" ? "ZAY: заявки на доступ" : id === "reports" ? "REP: моя работа и опубликованные планы" : id === "initiatives" ? "IDEA/MOD: инициативы и оспаривания" : id === "polls" ? "POL: информационные опросы" : id === "documents" ? "DOC/WRK: документы и обязанности" : id === "requests" ? "REQ/SHR/MSG: обращения и переписка" : id === "incidents" ? "EMG/PUB: аварии и публикации" : "WRK: задания исполнителя",
     run: async (input, ctx) => {
       if (
         !ctx.actor?.emulation || !ctx.actor.person.isTest
@@ -41,12 +42,12 @@ export function botScenarios(deps: RegistryDeps) {
           },
         }
         : deps;
-      const step = id === "reports" ? reportStep : id === "initiatives" ? initiativeStep : id === "polls" ? pollStep : id === "documents" ? documentStep : id === "staff-requests" ? staffRequestStep : id === "requests"
+      const step = id === "staff-applications" ? staffApplicationStep : id === "access-applications" ? applicationStep : id === "reports" ? reportStep : id === "initiatives" ? initiativeStep : id === "polls" ? pollStep : id === "documents" ? documentStep : id === "staff-requests" ? staffRequestStep : id === "requests"
         ? requestStep
         : id === "incidents"
         ? incidentStep
         : taskStep;
-      d.bot = ["tasks","staff-requests"].includes(id) ? "worker" : ctx.bot ?? "resident";
+      d.bot = ["tasks","staff-requests","staff-applications"].includes(id) ? "worker" : ctx.bot ?? "resident";
       const templates = await loadTemplateStore(ctx.executor ?? deps.db);
       if(id==='tasks'&&['/help','/start','/cancel'].includes(input.trim())){
         await loadDialog(d.db,String(profile.telegram_user_id),'worker',ctx.actor.profile.id,ctx.actor.emulation.sessionId);

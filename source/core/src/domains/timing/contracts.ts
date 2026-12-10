@@ -14,6 +14,8 @@ export interface RuleContract {
 }
 // Версия 1 неизменна: новая семантика требует нового каталога и совместимого обработчика.
 const definitions: Record<string, [string, string, string, string]> = {
+  gate_response: ["Регистрация заявки по факту или начало отсчёта предварительной заявки в назначенной смене", "Явное принятие дежурным или передача резервному", "access_application.reserve", "Передать заявку резервному при истечении срока реакции"],
+  entrance_pass_issue: ["Регистрация заявки на пропуск в подъезд", "Результат выдачи пропуска или прекращение заявки", "access_application.pass_due", "Показать срок выдачи в карточке заявки"],
   financial_monthly_publication: ["00:00 следующего дня после конца периода месячного отчёта по времени Алматы", "Проверенный опубликованный комплект и подтверждения всех обязательных каналов", "financial.obligation_overdue", "Напомнить ответственным и председателю; не публиковать и не переносить срок автоматически"],
   financial_annual_publication: ["00:00 следующего дня после конца периода годового отчёта по времени Алматы", "Проверенный опубликованный комплект и подтверждения всех обязательных каналов", "financial.obligation_overdue", "Напомнить ответственным и председателю; не публиковать и не переносить срок автоматически"],
   document_prepare: ["Назначение обязанности подготовить документ до приёмки", "Проверка требуемой версии документа", "document.obligation_overdue", "Напомнить ответственному и эскалировать председателю; не принимать автоматически"],
@@ -113,6 +115,7 @@ export function ruleContract(key: string, value: unknown = {}): RuleContract {
   };
   const p = jsonValue<{ contract?: unknown; clock?: unknown }>(value ?? {});
   if(key.startsWith("emergency_") && p.clock!==undefined && p.clock!=="calendar") throw new ApiError("VALIDATION_FAILED","Аварийное дежурство действует круглосуточно");
+  if (key === "gate_response" && p.clock !== undefined) gateResponseParams(p);
   if (p.contract !== undefined) {
     const actual = p.contract as Record<string, unknown> | null;
     if (
@@ -128,11 +131,25 @@ export function ruleContract(key: string, value: unknown = {}): RuleContract {
   }
   return expected;
 }
-export function editableRuleParams(value: unknown): void {
+export function gateResponseParams(value: unknown): { durationMs: number; advanceMinutes: number | null } {
+  const p = jsonValue<{ hours?: unknown; clock?: unknown; advance_minutes?: unknown } | null>(value ?? {});
+  const durationMs = typeof p?.hours === "number" ? Math.round(p.hours * 3600000) : 0;
+  if (p?.clock !== "calendar" || !Number.isFinite(durationMs) || durationMs < 1 || durationMs > 8784 * 3600000) {
+    throw new ApiError("VALIDATION_FAILED", "Укажите положительный срок реакции в непрерывном времени");
+  }
+  const advance = p.advance_minutes;
+  if (advance !== undefined && (typeof advance !== "number" || !Number.isSafeInteger(advance) || advance < 0)) {
+    throw new ApiError("VALIDATION_FAILED", "Укажите целое число минут до приезда");
+  }
+  return { durationMs, advanceMinutes: advance ?? null };
+}
+
+export function editableRuleParams(value: unknown, key?: string): void {
   if (!value || typeof value !== "object") {
     throw new ApiError("VALIDATION_FAILED");
   }
   const allowed = ["hours", "clock", "start", "end", "timezone", "days"];
+  if (key === "gate_response") allowed.push("advance_minutes");
   if (Object.keys(value).some((k) => !allowed.includes(k))) {
     throw new ApiError(
       "VALIDATION_FAILED",

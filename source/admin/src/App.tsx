@@ -16,6 +16,8 @@ import { NotificationsPage } from "./pages/notifications";
 import { TasksPage } from "./pages/tasks";
 import { RequestsPage } from "./pages/requests";
 import { TimeRulesPage } from "./pages/time-rules";
+import { GateSettingsPage } from "./pages/gate-settings";
+import { AccessApplicationsPage } from "./pages/access-applications";
 import { InvitesPage } from "./pages/invites";
 import { RegistryPage } from "./pages/registry";
 import { RegistrationsPage } from "./pages/registrations";
@@ -75,8 +77,10 @@ export default function App() {
               <Route path="/users/residents" element={<RegistryPage key="residents" users="residents" />} />
               <Route path="/users/staff" element={<StaffPage />} />
               <Route path="/time-rules" element={<TimeRulesPage />} />
+              <Route path="/registry/barriers" element={<GateSettingsPage />} />
               <Route path="/invites" element={<InvitesPage />} />
               <Route path="/requests" element={<RequestsPage />} />
+              <Route path="/access-applications/:id?" element={<AccessApplicationsPage />} />
               <Route path="/tasks" element={<TasksPage key="all" />} />
               <Route path="/tasks/mine" element={<TasksPage key="mine" mine />} />
               <Route path="/common-works" element={<TaskToolsPage />} />

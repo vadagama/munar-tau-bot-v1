@@ -1,4 +1,5 @@
 import { reportTemplates } from "./reports.ts";
+import { accessApplicationTemplates } from "./access-applications.ts";
 import { initiativeTemplates,initiativeDialogTemplates } from "./initiatives.ts";
 import { pollTemplates, pollDialogTemplates } from "./polls.ts";
 import { botUiTemplates } from "./bot-ui.ts";
@@ -55,6 +56,7 @@ const legacyCatalog: readonly TemplateDef[] = [
   },
 ];
 const messages = [
+  ...accessApplicationTemplates,
   ...reportTemplates,
   ...initiativeDialogTemplates,
   ...pollDialogTemplates,

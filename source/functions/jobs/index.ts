@@ -1,4 +1,6 @@
 import { processReportExports } from "../../core/src/domains/reports/jobs.ts";
+import { sweepGateReactions } from "../../core/src/domains/access-applications/gate-reaction.ts";
+import { sweepApplicationReminders } from "../../core/src/domains/access-applications/application-reminders.ts";
 import { captureReportKpi } from "../../core/src/domains/reports/history.ts";
 import { reconcileInitiativeSupport } from "../../core/src/domains/initiatives/reconcile.ts";
 import { reconcileOpenPolls } from "../../core/src/domains/polls/reconcile.ts";
@@ -197,7 +199,27 @@ export async function handle(
       db: createDbClient(requireEnv(env, "SUPABASE_DB_URL"), { max: 2 }),
       audit: new SqlAuditRepo(),
     };
+    const send: TelegramSender = sender ??
+      ((chatId, text, bot: BotKind, replyMarkup?: unknown) =>
+        telegramSendMessage(
+          requireEnv(env, botTokenEnv(bot)),
+          chatId, text, replyMarkup,
+        ));
     try {
+      if (url.searchParams.get("lane") === "access-applications") {
+        const result = await actual.db.transaction(async guard => {
+          const [lock] = await guard.query<{ acquired: boolean }>(
+            "select pg_try_advisory_xact_lock(hashtextextended('jobs:access-applications',0)) as acquired",
+          );
+          if (!lock?.acquired) return { status: "ok", processed: 0, sent: 0, busy: true };
+          const deadline = Date.now() + 10000;
+          const processed = await sweepGateReactions(actual, deadline - 5000) +
+            await dispatchNotices(actual, deadline - 3000, true);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true);
+          return { status: "ok", processed, sent };
+        });
+        return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
+      }
       return await actual.db.transaction(async (guard) => {
         const [lock] = await guard.query<{ acquired: boolean }>(
           "select pg_try_advisory_xact_lock(814733,6) as acquired",
@@ -210,6 +232,7 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
+        const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
         const files =
           !deps && env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY") &&
             // Загрузка файлов требует оба токена: file_id привязан к боту,
@@ -228,7 +251,7 @@ export async function handle(
               backgroundDeadline,
             )
             : 0;
-        const processed = files +
+        const processed = gateReactions + files +
           (await sweepEmergencies(actual,new Date(),backgroundDeadline)) +
           (await closeDuePolls(actual,backgroundDeadline)) +
           (await reconcileOpenPolls(actual,backgroundDeadline)) +
@@ -243,6 +266,7 @@ export async function handle(
           (await sweepRegistrations(actual, new Date(), backgroundDeadline)) +
           (await processImportBatches(actual, backgroundDeadline)) +
           (await sweepRequests(actual, backgroundDeadline)) +
+          (await sweepApplicationReminders(actual, backgroundDeadline)) +
           (await sweepTaskTimers(actual, new Date(), backgroundDeadline)) +
           (await enqueueSchedules(actual, new Date(), backgroundDeadline)) +
           (await processScheduledJobs(actual, backgroundDeadline)) +
@@ -254,14 +278,6 @@ export async function handle(
           (await fanoutBroadcasts(actual, backgroundDeadline)) +
           (await dispatchNotices(actual, deadline - 10000)) +
           (await sweepDigests(actual, new Date(), deadline - 10000));
-        const send: TelegramSender = sender ??
-          ((chatId, text, bot: BotKind, replyMarkup?: unknown) =>
-            telegramSendMessage(
-              requireEnv(env, botTokenEnv(bot)),
-              chatId,
-              text,
-              replyMarkup,
-            ));
         const storageUrl = env("SUPABASE_URL");
         const storageKey = env("SUPABASE_SERVICE_ROLE_KEY");
         const sent = await sendNotifications(

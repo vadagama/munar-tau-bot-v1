@@ -26,9 +26,12 @@ import { buildActorForProfile } from "../admin/actor-service.ts";
 import { requireRequest } from "../requests/access.ts";
 import { requireDocument } from "../documents/access.ts";
 import { deliveryMode, type EventType, type PreferenceMode } from "./policy.ts";
+import { gateNoticeAllowed } from "../access-applications/gate-access.ts";
 import type { BotKind } from "../../bot/bots.ts";
 
 export interface NoticeOptions {
+  accessApplicationId?: string;
+  accessApplicationManager?: boolean;
   initiativeId?: string;
   initiativeReview?: boolean;
   moderationActionId?: string;
@@ -110,6 +113,9 @@ export async function noticeAllowed(
 ): Promise<boolean> {
   if (notice.isTest !== undefined && notice.isTest !== actor.person.isTest) {
     return false;
+  }
+  if (notice.accessApplicationId || notice.type === "access_application") {
+    if (!notice.accessApplicationId || !await gateNoticeAllowed(exec, actor, notice.accessApplicationId, notice.audience, notice.accessApplicationManager)) return false;
   }
   if(notice.initiativeId || notice.initiativeReview!==undefined){if(!notice.initiativeId || !await initiativeNoticeAllowed(exec,actor,notice.initiativeId,notice.initiativeReview))return false;}
   if(notice.moderationActionId && !await moderationNoticeAllowed(exec,actor,notice.moderationActionId))return false;
@@ -356,10 +362,15 @@ export async function setPreference(
 export async function dispatchNotices(
   deps: RegistryDeps,
   deadline = Date.now() + 45000,
+  accessApplicationsOnly = false,
 ): Promise<number> {
   return deps.db.transaction(async (exec) => {
     const rows = await exec.query<{ id: string; payload: unknown }>(
-      "select id,payload from outbox where event_type='notification.requested' and processed_at is null and attempts<5 and next_attempt_at<=now() order by id for update skip locked limit 100",
+      `select id,payload from outbox where event_type='notification.requested' and processed_at is null and attempts<5 and next_attempt_at<=now()
+       ${accessApplicationsOnly ? "and payload->>'type'='access_application'" : ""}
+       order by case when payload->>'type'='incident' or
+         (payload->>'type'='access_application' and payload->>'audience'='staff') then 0 else 1 end,id
+       for update skip locked limit 100`,
     );
     const templates = await loadTemplateStore(exec);
     let count = 0;
@@ -407,7 +418,21 @@ export async function dispatchNotices(
             // но пользователь видит привычный номер, а карточка открывается тем
             // же кодом, что и по текстовой команде (PDP и аудит общие).
             let markup: unknown = null;
-            if (n.requestId) {
+            if (n.accessApplicationId && n.audience === "resident") {
+              markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, "access_application.controls", "open"),
+                `/gateapplication ${n.accessApplicationId}`)]]);
+            } else if (n.accessApplicationId && n.audience === "staff") {
+              const [app] = await exec.query<{ version: number }>(
+                "select version from access_application where id=$1 and state='new'", [n.accessApplicationId],
+              );
+              const open = btn(messageButton(templates, actor.profile.language, "access_application.controls", "open"),
+                `/gastaff ${n.accessApplicationId}`);
+              markup = inlineMarkup([[
+                open,
+                ...(app ? [btn(messageButton(templates, actor.profile.language, "access_application.controls", "accept"),
+                  `/gaaccept ${n.accessApplicationId} ${app.version}`)] : []),
+              ]]);
+            } else if (n.requestId) {
               const [r] = await exec.query<{ number: string }>(
                 "select number from request where id=$1",
                 [n.requestId],
@@ -527,10 +552,12 @@ export async function dispatchNotices(
                     documentId: n.documentId,
                     financialObligationId: n.financialObligationId,
                     financialVersionId: n.financialVersionId,
+                    accessApplicationId: n.accessApplicationId,
+                    accessApplicationManager: n.accessApplicationManager,
                   pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
                   }),
                   type === "staff.roles" || (n.important ?? type === "request.required"),
-                  type === "incident" ? 0 : 1,
+                  type === "incident" || (type === "access_application" && n.audience === "staff") ? 0 : 1,
                   n.requestId ?? null,
                   n.audience ?? "personal",
                   n.taskId ?? null,
@@ -572,6 +599,8 @@ export async function dispatchNotices(
               JSON.stringify({
                 buildingIds: n.buildingIds ?? [],
                 registrationAccess: n.registrationAccess,
+                accessApplicationId: n.accessApplicationId,
+                accessApplicationManager: n.accessApplicationManager,
                 pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
               }),
               n.type === "staff.roles" || (n.important ?? n.type === "request.required"),
