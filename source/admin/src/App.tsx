@@ -17,6 +17,7 @@ import { TasksPage } from "./pages/tasks";
 import { RequestsPage } from "./pages/requests";
 import { TimeRulesPage } from "./pages/time-rules";
 import { GateSettingsPage } from "./pages/gate-settings";
+import { AccessApplicationSettingsPage } from "./pages/access-application-settings";
 import { AccessApplicationsPage } from "./pages/access-applications";
 import { InvitesPage } from "./pages/invites";
 import { RegistryPage } from "./pages/registry";
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/notifications/preferences" element={<NotificationsPage key="preferences" section="preferences" />} />
               <Route path="/notifications/failures" element={<NotificationsPage key="failures" section="failures" />} />
               <Route path="/settings/requests" element={<RequestSettingsPage />} />
+              <Route path="/settings/access-applications" element={<AccessApplicationSettingsPage />} />
               <Route path="/settings/assistant" element={<AssistantSettingsPage />} />
               <Route path="/users/residents" element={<RegistryPage key="residents" users="residents" />} />
               <Route path="/users/staff" element={<StaffPage />} />

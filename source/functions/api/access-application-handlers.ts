@@ -1,10 +1,13 @@
 import { createGateDraft, getGateDraft } from "../../core/src/domains/access-applications/gate-drafts.ts";
 import { submitGateDraft } from "../../core/src/domains/access-applications/gate-submission.ts";
 import { acceptGateApplication } from "../../core/src/domains/access-applications/gate-reaction.ts";
-import { configurePassAssignment, createPassDraft, listPassKinds, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
+import { createPassDraft, listPassKinds, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
+import { configureApplicationAssignment, listApplicationSettings } from "../../core/src/domains/access-applications/application-settings.ts";
+import { filterVariantPremises, listResidentVariants, loadVariant, saveApplicationVariant } from "../../core/src/domains/access-applications/application-variants.ts";
+import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
 import { listApplicationPremises, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
-import { createGateBarrier, createGateShift, listAvailableBarriers, listGateSettings, setGateBarrierActive } from "../../core/src/domains/access-applications/gate-settings.ts";
+import { createGateBarrier, listAvailableBarriers, listGateSettings, setGateBarrierActive } from "../../core/src/domains/access-applications/gate-settings.ts";
 import { listApplicationFiles, listApplicationMessages, listStaffApplications, requireGateCard } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { applicationActions, applicationAssignees, isOpenApplication, performApplicationAction, reassignApplication, type ApplicationAction } from "../../core/src/domains/access-applications/application-actions.ts";
 import { canManageGate } from "../../core/src/domains/access-applications/gate-access.ts";
@@ -16,12 +19,37 @@ const key = (ctx: RouteContext) => ctx.request.headers.get("idempotency-key");
 
 export const ACCESS_APPLICATION_ROUTES: Route[] = [
   {
+    method: "POST",
+    path: "/v1/access-applications/variants",
+    action: "access_application.configure",
+    evaluateAs: "effective",
+    handler: ctx => databaseValidation(async () => ({
+      status: 201, body: await saveApplicationVariant(deps(ctx), ctx.actor, ctx.body, key(ctx)),
+    })),
+  },
+  {
+    method: "PATCH",
+    path: "/v1/access-applications/variants/:id",
+    action: "access_application.configure",
+    evaluateAs: "effective",
+    handler: ctx => databaseValidation(async () => ({
+      body: await saveApplicationVariant(deps(ctx), ctx.actor, ctx.body, key(ctx), parseGateId(ctx.params.id, "Выберите вид заявки")),
+    })),
+  },
+  {
+    method: "GET",
+    path: "/v1/access-applications/assignment",
+    action: "access_application.configure",
+    evaluateAs: "effective",
+    handler: async ctx => ({ body: await listApplicationSettings(deps(ctx), ctx.actor) }),
+  },
+  {
     method: "PUT",
     path: "/v1/access-applications/assignment",
     action: "access_application.configure",
     evaluateAs: "effective",
     handler: ctx => databaseValidation(async () => ({
-      body: await configurePassAssignment(deps(ctx), ctx.actor, ctx.body),
+      body: await configureApplicationAssignment(deps(ctx), ctx.actor, ctx.body),
     })),
   },
   {
@@ -48,12 +76,15 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
       const exec = ctx.deps.db;
       const actor = ctx.actor;
       const gate = kind === "gate_opening";
-      const barriers = gate ? await listAvailableBarriers(exec, actor) : [];
-      const premises = gate ? await listApplicationPremises(exec, actor) : await listPassPremises(exec, actor, passKind(kind));
-      const recipients = !gate && premisesId && kind !== "parking_access"
+      const variant = await loadVariant(exec, actor, ctx.url.searchParams.get("variant_id"), gate ? "gate_opening" : passKind(kind));
+      const barriers = gate ? await listAvailableBarriers(exec, actor, variant) : [];
+      const eligible = gate ? await listApplicationPremises(exec, actor) : await listPassPremises(exec, actor, passKind(kind));
+      const premises = await filterVariantPremises(exec, variant, eligible);
+      const recipients = !gate && premisesId && kind !== "parking_access" && premises.some(item => item.id === premisesId)
         ? await listPassRecipients(exec, actor, premisesId, passKind(kind)) : [];
       const options = await listPassKinds(exec, actor);
-      return { body: { kinds: ["gate_opening", ...options], barriers, premises, recipients, self_id: actor.person.id } };
+      const variants = await listResidentVariants(exec, actor);
+      return { body: { kinds: ["gate_opening", ...options], variants, barriers, premises, recipients, self_id: actor.person.id } };
     }),
   },
   {
@@ -85,7 +116,7 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
       const app = await requireGateCard(ctx.deps.db, ctx.actor, ctx.params.id!);
       if (app.author_person_id !== ctx.actor.person.id) throw new ApiError("NOT_FOUND");
       const save = app.kind === "gate_opening" ? createGateDraft : createPassDraft;
-      return { body: await save(deps(ctx), ctx.actor, { ...ctx.body, kind: app.kind }, key(ctx), {
+      return { body: await save(deps(ctx), ctx.actor, { ...ctx.body, kind: app.kind, variant_id: app.variant_id }, key(ctx), {
         id: app.id, version: ctx.body.expected_version,
       }) };
     }),
@@ -203,15 +234,6 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     evaluateAs: "effective",
     handler: ctx => databaseValidation(async () => ({
       status: 201, body: await createGateBarrier(deps(ctx), ctx.actor, ctx.body, key(ctx)),
-    })),
-  },
-  {
-    method: "POST",
-    path: "/v1/access-applications/barriers/:id/shifts",
-    action: "access_application.configure",
-    evaluateAs: "effective",
-    handler: ctx => databaseValidation(async () => ({
-      status: 201, body: await createGateShift(deps(ctx), ctx.actor, ctx.params.id!, ctx.body, key(ctx)),
     })),
   },
   {

@@ -6,6 +6,37 @@ import { apiFetch } from "../lib/api";
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+it("показывает свой вид и отправляет обязательный комментарий для его базового сценария", async () => {
+  const id = "44444444-4444-4444-8444-444444444444";
+  vi.mocked(apiFetch).mockImplementation(async (path, req) => {
+    if (path.endsWith("/context")) return {
+      kinds: ["gate_opening"],
+      variants: [{ id, name: "Гостевой паркинг", kind: "parking_access", comment_mode: "required", track_mode: "hidden" }],
+      premises: req?.query?.variant_id ? [{ id: "space", label: "Место 17" }] : [], barriers: [], recipients: [],
+    };
+    if (path.endsWith("/drafts")) return { id: "saved" };
+    if (path.endsWith("/saved")) return { kind: "parking_access", state: "draft", files: [], messages: [], actions: [] };
+    return { items: [], has_more: false };
+  });
+  render(<ResidentApplications lang="ru" />);
+  fireEvent.click(screen.getByRole("button", { name: "Новая заявка" }));
+  await screen.findByRole("option", { name: "Гостевой паркинг" });
+  fireEvent.change(screen.getByLabelText("Вид заявки"), { target: { value: id } });
+  await screen.findByRole("option", { name: "Место 17" });
+  fireEvent.change(screen.getByLabelText("Парковочное место"), { target: { value: "space" } });
+  fireEvent.change(screen.getByLabelText("Госномер"), { target: { value: "123 ABC 02" } });
+  const comment = screen.getByLabelText("Комментарий");
+  expect(comment).toBeRequired();
+  fireEvent.change(comment, { target: { value: "Гость приедет вечером" } });
+  const save = screen.getByRole("button", { name: "Сохранить черновик" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/resident/access-applications/drafts",
+    expect.objectContaining({ method: "POST", body: expect.objectContaining({
+      kind: "parking_access", variant_id: id, applicant_comment: "Гость приедет вечером", premises_id: "space",
+    }) })));
+});
+
 it("ZAY-01: клиент открывает заявку из бота с тем же номером и результатом", async () => {
   const item = { id: "shared", number: "ТЗА-26-00001", state: "awaiting_confirmation", kind: "entrance_pass" };
   vi.mocked(apiFetch).mockImplementation(async (path) => {

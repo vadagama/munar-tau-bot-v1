@@ -1,7 +1,6 @@
 import type { DbExecutor } from "../../db/client.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
-import { can } from "../../pdp/evaluate.ts";
 import { enqueueNoticeBatch, recipientActor } from "../notifications/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -10,9 +9,10 @@ import { invalid, text, type Row } from "../registry/validation.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { idempotent } from "../requests/service.ts";
 import { allocateApplicationNumber } from "./app-number.ts";
-import { canHandleGateApplication, isGateStaffRole } from "./gate-access.ts";
+import { canHandleGateApplication } from "./gate-access.ts";
 import { requireGatePremises, type DraftEdit } from "./gate-drafts.ts";
 import { parseGateId } from "./gate-input.ts";
+import { loadVariant, validateVariantObjects, variantField } from "./application-variants.ts";
 import { requireGateCard } from "./gate-queries.ts";
 
 export type PassKind = "permanent_vehicle" | "parking_access" | "entrance_pass";
@@ -23,7 +23,7 @@ export function passKind(value: unknown): PassKind {
 
 export async function listPassKinds(exec: DbExecutor, actor: Actor) {
   const rows = await exec.query<{ kind: PassKind }>(
-    "select kind from access_application_assignment where is_test=$1 order by kind", [actor.person.isTest],
+    "select kind from access_application_assignment where is_test=$1 and kind<>'gate_opening' order by kind", [actor.person.isTest],
   );
   return rows.map(row => row.kind);
 }
@@ -73,31 +73,36 @@ export async function createPassDraft(deps: RegistryDeps, actor: Actor, input: R
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     return idempotent(exec, actor, "access-application.pass.draft", key,
-      { kind, premisesId, recipientId, plate, entrance: input.entrance, edit }, async () => {
+      { kind, premisesId, recipientId, plate, entrance: input.entrance, edit,
+        ...(input.variant_id ? { variant_id: input.variant_id, applicant_comment: input.applicant_comment } : {}) }, async () => {
         const { premises, recipient } = await validatePassParties(exec, actor, kind, premisesId, recipientId);
-        if (!(await listPassKinds(exec, actor)).includes(kind)) invalid("Вид заявки ещё не настроен");
+        const variant = await loadVariant(exec, actor, input.variant_id, kind, true);
+        if (!variant && !(await listPassKinds(exec, actor)).includes(kind)) invalid("Вид заявки ещё не настроен");
         const entrance = kind === "entrance_pass" ? premises.entrance?.toString() ?? text(input, "entrance") : null;
         const { building_id } = await requireGatePremises(exec, actor, premises.id);
+        if (variant) validateVariantObjects(variant, premises.id, building_id);
+        const comment = variant ? variantField(input.applicant_comment, variant.comment_mode, "Комментарий") : null;
         if (edit) {
           const previous = await requireGateCard(exec, actor, edit.id, { write: true, lock: true });
           if (previous.state !== "draft" || previous.kind !== kind) throw new ApiError("INVALID_TRANSITION");
           checkVersion(previous.version, edit.version);
+          if ((previous.variant_id ?? null) !== (variant?.id ?? null)) throw new ApiError("INVALID_TRANSITION");
           if (kind === "entrance_pass" && previous.recipient_person_id !== recipientId) await exec.query(
             "update attachment set discarded_at=clock_timestamp() where access_application_id=$1 and discarded_at is null", [edit.id],
           );
           const [saved] = await exec.query<{ id: string; version: number }>(
             `update access_application set premises_id=$2,plate_number=$3,recipient_person_id=$4,
-              recipient_name=$5,entrance=$6,version=version+1 where id=$1 returning id,version`,
-            [edit.id, premises.id, plate, recipientId, recipient?.full_name ?? null, entrance],
+              recipient_name=$5,entrance=$6,variant_name=$7,applicant_comment=$8,version=version+1 where id=$1 returning id,version`,
+            [edit.id, premises.id, plate, recipientId, recipient?.full_name ?? null, entrance, variant?.name ?? null, comment],
           );
           await recordAudit(deps, exec, actor, "access_application.draft.edit", "access_application",
             edit.id, [building_id], { version: previous.version }, { version: previous.version + 1 });
           return saved!;
         }
         const [draft] = await exec.query<{ id: string; version: number }>(
-          `insert into access_application(kind,author_person_id,premises_id,is_test,plate_number,recipient_person_id,recipient_name,entrance)
-           values($1,$2,$3,$4,$5,$6,$7,$8) returning id,version`,
-          [kind, actor.person.id, premises.id, actor.person.isTest, plate, recipientId, recipient?.full_name ?? null, entrance],
+          `insert into access_application(kind,author_person_id,premises_id,is_test,plate_number,recipient_person_id,recipient_name,entrance,variant_id,variant_name,applicant_comment)
+           values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id,version`,
+          [kind, actor.person.id, premises.id, actor.person.isTest, plate, recipientId, recipient?.full_name ?? null, entrance, variant?.id ?? null, variant?.name ?? null, comment],
         );
         await recordAudit(deps, exec, actor, "access_application.draft.create", "access_application",
           draft!.id, [building_id], null, { kind, state: "draft" });
@@ -125,20 +130,31 @@ export async function submitPassDraft(deps: RegistryDeps, actor: Actor, id: stri
       const [clock] = await exec.query<{ at: Date | string }>("select clock_timestamp() as at");
       const now = new Date(clock!.at);
       const { building_id } = await requireGatePremises(exec, actor, premises.id, now);
-      const [assignment] = await exec.query<{ person_id: string }>(
-        "select person_id from access_application_assignment where kind=$1 and is_test=$2 for share",
+      const variant = await loadVariant(exec, actor, card.variant_id, kind, true);
+      if (variant) validateVariantObjects(variant, premises.id, building_id);
+      const comment = variant ? variantField(card.applicant_comment, variant.comment_mode, "Комментарий") : null;
+      const [assignment] = variant ? [variant] : await exec.query<{ person_id: string; reserve_person_id: string | null }>(
+        "select person_id,reserve_person_id from access_application_assignment where kind=$1 and is_test=$2 for share",
         [kind, actor.person.isTest],
       );
       if (!assignment || !canHandleGateApplication(await recipientActor(exec, assignment.person_id), building_id, actor.person.isTest)) {
         invalid("Для этого вида нет действующего исполнителя");
       }
-      const deadline = kind === "entrance_pass" ? await ruleDeadline(exec, "entrance_pass_issue", now) : null;
+      if (variant && !canHandleGateApplication(await recipientActor(exec, variant.reserve_person_id), building_id, actor.person.isTest)) {
+        invalid("Проверьте полномочия резервного дежурного");
+      }
+      const duration = variant?.reaction_minutes;
+      const deadline = duration != null
+        ? { id: null, starts: now, due: new Date(now.getTime() + duration * 60_000) }
+        : kind === "entrance_pass" ? await ruleDeadline(exec, "entrance_pass_issue", now) : null;
       const number = await allocateApplicationNumber(exec, now, actor.person.isTest);
       await exec.query(
         `update access_application set state='new',number=$2,building_id=$3,recipient_name=$4,assigned_person_id=$5,
-          rule_version_id=$6,submitted_at=$7,reaction_start_at=$8,reaction_due_at=$9,version=version+1 where id=$1`,
+          rule_version_id=$6,submitted_at=$7,reaction_start_at=$8,reaction_due_at=$9,
+          reserve_person_id=$10,reserve_escalation=$11,applicant_comment=$12,variant_name=$13,version=version+1 where id=$1`,
         [id, number, building_id, recipient?.full_name ?? null, assignment.person_id, deadline?.id ?? null,
-          now.toISOString(), deadline?.starts.toISOString() ?? null, deadline?.due.toISOString() ?? null],
+          now.toISOString(), deadline?.starts.toISOString() ?? null, deadline?.due.toISOString() ?? null,
+          assignment.reserve_person_id, duration != null, comment, variant?.name ?? null],
       );
       await recordAudit(deps, exec, actor, "access_application.submit", "access_application", id, [building_id],
         { state: "draft" }, { state: "new", kind, assigned_person_id: assignment.person_id });
@@ -151,26 +167,5 @@ export async function submitPassDraft(deps: RegistryDeps, actor: Actor, id: stri
       ]);
       return { id, number, state: "new", version: card.version + 1 };
     });
-  });
-}
-
-export async function configurePassAssignment(deps: RegistryDeps, actor: Actor, input: Row) {
-  if (!can(actor, "access_application.configure").allow || actor.person.status !== "active") throw new ApiError("FORBIDDEN");
-  const kind = passKind(input.kind);
-  const personId = parseGateId(input.person_id, "Выберите исполнителя");
-  const mode = input.is_test;
-  if (typeof mode !== "boolean") invalid("Укажите режим");
-  return deps.db.transaction(async exec => {
-    await lockAudience(exec);
-    const assignee = await recipientActor(exec, personId);
-    if (!assignee || assignee.person.isTest !== mode || !assignee.assignments.some(a => isGateStaffRole(a.role))) {
-      invalid("Выберите действующего сотрудника");
-    }
-    const [previous] = await exec.query("select person_id from access_application_assignment where kind=$1 and is_test=$2 for update", [kind, mode]);
-    await exec.query(`insert into access_application_assignment(kind,is_test,person_id) values($1,$2,$3)
-      on conflict(kind,is_test) do update set person_id=excluded.person_id`, [kind, mode, personId]);
-    const result = { kind, is_test: mode, person_id: personId };
-    await recordAudit(deps, exec, actor, "access_application.assignment.configure", "access_application_assignment", null, [], previous ?? null, result);
-    return result;
   });
 }

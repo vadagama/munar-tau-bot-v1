@@ -94,9 +94,11 @@ export function AppLayout() {
   }, [narrow, menuOpen]);
 
   const manager = roles.some(role => ["chairman", "administrator", "deputy"].includes(role));
+  const canConfigureApplications = !identity?.me.emulation && roles.some(role => role === "chairman" || role === "administrator");
   const settings = [
     ...(manager ? [{ key: "/registry-import", label: "Импорт и экспорт" }] : []),
     ...(manager && !identity?.me.emulation ? [{ key: "/settings/requests", label: "Настройки обращений" }] : []),
+    ...(canConfigureApplications ? [{ key: "/settings/access-applications", label: "Настройки заявок" }] : []),
     // ADR-021: настройки ассистента — вне эмуляции (privileged).
     ...(canSeeAssistantSettings(roles) && !identity?.me.emulation ? [{ key: "/settings/assistant", label: "AI-ассистент" }] : []),
     ...(canSeeTemplates(roles) ? [
@@ -134,7 +136,7 @@ export function AppLayout() {
         { key: "/registry/premises", label: "Помещения" },
         { key: "/registry/connections", label: "Привязки помещений" },
         { key: "/registry/phases", label: "Очереди" },
-        ...(!identity?.me.emulation && roles.some(role => role === "chairman" || role === "administrator")
+        ...(canConfigureApplications
           ? [{ key: "/registry/barriers", label: "Ограждения" }] : []),
       ] },
     ] : []),

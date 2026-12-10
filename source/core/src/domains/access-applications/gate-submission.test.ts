@@ -18,7 +18,8 @@ const author: Actor = {
   emulation: null,
 };
 
-function fixture(options: { noShift?: boolean; noReserve?: boolean } = {}) {
+const variantId = "44444444-4444-4444-8444-444444444444";
+function fixture(options: { noAssignment?: boolean; noReserve?: boolean; variant?: { building: string } } = {}) {
   vi.mocked(recipientActor).mockImplementation(async (_, id) => {
     if (options.noReserve && id === "reserve") return null;
     return {
@@ -34,15 +35,22 @@ function fixture(options: { noShift?: boolean; noReserve?: boolean } = {}) {
   const query = vi.fn(async (sql: string, args: readonly unknown[] = []) => {
     if (sql.includes("audience_clock()") || sql.includes("pg_advisory_xact_lock")) return [];
     if (sql.includes("from idempotency_key")) return savedKey ? [savedKey] : [];
-    if (sql.includes("from access_application")) return [{
+    if (sql.includes("select premises_id, barrier_id")) return [{
       premises_id: "premises", barrier_id: "barrier", version: 1, state: "draft",
       expected_arrival_at: "2027-01-01T08:20:00+05:00",
+      variant_id: options.variant ? variantId : null, applicant_comment: options.variant ? "Въезд гостя" : null,
     }];
     if (sql.includes("from premises p")) return [{ building_id: "building" }];
     if (sql.startsWith("select clock_timestamp")) return [{ at: "2026-12-31T20:00:00Z" }];
-    if (sql.includes("from access_barrier_shift")) return options.noShift ? [] : [{
-      id: "shift", name: "Северный въезд", starts_at: "2027-01-01T08:00:00+05:00",
-      primary_person_id: "primary", reserve_person_id: "reserve",
+    if (sql.includes("from access_application_variant")) return [{
+      id: variantId, name: "Гостевой въезд", person_id: "primary", reserve_person_id: "reserve",
+      building_ids: [options.variant?.building], barrier_ids: ["barrier"], premises_ids: [],
+      comment_mode: "required", track_mode: "hidden", reaction_minutes: 9, advance_minutes: 10,
+    }];
+    if (sql.startsWith("select name from access_barrier")) return [{ name: "Калитка" }];
+    if (sql.includes("join access_application_assignment")) return options.noAssignment ? [] : [{
+      name: "Северный въезд",
+      person_id: "primary", reserve_person_id: "reserve",
     }];
     if (sql.includes("from time_rule_version")) {
       return [{ id: "regulation", params: { clock: "calendar", hours: 1 / 30, advance_minutes: 5 } }];
@@ -64,7 +72,7 @@ function fixture(options: { noShift?: boolean; noReserve?: boolean } = {}) {
 
 afterEach(() => vi.clearAllMocks());
 
-it("регистрирует один номер по календарю Алматы, сохраняет смену и ставит адресные уведомления", async () => {
+it("регистрирует один номер по календарю Алматы, сохраняет назначение по виду заявки и ставит адресные уведомления", async () => {
   const { deps, query, append } = fixture();
   const first = await submitGateDraft(deps, author, "draft", 1, "submit");
   expect(await submitGateDraft(deps, author, "draft", 1, "submit")).toEqual(first);
@@ -73,8 +81,8 @@ it("регистрирует один номер по календарю Алм�
     reaction_start_at: "2027-01-01T03:15:00.000Z", reaction_due_at: "2027-01-01T03:17:00.000Z",
   });
   expect(query.mock.calls.filter(([sql]) => sql.includes("update access_application"))).toEqual([
-    [expect.any(String), ["draft", first.number, "building", "Северный въезд", "shift", "primary", "reserve",
-      "regulation", first.submitted_at, first.reaction_start_at, first.reaction_due_at, 2]],
+    [expect.any(String), ["draft", first.number, "building", "Северный въезд", "primary", "reserve",
+      "regulation", first.submitted_at, first.reaction_start_at, first.reaction_due_at, 2, false, null, null, null]],
   ]);
   const notices = query.mock.calls.filter(([sql]) => sql.includes("insert into outbox"));
   expect(notices).toHaveLength(1);
@@ -86,10 +94,29 @@ it("регистрирует один номер по календарю Алм�
   expect(append).toHaveBeenCalledTimes(1);
 });
 
-it.each([{ noShift: true }, { noReserve: true }])("сохраняет черновик без номера, если назначение недоступно (%o)", async options => {
+it.each([{ noAssignment: true }, { noReserve: true }])("сохраняет черновик без номера, если назначение недоступно (%o)", async options => {
   const { deps, query } = fixture(options);
   await expect(submitGateDraft(deps, author, "draft", 1, "submit")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   expect(query.mock.calls.some(([sql]) => /insert into number_sequence|update access_application|insert into outbox/.test(sql))).toBe(false);
+});
+
+it("использует дежурных и срок настроенного вида заявки на выбранное ограждение", async () => {
+  const { deps, query } = fixture({ variant: { building: "building" } });
+  const result = await submitGateDraft(deps, author, "draft", 1, "submit");
+  expect(result.reaction_start_at).toBe("2027-01-01T03:10:00.000Z");
+  expect(result.reaction_due_at).toBe("2027-01-01T03:19:00.000Z");
+  expect(query.mock.calls.find(([sql]) => sql.includes("update access_application"))?.[1]).toEqual([
+    "draft", result.number, "building", "Калитка", "primary", "reserve", null,
+    result.submitted_at, result.reaction_start_at, result.reaction_due_at, 2, true, "Въезд гостя", null, "Гостевой въезд",
+  ]);
+});
+
+it("сохраняет черновик без назначения, если его здание исключено настройками вида", async () => {
+  const { deps, query } = fixture({ variant: { building: "other-building" } });
+  await expect(submitGateDraft(deps, author, "draft", 1, "submit")).rejects.toMatchObject({
+    code: "VALIDATION_FAILED", message: "Это помещение недоступно для выбранного вида заявки",
+  });
+  expect(query.mock.calls.some(([sql]) => sql.includes("insert into number_sequence"))).toBe(false);
 });
 
 it("повторная проверка доставки пропускает только автора или текущего дежурного в его области", async () => {

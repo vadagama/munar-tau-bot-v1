@@ -1,3 +1,4 @@
+import { filterVariantPremises, listResidentVariants, loadVariant } from "../domains/access-applications/application-variants.ts";
 import { createGateDraft, type DraftEdit } from "../domains/access-applications/gate-drafts.ts";
 import { parseGateId } from "../domains/access-applications/gate-input.ts";
 import { listApplicationFiles, listApplicationMessages, listApplicationPremises, listOwnApplications, requireGateCard } from "../domains/access-applications/gate-queries.ts";
@@ -22,8 +23,8 @@ export const APPLICATION_COMMANDS = ["/applications", "/newapplication", "/gatea
 export const STAFF_APPLICATION_COMMANDS = ["/gaaccept", "/gastaff"];
 type Choice = { id: string; label: string };
 type Form = {
-  token: string; step: "places" | "barriers" | "plate" | "arrival" | "date" | "track" | "recipients" | "entrance";
-  kind?: PassKind; recipient?: string; entrance?: string;
+  token: string; step: "places" | "barriers" | "plate" | "arrival" | "date" | "track" | "recipients" | "entrance" | "comment";
+  kind?: PassKind; recipient?: string; entrance?: string; variantId?: string; track?: string; comment?: string;
   edit?: DraftEdit;
   place?: string; barrier?: string; plate?: string; scheduled?: boolean; arrival?: string;
 };
@@ -45,7 +46,7 @@ export async function staffApplicationStep(
       ? t("card", { number: app.number, barrier: app.barrier_name, plate: app.plate_number, status })
       : t("pass_card", { number: app.number, kind: t(app.kind), status });
     return {
-      text: [content, ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].join("\n"),
+      text: [app.variant_name ? esc(app.variant_name) : "", content, app.applicant_comment ? t("comment_line", { body: app.applicant_comment }) : "", ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].filter(Boolean).join("\n"),
       buttons: app.state === "new" && app.assigned_person_id === actor.person.id ? [[btn(
         messageButton(deps.templates, lang, "access_application.controls", "accept"), `/gaaccept ${app.id} ${app.version}`,
       )]] : [],
@@ -109,7 +110,7 @@ export async function applicationStep(
     const recent = !draft ? (await listApplicationMessages(deps.db, actor!, row.id, 3)).reverse() : [];
     const thread = recent.map(item => threadLine(item, 600));
     return {
-      text: [text, ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].join("\n"),
+      text: [row.variant_name ? esc(row.variant_name) : "", text, row.applicant_comment ? t("comment_line", { body: row.applicant_comment }) : "", ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].filter(Boolean).join("\n"),
       buttons: [
         ...files.filter(file => file.status === "complete").map(file => [b("image", `/gafile ${file.id}`)]),
         ...(draft ? [[b("send", `/gasend ${row.id} ${row.version}`), b("edit", `/gaedit ${row.id}`)]]
@@ -190,19 +191,30 @@ export async function applicationStep(
     return { text: t("file_link", { body: safeBlock(`<a href="${esc(String(result.url))}">${esc(b("image", "/applications").text)}</a>`) }),
       buttons: [[b("option", `/gateapplication ${owner.access_application_id}`, { name: b("list", "/applications").text })]] };
   }
-  if (command === "/newapplication") {
+  if (command === "/newapplication" || command === "/ga" && arg === "variants") {
     delete state.application_id;
     delete state.application_form;
     delete state.application_action;
     await save();
+    const variants = await listResidentVariants(deps.db, actor);
+    if (arg === "variants") {
+      const at = offset(action);
+      return { text: t("new"), buttons: [
+        ...variants.slice(at, at + 8).map(item => [b("option", `/ga variant ${item.id}`, { name: item.name })]),
+        ...pages(at, variants.length > at + 8, "/ga variants"), back(),
+      ] };
+    }
     const kinds = await listPassKinds(deps.db, actor);
     return { text: t("new"), buttons: [[b("gate", "/ga start")],
-      ...kinds.map(kind => [b(kind, `/ga start ${kind}`)]), back()] };
+      ...kinds.map(kind => [b(kind, `/ga start ${kind}`)]),
+      ...(variants.length ? [[b("more_kinds", "/ga variants")]] : []), back()] };
   }
-  if (command === "/ga" && arg === "start") {
-    const kind = action ? passKind(action) : undefined;
-    if (kind && !(await listPassKinds(deps.db, actor)).includes(kind)) throw new ApiError("NOT_FOUND");
-    state.application_form = { token: crypto.randomUUID().slice(0, 8), step: "places", kind };
+  if (command === "/ga" && (arg === "start" || arg === "variant")) {
+    const variant = arg === "variant" ? (await listResidentVariants(deps.db, actor)).find(item => item.id === action) : undefined;
+    if (arg === "variant" && !variant) throw new ApiError("NOT_FOUND");
+    const kind = variant?.kind === "gate_opening" || !action ? undefined : passKind(variant?.kind ?? action);
+    if (kind && !variant && !(await listPassKinds(deps.db, actor)).includes(kind)) throw new ApiError("NOT_FOUND");
+    state.application_form = { token: crypto.randomUUID().slice(0, 8), step: "places", kind, variantId: variant?.id };
     delete state.application_id;
     delete state.application_action;
   }
@@ -211,28 +223,42 @@ export async function applicationStep(
     if (row.state !== "draft") throw new ApiError("INVALID_TRANSITION");
     state.application_form = {
       token: crypto.randomUUID().slice(0, 8), step: "places",
-      kind: row.kind === "gate_opening" ? undefined : passKind(row.kind), edit: { id: row.id, version: row.version },
+      kind: row.kind === "gate_opening" ? undefined : passKind(row.kind), variantId: row.variant_id ?? undefined, edit: { id: row.id, version: row.version },
     };
     delete state.application_id;
     delete state.application_action;
   }
   const form = state.application_form as Form | undefined;
   if (!form) return { text: t("list"), buttons: [back()] };
+  const variant = await loadVariant(deps.db, actor, form.variantId, form.kind ?? "gate_opening");
   const choices = async (step: "places" | "barriers" | "recipients"): Promise<Choice[]> => {
     if (step === "recipients" && form.kind && form.place) {
       const recipients = await listPassRecipients(deps.db, actor, form.place, form.kind);
       return recipients.map(person => ({ id: person.id, label: person.id === actor.person.id
         ? b("self", "/applications").text : person.full_name }));
     }
-    if (step === "places") return form.kind
-      ? listPassPremises(deps.db, actor, form.kind) : listApplicationPremises(deps.db, actor);
-    return (await listAvailableBarriers(deps.db, actor)).map(({ id, name }) => ({ id, label: name }));
+    if (step === "places") {
+      const places = await (form.kind ? listPassPremises(deps.db, actor, form.kind) : listApplicationPremises(deps.db, actor));
+      return filterVariantPremises(deps.db, variant, places);
+    }
+    return (await listAvailableBarriers(deps.db, actor, variant)).map(({ id, name }) => ({ id, label: name }));
   };
-  async function savePass(): Promise<BotReply> {
-    const draft = await createPassDraft(deps, actor!, {
-      kind: form!.kind, premises_id: form!.place, recipient_person_id: form!.recipient,
-      entrance: form!.entrance, plate_number: form!.plate,
-    }, `pass-bot:draft:${telegramId}:${form!.token}`, form!.edit);
+  async function finish(): Promise<BotReply> {
+    if (variant && variant.comment_mode !== "hidden" && form!.step !== "comment") {
+      form!.step = "comment";
+      return prompt();
+    }
+    const custom = variant ? { variant_id: variant.id, applicant_comment: form!.comment } : {};
+    const draft = form!.kind
+      ? await createPassDraft(deps, actor!, {
+          ...custom, kind: form!.kind, premises_id: form!.place, recipient_person_id: form!.recipient,
+          entrance: form!.entrance, plate_number: form!.plate,
+        }, `pass-bot:draft:${telegramId}:${form!.token}`, form!.edit)
+      : await createGateDraft(deps, actor!, {
+          ...custom, premises_id: form!.place, barrier_id: form!.barrier, plate_number: form!.plate,
+          arrival_mode: form!.scheduled ? "scheduled" : "on_arrival", expected_arrival_at: form!.arrival,
+          track_url: form!.track ?? null,
+        }, `gate-bot:draft:${telegramId}:${form!.token}`, form!.edit);
     return card(draft.id);
   }
   async function prompt(at = 0): Promise<BotReply> {
@@ -240,19 +266,20 @@ export async function applicationStep(
     if (form!.step === "places" || form!.step === "barriers" || form!.step === "recipients") {
       const items = await choices(form!.step);
       if (!items.length) return { text: t("unavailable"), buttons: [back()] };
-      return { text: t(form!.step), buttons: [
+      return { text: t(variant && form!.step === "barriers" ? "choose_barrier" : form!.step), buttons: [
         ...items.slice(at, at + 8).map(item => [b("option", `/ga ${form!.token} pick ${item.id}`, { name: item.label })]),
         ...pages(at, items.length > at + 8, `/ga ${form!.token} page`), back(),
       ] };
     }
     const controls = form!.step === "arrival"
       ? [[b("on_arrival", `/ga ${form!.token} now`), b("scheduled", `/ga ${form!.token} later`)]]
-      : form!.step === "track" ? [[b("skip", `/ga ${form!.token} skip`)]] : [];
-    return { text: t(form!.step), buttons: [...controls, back()] };
+      : form!.step === "track" && variant?.track_mode !== "required" ? [[b("skip", `/ga ${form!.token} skip`)]]
+      : form!.step === "comment" && variant?.comment_mode === "optional" ? [[b("skip_comment", `/ga ${form!.token} skip`)]] : [];
+    return { text: t(form!.step === "track" && variant?.track_mode === "required" ? "track_required" : form!.step), buttons: [...controls, back()] };
   }
   if (command === "/gaedit") return prompt();
   if (command === "/ga") {
-    if (arg === "start") return prompt();
+    if (arg === "start" || arg === "variant") return prompt();
     if (arg !== form.token) throw new ApiError("INVALID_TRANSITION");
     if (action === "page") return prompt(offset(index));
     if (action === "pick" && (form.step === "places" || form.step === "barriers" || form.step === "recipients")) {
@@ -267,7 +294,7 @@ export async function applicationStep(
         if (form.kind === "entrance_pass") {
           const places = await listPassPremises(deps.db, actor, form.kind);
           const entrance = places.find(place => place.id === form.place)?.entrance;
-          if (entrance !== null && entrance !== undefined) return savePass();
+          if (entrance !== null && entrance !== undefined) return finish();
           form.step = "entrance";
         }
       } else { form.barrier = selected.id; form.step = "plate"; }
@@ -275,6 +302,7 @@ export async function applicationStep(
     }
     if (form.step === "arrival" && (action === "now" || action === "later")) {
       form.scheduled = action === "later";
+      if (!form.scheduled && variant?.track_mode === "hidden") return finish();
       form.step = form.scheduled ? "date" : "track";
       return prompt();
     }
@@ -282,28 +310,31 @@ export async function applicationStep(
   if (command && !command.startsWith("/") && form.step === "plate") {
     if (input.trim().length > 300) throw new ApiError("VALIDATION_FAILED");
     form.plate = input.trim();
-    if (form.kind) return savePass();
+    if (form.kind) return finish();
     form.step = "arrival";
     return prompt();
   }
   if (command && !command.startsWith("/") && form.step === "entrance") {
     form.entrance = input.trim();
-    return savePass();
+    return finish();
   }
   if (command && !command.startsWith("/") && form.step === "date") {
     const date = parseVisitWhen(input);
     if (!date) return prompt();
     form.arrival = date.start;
+    if (variant?.track_mode === "hidden") return finish();
     form.step = "track";
     return prompt();
   }
-  if (form.step === "track" && (action === "skip" && command === "/ga" || command && !command.startsWith("/"))) {
-    const draft = await createGateDraft(deps, actor, {
-      premises_id: form.place, barrier_id: form.barrier, plate_number: form.plate,
-      arrival_mode: form.scheduled ? "scheduled" : "on_arrival", expected_arrival_at: form.arrival,
-      track_url: action === "skip" && command === "/ga" ? null : input.trim(),
-    }, `gate-bot:draft:${telegramId}:${form.token}`, form.edit);
-    return card(draft.id);
+  const skipped = command === "/ga" && action === "skip";
+  const typed = !!command && !command.startsWith("/");
+  if (form.step === "track" && (skipped || typed)) {
+    form.track = skipped ? undefined : input.trim();
+    return finish();
+  }
+  if (form.step === "comment" && (skipped || typed)) {
+    form.comment = skipped ? undefined : input.trim();
+    return finish();
   }
   return prompt();
 }

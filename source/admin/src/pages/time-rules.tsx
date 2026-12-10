@@ -59,9 +59,7 @@ const ruleDetails=(rule:Rule)=>{
  if(!rule.version)return "Не настроен — назначение недоступно";
  const p=typeof rule.params==="string" ? JSON.parse(rule.params) as Rule["params"] : rule.params;
  if (rule.key === "gate_response") {
-   const start = p.advance_minutes === undefined
-     ? "начало смены"
-     : p.advance_minutes === 0 ? "время приезда" : `за ${p.advance_minutes} мин до приезда`;
+   const start = !p.advance_minutes ? "время приезда" : `за ${p.advance_minutes} мин до приезда`;
    return `${reactionMinutes(p.hours)} мин; для предварительной заявки — ${start}`;
  }
  return `${p.hours} ${p.clock==="working" ? "рабочих" : "календарных"} ч${p.clock==="working" ? `; график ${p.start ?? 8}:00–${p.end ?? 20}:00, ${p.timezone ?? "Asia/Almaty"}; дни: ${(p.days ?? [0,1,2,3,4,5,6]).map(d=>["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(", ")}` : ""}`;
@@ -213,7 +211,7 @@ export function TimeRulesPage() {
               rules={[{ type: "integer", min: 0 }]}>
               <InputNumber min={0} precision={0} />
             </Form.Item>
-            <Typography.Paragraph>Для предварительных заявок оставьте поле пустым, чтобы начать отсчёт с начала смены.</Typography.Paragraph>
+            <Typography.Paragraph>Для предварительных заявок оставьте поле пустым, чтобы начать отсчёт со времени ожидаемого приезда.</Typography.Paragraph>
           </> : <>
           <Form.Item
             name="hours"

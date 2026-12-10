@@ -150,7 +150,7 @@ export async function reassignApplication(
       if (app.assigned_person_id === personId) return { id, version: app.version };
       await exec.query(
         `update access_application set assigned_person_id=$2,version=version+1,
-          manual_after_expiry=manual_after_expiry or (kind='gate_opening' and reaction_due_at<=clock_timestamp())
+          manual_after_expiry=manual_after_expiry or ((kind='gate_opening' or reserve_escalation) and reaction_due_at<=clock_timestamp())
           where id=$1`, [id, personId],
       );
       await recordAudit(deps, exec, actor, "access_application.reassign", "access_application", id,

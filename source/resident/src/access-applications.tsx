@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
 import { apiFetch } from "../../admin/src/lib/api";
+import type { ApplicationVariant } from "../../core/src/domains/access-applications/settings-catalog";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
 type Lang = "ru" | "kk";
@@ -24,8 +25,9 @@ const actions: Record<string, Display> = {
   confirm: ["Подтвердить результат", "Нәтижені растау"], return: ["Вернуть на доработку", "Пысықтауға қайтару"],
   cancel: ["Отменить заявку", "Өтінімнен бас тарту"], request_cancel: ["Запросить отмену", "Бас тартуды сұрау"],
 };
-type Item = { id: string; kind: Kind; number: string | null; state: string };
+type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null };
 interface Detail extends Item {
+  variant_id?: string | null; applicant_comment?: string | null;
   version: number; premises_id: string | null; barrier_id: string | null; barrier_name: string | null;
   recipient_person_id: string | null; recipient_name: string | null; entrance: string | null; plate_number: string | null;
   arrival_mode: "on_arrival" | "scheduled" | null; expected_arrival_at: string | null; track_url: string | null;
@@ -36,6 +38,7 @@ interface Detail extends Item {
 }
 interface Context {
   kinds: Kind[]; self_id: string;
+  variants?: Pick<ApplicationVariant, "id" | "name" | "kind" | "comment_mode" | "track_mode">[];
   premises: { id: string; label: string; entrance?: number | null }[];
   barriers: { id: string; name: string }[];
   recipients: { id: string; full_name: string }[];
@@ -151,8 +154,9 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       <Button variant="outline" onClick={() => open()}>{say("К списку", "Тізімге")}</Button>
       {!card && !error && <LoadingPlaceholder label={say("Загрузка заявки", "Өтінім жүктелуде")} />}
       {card && <Card><CardContent className="resident-app-stack">
-        <h2>{display(lang, kinds[card.kind])}</h2>
+        <h2>{card.variant_name ?? display(lang, kinds[card.kind])}</h2>
         <p>{display(lang, states[card.state] ?? [card.state, card.state])}</p>
+        {card.applicant_comment && <p>{say("Комментарий", "Пікір")} — {card.applicant_comment}</p>}
         {card.barrier_name && <p>{card.barrier_name}</p>}
         {card.plate_number && <p>{say("Госномер", "Мемлекеттік нөмір")} — {card.plate_number}</p>}
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
@@ -213,7 +217,7 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       {queue?.items.length === 0 && <p>{say("Заявок пока нет.", "Әзірге кіру өтінімдері жоқ.")}</p>}
       {error && <Button variant="outline" onClick={() => { setError(""); refresh(v => v + 1); }}>{say("Повторить", "Қайталау")}</Button>}
       <ul>{queue?.items.map(item => <li key={item.id}><Button variant="outline" onClick={() => open(item.id)}>
-        {item.number ?? display(lang, states.draft!)} · {display(lang, kinds[item.kind])} · {display(lang, states[item.state] ?? [item.state, item.state])}
+        {item.number ?? display(lang, states.draft!)} · {item.variant_name ?? display(lang, kinds[item.kind])} · {display(lang, states[item.state] ?? [item.state, item.state])}
       </Button></li>)}</ul>
       {queue?.has_more && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
         const result = await apiFetch<typeof queue>(base, { query: { archive: String(archive), offset: String(queue.items.length) } });
@@ -228,6 +232,8 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
 }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
   const [kind, setKind] = useState<Kind>(draft?.kind ?? "gate_opening");
+  const [variantId, setVariantId] = useState(draft?.variant_id ?? "");
+  const [comment, setComment] = useState(draft?.applicant_comment ?? "");
   const [premises, setPremises] = useState(draft?.premises_id ?? "");
   const [recipient, setRecipient] = useState(draft?.recipient_person_id ?? "");
   const [barrier, setBarrier] = useState(draft?.barrier_id ?? "");
@@ -243,19 +249,24 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   useEffect(() => {
     let current = true;
     setContext(undefined);
-    void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises } })
+    void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, ...(variantId ? { variant_id: variantId } : {}) } })
       .then(value => { if (current) setContext(value); })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
-  }, [kind, premises]);
+  }, [kind, premises, variantId]);
+  const [variants, setVariants] = useState<NonNullable<Context["variants"]>>([]);
+  useEffect(() => { if (context?.variants) setVariants(context.variants); }, [context]);
+  const variant = variants.find(item => item.id === variantId);
+  const fieldsReady = !variantId || !!variant;
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!context || busy) return;
+    if (!context || busy || !fieldsReady) return;
     setBusy(true); setError("");
     const fields = {
       kind, premises_id: premises, expected_version: draft?.version,
+      ...(variant && { variant_id: variant.id, applicant_comment: variant.comment_mode === "hidden" ? null : comment.trim() }),
       ...(kind === "gate_opening" ? { barrier_id: barrier, arrival_mode: scheduled ? "scheduled" : "on_arrival",
-        expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: track.trim() } : {}),
+        expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
       ...(kind !== "entrance_pass" ? { plate_number: plate.trim() } : { entrance: entrance.trim() }),
       ...(kind === "permanent_vehicle" || kind === "entrance_pass" ? { recipient_person_id: recipient || context.self_id } : {}),
     };
@@ -275,9 +286,16 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     <form className="resident-app-stack" onSubmit={event => void save(event)}>
       <label>{say("Вид заявки", "Өтінім түрі")}
-        <select value={kind} disabled={busy || !!draft} onChange={event => {
-          setKind(event.target.value as Kind); setPremises(""); setRecipient(""); setEntrance("");
-        }}>{(context?.kinds ?? [kind]).map(value => <option key={value} value={value}>{display(lang, kinds[value])}</option>)}</select>
+        <select value={variantId || kind} disabled={busy || !!draft} onChange={event => {
+          const selected = variants.find(item => item.id === event.target.value);
+          setKind(selected?.kind ?? event.target.value as Kind);
+          setVariantId(selected?.id ?? "");
+          setPremises(""); setRecipient(""); setEntrance(""); setBarrier(""); setTrack(""); setComment("");
+        }}>
+          {[...new Set(context?.kinds ?? [kind])].map(value => <option key={value} value={value}>{display(lang, kinds[value])}</option>)}
+          {variants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {variantId && !variant && draft?.variant_name && <option value={variantId}>{draft.variant_name}</option>}
+        </select>
       </label>
       <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
         <select value={premises} required disabled={busy} onChange={event => { setPremises(event.target.value); setRecipient(""); }}>
@@ -286,7 +304,7 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
         </select>
       </label>
       {kind === "gate_opening" && <>
-        <label>{say("Шлагбаум", "Шлагбаум")}
+        <label>{variant ? say("Ограждение", "Қоршау") : say("Шлагбаум", "Шлагбаум")}
           <select value={barrier} required disabled={busy} onChange={e => setBarrier(e.target.value)}>
             <option value="">{say("Выберите", "Таңдаңыз")}</option>
             {context?.barriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -301,9 +319,9 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
         {scheduled && <label>{say("Дата и время приезда по Алматы", "Алматы уақытымен келетін күн мен уақыт")}
           <input type="datetime-local" required disabled={busy} value={arrival} onChange={e => setArrival(e.target.value)} />
         </label>}
-        <label>{say("Ссылка на трек", "Бағыт сілтемесі")}
-          <input type="url" disabled={busy} value={track} onChange={e => setTrack(e.target.value)} />
-        </label>
+        {variant?.track_mode !== "hidden" && <label>{say("Ссылка на трек", "Бағыт сілтемесі")}
+          <input type="url" required={variant?.track_mode === "required"} disabled={busy} value={track} onChange={e => setTrack(e.target.value)} />
+        </label>}
       </>}
       {(kind === "permanent_vehicle" || kind === "entrance_pass") && <label>{say("Получатель", "Алушы")}
         <select value={recipient || context?.self_id || ""} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
@@ -318,9 +336,13 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
       </label> : <label>{say("Госномер", "Мемлекеттік нөмір")}
         <input required maxLength={300} disabled={busy} value={plate} onChange={e => setPlate(e.target.value)} />
       </label>}
+      {variant && variant.comment_mode !== "hidden" && <label>{say("Комментарий", "Пікір")}
+        <textarea required={variant.comment_mode === "required"} maxLength={1000} value={comment}
+          disabled={busy} onChange={e => setComment(e.target.value)} />
+      </label>}
       <div className="actions">
         <Button variant="outline" type="button" disabled={busy} onClick={onBack}>{say("Назад", "Артқа")}</Button>
-        <Button type="submit" disabled={busy || !context}>{say("Сохранить черновик", "Нобайды сақтау")}</Button>
+        <Button type="submit" disabled={busy || !context || !fieldsReady}>{say("Сохранить черновик", "Нобайды сақтау")}</Button>
       </div>
     </form>
   </main>;
