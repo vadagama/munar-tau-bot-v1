@@ -8,14 +8,14 @@ import { canHandleGateApplication } from "./gate-access.ts";
 export async function acceptGateApplication(deps: RegistryDeps, actor: Actor, id: string, expectedVersion: unknown) {
   return deps.db.transaction(async exec => {
     const [app] = await exec.query<{
-      number: string; building_id: string | null; version: number; state: string;
+      number: string; building_id: string | null; version: number; state: string; kind: string;
     }>(
-      `select number,building_id,version,state
+      `select number,building_id,version,state,kind
          from access_application
         where id=$1 and is_test=$2 and assigned_person_id=$3 for update`,
       [id, actor.person.isTest, actor.person.id],
     );
-    if (!app || !canHandleGateApplication(actor, app.building_id, actor.person.isTest)) throw new ApiError("NOT_FOUND");
+    if (!app || !canHandleGateApplication(actor, app.building_id, actor.person.isTest, app.kind === "gate_opening")) throw new ApiError("NOT_FOUND");
     checkVersion(app.version, expectedVersion);
     if (app.state !== "new") throw new ApiError("INVALID_TRANSITION", "Назначение уже изменилось");
     const [accepted] = await exec.query<{ id: string; state: "in_work"; version: number }>(
@@ -34,10 +34,10 @@ export async function sweepGateReactions(deps: RegistryDeps, deadline = Date.now
   if (Date.now() >= deadline) return 0;
   return deps.db.transaction(async exec => {
     const apps = await exec.query<{
-      id: string; number: string; assigned_person_id: string; reserve_person_id: string; is_test: boolean;
+      id: string; number: string; kind: string; assigned_person_id: string; reserve_person_id: string; is_test: boolean;
       building_id: string | null;
     }>(
-      `select id,number,assigned_person_id,reserve_person_id,is_test,building_id from access_application
+      `select id,number,kind,assigned_person_id,reserve_person_id,is_test,building_id from access_application
         where (kind='gate_opening' or reserve_escalation) and state='new' and reserved_at is null and not manual_after_expiry
           and reaction_due_at <= statement_timestamp()
         order by reaction_due_at,id for update skip locked limit 20`,
@@ -59,7 +59,7 @@ export async function sweepGateReactions(deps: RegistryDeps, deadline = Date.now
       await enqueueNotice(exec, {
         type: "access_application", personId: app.reserve_person_id, key: `access-application:${app.id}:reserve`,
         accessApplicationId: app.id, audience: "staff", bot: "worker", isTest: app.is_test, important: true,
-        template: "notices.access_application.reserve", vars: { number: app.number },
+        template: app.kind === "gate_opening" ? "notices.access_application.reserve" : "notices.access_application.pass_assigned", vars: { number: app.number },
       });
       moved++;
     }

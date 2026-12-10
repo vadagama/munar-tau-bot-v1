@@ -12,6 +12,7 @@ export const APPLICATION_KINDS = {
   permanent_vehicle: "Постоянный проезд",
   parking_access: "Доступ на паркинг",
   entrance_pass: "Пропуск в подъезд",
+  cleaning: "Клининг",
 } as const;
 
 export type ApplicationKind = keyof typeof APPLICATION_KINDS;
@@ -32,4 +33,11 @@ export interface ApplicationVariant {
   track_mode: FieldMode;
   reaction_minutes: number | null;
   advance_minutes: number | null;
+}
+
+
+export interface ApplicationKindSettings {
+  kind: ApplicationKind;
+  name: string | null;
+  reaction_seconds: number | null;
 }

@@ -25,10 +25,9 @@ export async function listAvailableBarriers(exec: DbExecutor, actor: Actor, vari
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
   return exec.query<Pick<Barrier, "id" | "name" | "location">>(
     `select b.id,b.name,b.location from access_barrier b where b.active and
-       (case when cardinality($2::uuid[])>0 then b.id=any($2::uuid[]) else b.kind='barrier' end) and ($3 or exists (
-       select 1 from access_application_assignment a where a.kind='gate_opening' and a.is_test=$1
-     )) order by b.name,b.id`,
-    [actor.person.isTest, variant?.barrier_ids ?? [], !!variant],
+       (case when cardinality($1::uuid[])>0 then b.id=any($1::uuid[]) else b.kind='barrier' end)
+       order by b.name,b.id`,
+    [variant?.barrier_ids ?? []],
   );
 }
 
