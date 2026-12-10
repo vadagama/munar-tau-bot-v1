@@ -3,7 +3,7 @@ import { submitGateDraft } from "../../core/src/domains/access-applications/gate
 import { acceptGateApplication } from "../../core/src/domains/access-applications/gate-reaction.ts";
 import { createPassDraft, listPassKinds, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
 import { configureApplicationAssignment, listApplicationSettings } from "../../core/src/domains/access-applications/application-settings.ts";
-import { filterVariantPremises, listResidentVariants, loadVariant, saveApplicationVariant } from "../../core/src/domains/access-applications/application-variants.ts";
+import { archiveApplicationVariant, filterVariantPremises, listResidentVariants, loadVariant, saveApplicationVariant } from "../../core/src/domains/access-applications/application-variants.ts";
 import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
 import { listApplicationPremises, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
@@ -34,6 +34,15 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     evaluateAs: "effective",
     handler: ctx => databaseValidation(async () => ({
       body: await saveApplicationVariant(deps(ctx), ctx.actor, ctx.body, key(ctx), parseGateId(ctx.params.id, "Выберите вид заявки")),
+    })),
+  },
+  {
+    method: "DELETE",
+    path: "/v1/access-applications/variants/:id",
+    action: "access_application.configure",
+    evaluateAs: "effective",
+    handler: ctx => databaseValidation(async () => ({
+      body: await archiveApplicationVariant(deps(ctx), ctx.actor, parseGateId(ctx.params.id, "Выберите вид заявки")),
     })),
   },
   {

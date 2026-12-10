@@ -15,7 +15,7 @@ export async function listApplicationSettings(deps: RegistryDeps, actor: Actor) 
   );
   const [staff, variants, barriers, buildings, premises] = await Promise.all([
     listGateStaff(deps.db),
-    deps.db.query("select * from access_application_variant order by name,id"),
+    deps.db.query("select * from access_application_variant where archived_at is null order by name,id"),
     deps.db.query("select id,name,kind from access_barrier order by name,id"),
     deps.db.query("select id,name from building_with_address order by name,id"),
     deps.db.query(`select p.id,p.is_test,concat(b.name, ', ',p.number) as name from premises p

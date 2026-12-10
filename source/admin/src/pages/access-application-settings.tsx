@@ -1,10 +1,13 @@
+import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { APPLICATION_KINDS, BARRIER_KINDS, type ApplicationKind, type ApplicationVariant, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
 import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
+import { RowActionButton } from "../components/row-action-button";
 import { PageLayout } from "../components/page-layout";
 import { Alert, Space } from "../display-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
+import { Modal } from "../interactive-ui";
 import { ApiClientError, apiFetch } from "../lib/api";
 import { CardDrawer } from "./card-drawer";
 
@@ -44,6 +47,9 @@ export function AccessApplicationSettingsPage() {
   const [editing, setEditing] = useState<ApplicationKind | ApplicationVariant | "new">();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [variantToRemove, setVariantToRemove] = useState<ApplicationVariant>();
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState("");
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
   const [form] = Form.useForm();
@@ -124,6 +130,20 @@ export function AccessApplicationSettingsPage() {
     }
   }
 
+  async function removeVariant(variant: ApplicationVariant) {
+    setRemoving(true);
+    setRemovalError("");
+    try {
+      await apiFetch(`/v1/access-applications/variants/${variant.id}`, { method: "DELETE" });
+      setData(current => current && { ...current, variants: current.variants?.filter(item => item.id !== variant.id) });
+      setVariantToRemove(undefined);
+    } catch (e) {
+      setRemovalError(e instanceof Error ? e.message : "Не удалось удалить вид заявки");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   function renderStaff(assignments: Assignment[], field: "person_id" | "reserve_person_id") {
     return assignments.length ? assignments.map(item => {
       const id = item[field];
@@ -168,8 +188,19 @@ export function AccessApplicationSettingsPage() {
         { title: "Резервный дежурный", render: (_, row) => renderStaff(row.assignments, "reserve_person_id") },
         { title: "Реакция", render: (_, row) => row.variant?.reaction_minutes ? `${row.variant.reaction_minutes} мин` : "По сценарию" },
         { title: "Действия", key: "actions", rowActions: true, render: (_, row) =>
-          <Button size="small" disabled={readOnly} aria-label={`Настроить «${row.label}»`} onClick={() => open(row.variant ?? row.kind)}>Настроить</Button> },
+          <div className="ui-row-actions">
+            <RowActionButton label={`Редактировать «${row.label}»`} icon={Pencil} disabled={readOnly}
+              onClick={() => open(row.variant ?? row.kind)} />
+            {row.variant && <RowActionButton label={`Удалить «${row.label}»`} icon={Trash2} danger disabled={readOnly}
+              onClick={() => { setRemovalError(""); setVariantToRemove(row.variant); }} />}
+          </div> },
       ]} />
+    {variantToRemove && <Modal open title={`Удалить «${variantToRemove.name}»?`}
+      okText="Удалить" cancelText="Отмена" okButtonProps={{ danger: true, loading: removing }}
+      onOk={() => void removeVariant(variantToRemove)} onCancel={() => { if (!removing) setVariantToRemove(undefined); }}>
+      <p>Жители больше не смогут выбрать этот вид. Уже поданные заявки сохранятся.</p>
+      {removalError && <Alert type="error" message={removalError} />}
+    </Modal>}
     <CardDrawer open={!!editing} title={editing === "new" ? "Новый вид заявки" : typeof editing === "object" ? editing.name
       : editing ? APPLICATION_KINDS[editing] : "Настройки заявки"}
       onClose={() => setEditing(undefined)} closeDisabled={saving}

@@ -22,7 +22,7 @@ it("при старой версии API показывает имеющиеся
   render(<AccessApplicationSettingsPage />);
   const row = await screen.findByRole("row", { name: /Доступ на паркинг/ });
   expect(within(row).getByText("Дежурный парковки")).toBeInTheDocument();
-  expect(within(row).getByRole("button", { name: /Настроить/ })).toBeDisabled();
+  expect(within(row).getByRole("button", { name: /Редактировать/ })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Добавить вид заявки" })).toBeDisabled();
   expect(screen.getByText(/Редактирование будет доступно после обновления сервера/)).toBeInTheDocument();
 });
@@ -44,7 +44,7 @@ it("показывает дежурного и резервного для ка�
   for (const label of ["Постоянный проезд", "Доступ на паркинг", "Пропуск в подъезд"]) {
     expect(screen.getByText(label)).toBeInTheDocument();
   }
-  fireEvent.click(within(gate).getByRole("button", { name: /Настроить/ }));
+  fireEvent.click(within(gate).getByRole("button", { name: /Редактировать/ }));
   const form = await screen.findByRole("dialog", { name: "Открыть шлагбаум" });
   expect(within(form).getByRole("combobox", { name: "Дежурный" })).toBeInTheDocument();
   expect(within(form).getByRole("combobox", { name: "Резервный дежурный" })).toBeInTheDocument();
@@ -87,4 +87,26 @@ it("сохраняет свой вид с ограждением, двумя д�
     }),
   })));
   expect(await screen.findByRole("row", { name: /Гостевой проход/ })).toBeInTheDocument();
+});
+
+it("удаляет созданный вид только после подтверждения", async () => {
+  vi.mocked(apiFetch).mockImplementation(async (_, req) => {
+    if (req?.method === "DELETE") return { id: "variant" };
+    return {
+      staff: [], assignments: [],
+      variants: [{ id: "variant", name: "Гостевой проход", kind: "gate_opening",
+        barrier_ids: [], building_ids: [], premises_ids: [], is_test: false }],
+    };
+  });
+  render(<AccessApplicationSettingsPage />);
+  const row = await screen.findByRole("row", { name: /Гостевой проход/ });
+  expect(within(row).getByRole("button", { name: "Редактировать «Гостевой проход»" })).toBeEnabled();
+  fireEvent.click(within(row).getByRole("button", { name: "Удалить «Гостевой проход»" }));
+  const dialog = await screen.findByRole("dialog", { name: "Удалить «Гостевой проход»?" });
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Удалить" }));
+  await waitFor(() => expect(screen.queryByRole("row", { name: /Гостевой проход/ })).toBeNull());
+  expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/variants/variant", { method: "DELETE" });
+  const base = screen.getByRole("row", { name: /Открыть шлагбаум/ });
+  expect(within(base).queryByRole("button", { name: /Удалить/ })).toBeNull();
 });

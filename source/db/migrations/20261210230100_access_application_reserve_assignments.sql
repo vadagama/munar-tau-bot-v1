@@ -35,7 +35,8 @@ create table public.access_application_variant (
   comment_mode text not null default 'hidden' check (comment_mode in ('hidden','optional','required')),
   track_mode text not null default 'optional' check (track_mode in ('hidden','optional','required')),
   reaction_minutes integer check (reaction_minutes between 1 and 1440),
-  advance_minutes integer check (advance_minutes between 0 and 1440)
+  advance_minutes integer check (advance_minutes between 0 and 1440),
+  archived_at timestamptz
 );
 alter table public.access_application_variant enable row level security;
 revoke all on public.access_application_variant from public, anon, authenticated;
