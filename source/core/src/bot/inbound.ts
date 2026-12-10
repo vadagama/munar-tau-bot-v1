@@ -12,6 +12,7 @@ import { loadTemplateStore } from "../templates/store.ts";
 import { TASK_COMMANDS, taskStep } from "./tasks.ts";
 import { queueRequestFile } from "./request-files.ts";
 import { REQUEST_COMMANDS, requestStep } from "./requests.ts";
+import { APPLICATION_COMMANDS, applicationStep, queueApplicationImage, STAFF_APPLICATION_COMMANDS, staffApplicationStep } from "./access-applications.ts";
 import { INCIDENT_COMMANDS, incidentStep } from "./incidents.ts";
 import { ApiError } from "../errors/api.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
@@ -49,6 +50,9 @@ async function routeStep(
   updateId: unknown,
 ): Promise<BotReply> {
   if (message.photo || message.document || message.video) {
+    if (bot === "resident" && state.scenario === "access-applications" && !command.startsWith("/")) {
+      return queueApplicationImage(deps, telegramId, message);
+    }
     if (state.scenario === "reports") return reportStep(deps,telegramId,deps.bot==="worker"?"/mywork":"/plans");
     if (state.scenario === "initiatives") return queueInitiativePhoto(deps,telegramId,message,updateId);
     if (state.scenario === "polls") return pollStep(deps, telegramId, "");
@@ -81,6 +85,9 @@ async function routeStep(
       operationId,
     );
   }
+  if (bot === "resident" && (APPLICATION_COMMANDS.includes(command) || (state.scenario === "access-applications" && !isCommand))) {
+    return applicationStep(deps, telegramId, text);
+  }
   if (startPayload?.startsWith("wrk_") && bot === "worker") {
     return taskStep(
       deps,
@@ -91,6 +98,7 @@ async function routeStep(
     );
   }
   if (bot === "worker") {
+    if (STAFF_APPLICATION_COMMANDS.includes(command)) return staffApplicationStep(deps, telegramId, text);
     if (command === "/notifications") return notificationStep(deps,telegramId,text);
     if (STAFF_REQUEST_COMMANDS.includes(command) ||
       (command === "/start" && (startPayload?.startsWith("sreq_") || startPayload?.startsWith("stsk_"))) ||

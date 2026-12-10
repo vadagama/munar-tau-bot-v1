@@ -41,6 +41,7 @@ export async function sendNotifications(
   deadline = Date.now() + 45000,
   syncCommands?: ChatMenuSync,
   publicationFiles?: { storage: FileStorage; send: (chatId: string, bot: BotKind, file: PublicationDeliveryFile) => Promise<void> },
+  accessApplicationsOnly = false,
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -52,7 +53,9 @@ export async function sendNotifications(
     const token = crypto.randomUUID();
     const row = await deps.db.transaction(async (exec) => {
       const [n] = await exec.query<Row>(
-        "select * from notification where state='queued' and next_attempt_at<=now() order by priority,created_at for update skip locked limit 1",
+        `select * from notification where state='queued' and next_attempt_at<=now()
+         ${accessApplicationsOnly ? "and event_type='access_application'" : ""}
+         order by priority,created_at for update skip locked limit 1`,
       );
       if (n) {
         await exec.query(
@@ -73,6 +76,8 @@ export async function sendNotifications(
         );
         if (
           !actor || !await noticeAllowed(deps.db, actor, {
+            accessApplicationId: ref.accessApplicationId,
+            accessApplicationManager: ref.accessApplicationManager,
             taskId: row.task_id as string | undefined,
             requestId: row.request_id as string | undefined,
             messageId: ref.messageId,

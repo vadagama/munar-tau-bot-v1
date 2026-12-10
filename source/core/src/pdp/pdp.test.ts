@@ -58,6 +58,7 @@ function withRole(role: ActorAssignment["role"], scopeBuildingIds: string[] | un
 describe("реестр действий", () => {
   it("все действия VS-1–VS-8 зарегистрированы", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([
+      "access_application.configure", "access_application.use",
       "admin.assignment.create",
       "admin.assignment.list",
       "admin.assignment.update",

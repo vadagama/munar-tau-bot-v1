@@ -69,6 +69,28 @@ Deno.test("верный заголовок — 200, пустая очередь"
   assertEquals(body.processed, 0);
 });
 
+Deno.test("ZAY: быстрый вызов проверяет сроки при пустой очереди и обрабатывает только уведомления заявок", async () => {
+  const calls: string[] = [];
+  const query = <T>(sql: string): Promise<T[]> => {
+    calls.push(sql);
+    return Promise.resolve((sql.includes("pg_try_advisory_xact_lock") ? [{ acquired: true }] : []) as T[]);
+  };
+  const response = await handle(new Request("https://example.functions/jobs?lane=access-applications", {
+    method: "POST", headers: { "x-jobs-secret": "stub-secret" },
+  }), envWithSecret, {
+    db: { query, transaction: fn => fn({ query }), close: () => Promise.resolve() },
+    audit: {
+      append: () => Promise.reject(new Error("unused")),
+      list: () => Promise.reject(new Error("unused")),
+    },
+  }, () => Promise.resolve());
+  assertEquals(response.status, 200);
+  assertEquals(calls.some(sql => sql.includes("reaction_due_at <= statement_timestamp()")), true);
+  assertEquals(calls.some(sql => sql.includes("payload->>'type'='access_application'")), true);
+  assertEquals(calls.some(sql => sql.includes("and event_type='access_application'")), true);
+  assertEquals(calls.some(sql => sql.includes("from request_upload_job")), false);
+});
+
 Deno.test("GET /health — 200 без секрета", async () => {
   const response = await handle(
     new Request("https://example.functions/jobs/health"),

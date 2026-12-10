@@ -21,6 +21,8 @@ export type ActionKey =
   | "task.read"
   | "task.manage"
   | "task.execute"
+  | "access_application.use"
+  | "access_application.configure"
   | "request.use"
   | "request.read"
   | "request.manage"
@@ -120,6 +122,8 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "task.read": { privileged: false },
   "task.manage": { privileged: false },
   "task.execute": { privileged: false },
+  "access_application.use": { privileged: false },
+  "access_application.configure": { privileged: true, roles: ["chairman", "administrator"] },
   "request.use": { privileged: false },
   "request.read": { privileged: false },
   "request.manage": { privileged: false },
