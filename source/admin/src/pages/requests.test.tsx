@@ -607,16 +607,16 @@ it("начало работы выбирает исполнителя и отп�
  });
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
   fireEvent.click(await findButton("З-26-00001"));
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   expect(screen.queryByLabelText("Причина / пояснение")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Описание работы")).toHaveValue("Выполнить задачу по обращению З-26-00001 «Вопрос жителя»");
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   expect(apiFetch).not.toHaveBeenCalledWith("/v1/requests/r/start-work", expect.anything());
   fireEvent.mouseDown(screen.getByLabelText("Исполнитель"));
   fireEvent.click(await screen.findByText("Исполнитель дома", { selector: ".field-select-item-option-content" }));
   fireEvent.change(screen.getByLabelText("Срок выполнения"), { target: { value: "2099-01-01T15:00" } });
   fireEvent.change(screen.getByLabelText("Описание работы"), { target: { value: "Проверить водоснабжение" } });
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r/start-work", expect.objectContaining({
     method: "POST", idempotencyKey: expect.any(String), body: {
       expected_version: 4, plan: "Проверить водоснабжение", assignee_person_id: "worker",
@@ -642,8 +642,8 @@ it("держит просрочку над формой действия и во
   expect(dialog.queryByRole("region", { name: "Связанные задания" })).not.toBeInTheDocument();
   expect(dialog.queryByRole("region", { name: "Комплект документов" })).not.toBeInTheDocument();
 
-  fireEvent.click(await findButton("Начать работу", true));
-  const editor = dialog.getByRole("region", { name: "Начать работу" });
+  fireEvent.click(await findButton("Назначить исполнителя", true));
+  const editor = dialog.getByRole("region", { name: "Назначить исполнителя" });
   const warning = dialog.getByRole("alert", { name: "Просрочка обращения" });
   expect(warning.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(dialog.queryByRole("region", { name: "Переписка" })).not.toBeInTheDocument();
@@ -866,14 +866,14 @@ it.each(["request", "question"])("на рассмотрении %s: пять д�
   Object.assign(row, { first_response_due_at: "2099-01-01T10:00:00Z" });
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
   fireEvent.click(await findButton("З-26-00001"));
-  await findButton("Начать работу");
+  await findButton("Назначить исполнителя");
   const overview = within(screen.getByRole("region", { name: "Сейчас по процессу" }));
   expect(overview.queryByText(/Кто действует дальше/)).not.toBeInTheDocument();
   expect(overview.getByText(/Первый ответ до/)).toBeInTheDocument();
   const actions = within(screen.getByRole("region", { name: "Действия по процессу" }));
   const buttons = actions.getAllByRole("button");
   expect(buttons.map(button => button.textContent)).toEqual([
-    "Начать работу", "Итоговый ответ", "Запросить уточнение", "Отложить", "Отклонить",
+    "Назначить исполнителя", "Итоговый ответ", "Запросить уточнение", "Отложить", "Отклонить",
   ]);
   expect(buttons[0]).toHaveAttribute("data-variant", "default");
   expect(buttons.slice(1).every(button => button.dataset.variant !== "default")).toBe(true);
