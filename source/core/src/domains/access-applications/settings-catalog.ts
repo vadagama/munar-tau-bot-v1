@@ -7,6 +7,10 @@ export const BARRIER_KINDS = {
 
 export type BarrierKind = keyof typeof BARRIER_KINDS;
 
+export function barrierNeedsBuilding(kind: unknown) {
+  return kind === "parking_gate" || kind === "entrance_door";
+}
+
 export const APPLICATION_KINDS = {
   gate_opening: "Открыть шлагбаум",
   permanent_vehicle: "Постоянный проезд",
