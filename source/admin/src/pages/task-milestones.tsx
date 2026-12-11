@@ -305,7 +305,7 @@ export function TaskMilestones({ linkedRequest, reviewActions, ...input }: TaskT
   return <section aria-label="Хронология задания" className="task-milestones">
     <h4 className="mb-3 text-sm font-semibold">Хронология задания</h4>
     <ol className="m-0 grid list-none gap-3 p-0">
-      {ordered.map(item => {
+      {ordered.reverse().map(item => {
         if ("status" in item) return <TimelineStatus key={item.key} item={item} />;
         const currentReport = item.kind === "report" && item.version === String(input.reports.at(-1)?.version);
         return <MilestoneCard key={item.key} item={item} anchor={currentReport ? "task-reports" : undefined}
