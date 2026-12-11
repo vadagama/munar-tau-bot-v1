@@ -1,3 +1,4 @@
+import { RequestTaskReview } from "./request-task-review";
 import { requestStateText } from "../../../core/src/locales/requests";
 import { taskStateText } from "../../../core/src/locales/tasks";
 import type { RelatedTask } from "./open-tasks-notice";
@@ -167,7 +168,9 @@ function relatedTaskEntries(task: TimelineTask, requestId: string): Entry[] {
   });
 }
 
-export function RequestMilestones({ request, tasks, manage }: { request: Row; tasks: TimelineTask[]; manage: boolean }) {
+export function RequestMilestones({ request, tasks, manage, onReviewSaved }: {
+  request: Row; tasks: TimelineTask[]; manage: boolean; onReviewSaved: () => Promise<void>;
+}) {
   const creation = requestCreation(request);
   // Дата создания черновика предшествует регистрации и первому статусу.
   creation.at = request.created_at ?? creation.at;
@@ -181,9 +184,15 @@ export function RequestMilestones({ request, tasks, manage }: { request: Row; ta
   return <section aria-label="Хронология обращения" className="task-milestones">
     <h4 className="mb-3 text-sm font-semibold">Хронология обращения</h4>
     <ol className="m-0 grid list-none gap-3 p-0">
-      {[creation, ...entries].map(item => "status" in item
-        ? <TimelineStatus key={item.key} item={item} />
-        : <MilestoneCard key={item.key} item={item} anchor={item === firstTask ? "request-tasks" : undefined} />)}
+      {[creation, ...entries].map(item => {
+        if ("status" in item) return <TimelineStatus key={item.key} item={item} />;
+        const task = item.kind === "report" && item.taskReference
+          ? tasks.find(task => task.id === item.taskReference?.id) : undefined;
+        const version = task?.reports?.at(-1)?.version;
+        const canReview = manage && task?.state === "on_review" && version != null && String(version) === item.version;
+        return <MilestoneCard key={item.key} item={item} anchor={item === firstTask ? "request-tasks" : undefined}
+          actions={canReview && <RequestTaskReview taskId={task.id} reportVersion={version} onSaved={onReviewSaved} />} />;
+      })}
     </ol>
   </section>;
 }

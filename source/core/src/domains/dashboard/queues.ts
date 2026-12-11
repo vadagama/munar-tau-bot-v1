@@ -1,7 +1,7 @@
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { RegistryDeps } from "../registry/service.ts";
-import { TASK_SELECT, taskResource, type TaskRow } from "../tasks/access.ts";
+import { publicTask, TASK_SELECT, taskResource, type TaskRow } from "../tasks/access.ts";
 import { incidentResource, type IncidentRow } from "../incidents/access.ts";
 import type { IncidentScope } from "../incidents/audience.ts";
 
@@ -11,9 +11,12 @@ export async function dashboardTasks(deps: RegistryDeps, actor: Actor) {
   const rows = await deps.db.query<TaskRow>(`${TASK_SELECT}
     where t.is_test=$1 and t.state in ('created','awaiting_acceptance','on_review')
     and ($2::boolean or r.building_id=any($3::uuid[]) or (cardinality(w.building_ids)>0 and w.building_ids <@ $3::uuid[])
+      or ($6::boolean and r.id is not null and r.building_id is null and r.state <> 'draft'
+        and r.complaint_route is distinct from 'chairman' and r.complaint_subject_person_id is distinct from $4)
       or (t.assignee_person_id=$4 and $5::boolean)) order by t.created_at desc,t.id`,
-    [actor.person.isTest, actor.assignments.some(a => a.role === "chairman"), scope, actor.person.id, actor.assignments.length > 0]);
-  return rows.filter(row => can(actor, "task.read", taskResource(row)).allow);
+    [actor.person.isTest, actor.assignments.some(a => a.role === "chairman"), scope, actor.person.id, actor.assignments.length > 0,
+      actor.assignments.some(a => a.role === "administrator" || a.role === "deputy")]);
+  return rows.filter(row => can(actor, "task.read", taskResource(row)).allow).map(publicTask);
 }
 export async function dashboardIncidents(deps: RegistryDeps, actor: Actor) {
   // Scope and audience membership are obtained in the same statement, not two round-trips per row.

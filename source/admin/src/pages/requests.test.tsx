@@ -669,7 +669,7 @@ it("показывает комплект документов с назначе
   expect(within(documents).getByText("Акт выполненных работ")).toBeInTheDocument();
 });
 
-it("действия по обращению в работе включают переход к связанным заданиям", async () => {
+it("итоговый ответ — главное действие обращения в работе с открытым заданием", async () => {
   const row = setup(true);
   row.state = "in_work";
   Object.assign(row, { tasks: [{ id: "task-id", number: "ЗД-42", assignee_name: "Исполнитель дома", state: "awaiting_acceptance", due_at: "2099-01-01T10:00:00Z" }] });
@@ -680,10 +680,9 @@ it("действия по обращению в работе включают п
   expect(timeline.getByText("Исполнитель дома")).toBeInTheDocument();
   expect(timeline.getByText("Ожидает принятия")).toBeInTheDocument();
   const actions = within(screen.getByRole("region", { name: "Действия по процессу" }));
-  const checkTasks = actions.getByRole("link", { name: "Проверить связанные задания" });
-  expect(checkTasks).toHaveAttribute("data-variant", "default");
-  expect(checkTasks).toHaveAttribute("href", "#request-tasks");
-  expect(checkTasks.parentElement).toBe(actions.getByRole("button", { name: "Запросить уточнение" }).parentElement);
+  expect(actions.getAllByRole("button")[0]).toHaveTextContent("Итоговый ответ");
+  expect(actions.getByRole("button", { name: "Итоговый ответ" })).toHaveAttribute("data-variant", "default");
+  expect(actions.queryByRole("link", { name: "Проверить связанные задания" })).not.toBeInTheDocument();
   expect(timeline.getByRole("heading", { name: "Задание сформировано" }).closest("li")).toHaveAttribute("id", "request-tasks");
   expect(screen.queryByRole("region", { name: "Связанные задания" })).not.toBeInTheDocument();
 });
@@ -890,4 +889,50 @@ it("переход из графика переносит показатель �
   expect(screen.getByText("Закрыто · год")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Сбросить фильтр графика" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/search", expect.anything()));
+});
+
+it.each([true, false])("проверка отчёта из обращения учитывает право приёмки (%s)", async canApprove => {
+  const request = setup(true);
+  const reports = [
+    { id: "old", version: 1, result: "Первый результат" },
+    { id: "latest", version: 2, result: "Актуальный результат", missing_evidence: ["Фото"] },
+  ];
+  Object.assign(request, { state: "in_work", tasks: [
+    { id: "task", number: "ЗД-42", state: "on_review", reports },
+  ] });
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/tasks/task") return { state: "on_review", version: 8, can_manage: true, can_approve: canApprove, reports };
+    if (path === "/v1/tasks/task/transitions") {
+      Object.assign(request, { tasks: [{ id: "task", number: "ЗД-42", state: "accepted_admin", reports }] });
+      return { id: "task" };
+    }
+    return original(path, options);
+  });
+  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await findButton("З-26-00001"));
+  const previous = await screen.findByRole("heading", { name: "Отчёт сформирован · версия 1" });
+  const latest = screen.getByRole("heading", { name: "Отчёт сформирован · версия 2" });
+  const latestCard = within(latest.closest("li")!);
+  expect(await latestCard.findByRole("button", { name: "Вернуть на доработку" })).toBeVisible();
+  expect(latestCard.getByRole("button", { name: "Отменить" })).toBeVisible();
+  expect(within(previous.closest("li")!).queryByRole("button", { name: "Вернуть на доработку" })).not.toBeInTheDocument();
+  if (!canApprove) {
+    expect(latestCard.queryByRole("button", { name: "Принять результат" })).not.toBeInTheDocument();
+    return;
+  }
+  fireEvent.click(latestCard.getByRole("button", { name: "Принять результат" }));
+  const panel = within(await screen.findByRole("region", { name: "Принять результат" }));
+  fireEvent.click(panel.getByRole("checkbox", { name: "Результат и чек-лист проверены" }));
+  fireEvent.change(panel.getByLabelText("Решение по отсутствующему доказательству: Фото"), {
+    target: { value: "Проверено на месте" },
+  });
+  fireEvent.click(panel.getByRole("button", { name: "Принять результат" }));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/tasks/task/transitions", expect.objectContaining({
+    method: "POST", idempotencyKey: expect.any(String), body: {
+      action: "approve", version: 8, report_version: 2, result_checked: true,
+      evidence_decisions: [{ requirement_id: "Фото", reason: "Проверено на месте" }],
+    },
+  })));
+  await waitFor(() => expect(latestCard.queryByRole("button", { name: "Принять результат" })).not.toBeInTheDocument());
 });

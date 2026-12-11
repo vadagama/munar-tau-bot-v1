@@ -89,7 +89,7 @@ const STAFF: Record<string, string[]> = {
     "reject",
   ],
   need_clarification: ["resolve_clarification", "hold", "reject"],
-  in_work: ["ask_clarification", "submit_result", "hold", "reject"],
+  in_work: ["submit_result", "ask_clarification", "hold", "reject"],
   on_hold: ["resume", "reject"],
   awaiting_confirmation: ["admin_close", "withdraw_report"],
   rework: ["plan_rework", "ask_clarification", "hold", "reject"],
@@ -393,7 +393,6 @@ export function RequestsPage() {
   const relatedTasks = (card?.tasks as RelatedTask[] | undefined) ?? [];
   const openTasks = relatedTasks.filter(task => task.state !== "accepted_admin" && task.state !== "canceled");
   const guidance = card ? requestGuidance(card, manage, own) : null;
-  const canCheckTasks = manage && stateName === "in_work" && relatedTasks.length > 0 && !guidance?.primary;
   const actions = [
     ...(manage ? STAFF[stateName] ?? [] : []),
     ...(own
@@ -581,8 +580,7 @@ export function RequestsPage() {
             <ProcessOverview guidance={guidance} state={REQUEST_STATES[stateName]} showWaitingFor={false}
               due={["closed", "canceled", "rejected", "awaiting_confirmation"].includes(stateName) ? undefined : !card.first_response_at ? card.first_response_due_at : card.due_at} dueLabel={!card.first_response_at ? "Первый ответ до" : "Выполнение до"}>
               <section className="request-process-actions" aria-label="Действия по процессу">
-                <ProcessActions primary={canCheckTasks ? "check_tasks" : guidance.primary}>
-                  {canCheckTasks && <Button key="check_tasks" href="#request-tasks">Проверить связанные задания</Button>}
+                <ProcessActions primary={guidance.primary}>
                   {[...new Set(actions)].map((a) => (
                     <Button
                       key={a}
@@ -747,7 +745,7 @@ export function RequestsPage() {
                     ))}
                   </Space>
                 )}
-              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} />
+              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} onReviewSaved={refresh} />
             </RequestInformation>
 
             {staff && <DocumentObligationSummary kind="request" id={String(card.id)} />}
