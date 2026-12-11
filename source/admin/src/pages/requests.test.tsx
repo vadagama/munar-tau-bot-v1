@@ -599,7 +599,7 @@ it.each([false, true])("отклонение требует только при�
 });
 
 it("начало работы выбирает исполнителя и отправляет одну составную операцию с ключом повтора", async () => {
-  const row = setup(true); row.state = "reviewing";
+  const row = setup(true); Object.assign(row, { state: "reviewing", building_id: "b1" });
   const original = vi.mocked(apiFetch).getMockImplementation()!;
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === "/v1/requests/r/task-assignees") return { items: [{ id: "worker", full_name: "Исполнитель дома" }] };
@@ -624,6 +624,38 @@ it("начало работы выбирает исполнителя и отп�
  },
  })));
   expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/v1/requests/r/transitions")).toHaveLength(0);
+});
+
+it("объясняет привязку дома и возвращает к назначению с прежним описанием", async () => {
+  const row = setup(true);
+  Object.assign(row, { state: "reviewing", building_id: null, location_text: "Дом 100/7" });
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/requests/context") return { buildings: [{ id: "b1", name: "100/7" }], premises: [] };
+    if (path === "/v1/requests/r" && options?.method === "PATCH") Object.assign(row, { building_id: "b1", version: 5 });
+    return original(path, options);
+  });
+  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await findButton("З-26-00001"));
+  fireEvent.click(await findButton("Начать работу", true));
+  const editor = () => within(screen.getByRole("region", { name: "Начать работу" }));
+  expect(editor().getByText("Выберите дом из реестра")).toBeVisible();
+  expect(editor().queryByRole("button", { name: "Начать работу" })).not.toBeInTheDocument();
+  fireEvent.change(editor().getByLabelText("Описание работы"), { target: { value: "Проверить освещение" } });
+  fireEvent.click(editor().getByRole("button", { name: "Исправить место" }));
+
+  const place = within(await screen.findByRole("region", { name: "Исправить место обращения" }));
+  fireEvent.mouseDown(place.getByRole("combobox", { name: "Дом" }));
+  fireEvent.click(await screen.findByText("100/7", { selector: ".field-select-item-option-content" }));
+  fireEvent.change(place.getByLabelText("Причина исправления"), { target: { value: "Привязка по адресу" } });
+  fireEvent.click(place.getByRole("button", { name: "Сохранить с историей" }));
+
+  await waitFor(() => expect(editor().getByRole("button", { name: "Начать работу" })).toBeEnabled());
+  expect(editor().getByLabelText("Описание работы")).toHaveValue("Проверить освещение");
+  expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r", expect.objectContaining({
+    method: "PATCH", body: expect.objectContaining({ building_id: "b1", expected_version: 4 }),
+  }));
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/requests/r/start-work", expect.anything());
 });
 
 it("держит просрочку над формой действия и возвращает переписку после её закрытия", async () => {
