@@ -18,7 +18,7 @@ vi.mock("./service.ts", async original => ({
 vi.mock("./access.ts", async original => ({
   ...await original<typeof import("./access.ts")>(), requireTask: vi.fn(),
 }));
-const actor = { person: { id: "admin", isTest: true } } as Actor;
+const actor = { person: { id: "admin", isTest: true }, profile: { id: "profile" } } as Actor;
 const input = { expected_version: 4, plan: "Устранить течь", assignee_person_id: "worker", due_at: "2099-01-01T10:00:00Z" };
 let records: Record<string, unknown>[], committed: boolean;
 let deps: RegistryDeps, exec: DbExecutor;
@@ -73,4 +73,23 @@ it("сохраняет адрес одной строкой при отсутс�
  vi.mocked(exec.query).mockImplementation(async(sql)=>sql.startsWith('select concat_ws')?[]:[]);
  await startRequestWork(deps,actor,'r',input,'address-key');
  expect(createTaskInTransaction).toHaveBeenCalledWith(deps,exec,actor,expect.objectContaining({instruction:'У въезда со стороны школы\n\nУстранить течь'}));
+});
+
+it("назначает задание по общей территории без здания через сервис создания задания", async () => {
+  const actual = await vi.importActual<typeof import("./service.ts")>("./service.ts");
+  vi.mocked(createTaskInTransaction).mockImplementationOnce(actual.createTaskInTransaction);
+  vi.mocked(requireRequest).mockResolvedValue({
+    id: "r", number: "З-1", version: 4, state: "reviewing", building_id: null, premises_id: null,
+    location_text: "У въезда со стороны школы",
+  } as never);
+  vi.mocked(exec.query).mockImplementation(async sql => {
+    if (sql.startsWith("insert into task(")) return [{ id: "t", request_id: "r", state: "created", version: 1, created_by: "admin" }] as never;
+    if (sql.includes("from time_rule_version")) return [{ id: "rule", params: { hours: 1, clock: "calendar" } }] as never;
+    if (sql.includes("from person p join staff_assignment")) return [{ id: "admin" }] as never;
+    return [];
+  });
+  deps.audit.append = vi.fn();
+  const result = await startRequestWork(deps, actor, "r", { ...input, assignee_person_id: "admin" }, "territory");
+  expect(result.task).toMatchObject({ state: "awaiting_acceptance", assignee_person_id: "admin", building_ids: [] });
+  expect(transitionRequestInTransaction).toHaveBeenCalledOnce();
 });

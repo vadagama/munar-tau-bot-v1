@@ -562,7 +562,7 @@ export async function getRequest(
        from task t left join person a on a.id=t.assignee_person_id left join person p on p.id=t.created_by
        where t.request_id=$1 order by t.created_at,t.id`, [id],
     ) : [];
-    const activityIds = new Set(tasks.filter(task => can(actor, "task.manage", {
+    const activityIds = new Set(tasks.filter(task => row.building_id === null ? task.is_test === actor.person.isTest : can(actor, "task.manage", {
       taskAccess: { buildingIds: row.building_id ? [row.building_id] : [], assigneeId: null, isTest: task.is_test },
     }).allow).map(task => task.id));
     const taskActivity = await readTaskActivity(exec, [...activityIds]);
