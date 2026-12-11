@@ -310,9 +310,23 @@ export function RequestsPage() {
   const manage = card?.can_manage === true;
   const conversation = useRequestConversation(card, refresh, saving, identity?.me.person.id);
   usePageRefresh(() => card && !cardEditing ? refresh(rows.length) : load(undefined, rows.length), !busy && !saving && !conversation.busy);
+  const assignmentNeedsBuilding = action === "start_work" && !card?.building_id;
+  function openPlaceEditor() {
+    if (!card) return;
+    setError(null);
+    placeForm.resetFields();
+    placeForm.setFieldsValue({
+      ...card,
+      reason: "",
+      assigned_admin_person_id: card.assigned_admin_person_id ?? identity?.me.person.id,
+    });
+    setPlaceEdit(true);
+  }
+
   const perform = async (directAction?: "start_review") => {
     const nextAction = directAction ?? action;
-    if (!card || !nextAction || saving || conversation.busy || (directAction && cardEditing)) return;
+    if (!card || !nextAction || saving || placeEdit || conversation.busy || (directAction && cardEditing)) return;
+    if (nextAction === "start_work" && !card.building_id) return;
     try {
       const { selected_task_report_id, ...values } = directAction ? {} : await actionForm.validateFields();
       setSaving(true);
@@ -620,16 +634,7 @@ export function RequestsPage() {
                 {manage && (
                   <Space wrap>
                     <Button
-                      onClick={() => {
-                        placeForm.resetFields();
-                        placeForm.setFieldsValue({
-                          ...card,
-                          reason: "",
-                          assigned_admin_person_id: card.assigned_admin_person_id ??
-                            identity?.me.person.id,
-                        });
-                        setPlaceEdit(true);
-                      }}
+                      onClick={openPlaceEditor}
                     >
                       Исправить место
                     </Button>
@@ -764,7 +769,7 @@ export function RequestsPage() {
 
         title="Исправить место обращения"
         open={placeEdit}
-        onCancel={() => setPlaceEdit(false)}
+        onCancel={() => { setError(null); setPlaceEdit(false); }}
         busy={saving}
         okText="Сохранить с историей"
         onOk={async () => {
@@ -922,13 +927,20 @@ export function RequestsPage() {
         error={error}
 
         title={action ? ACTIONS[action] : "Действие"}
-        open={!!action}
+        open={!!action && !placeEdit}
         onCancel={() => setAction(null)}
-        onOk={() => void perform()}
+        onOk={assignmentNeedsBuilding ? undefined : () => void perform()}
         busy={saving}
         okText={action ? ACTIONS[action] : "Подтвердить"}
         okIcon={action ? REQUEST_ACTION_ICONS[action] : undefined}
       >
+        {assignmentNeedsBuilding && (
+          <Alert type="warning" showIcon message="Выберите дом из реестра"
+            description={<Space direction="vertical">
+              <span>Чтобы назначить исполнителя, привяжите обращение к дому. Если адрес указан текстом, выберите тот же дом в списке.</span>
+              <Button onClick={openPlaceEditor}>Исправить место</Button>
+            </Space>} />
+        )}
         <Form form={actionForm} layout="vertical">
           {!["confirm_result", "start_review", "submit", "ask_clarification", "start_work", "submit_result"].includes(
             action ?? "",
