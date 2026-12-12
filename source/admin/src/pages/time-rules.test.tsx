@@ -110,12 +110,13 @@ it("показывает русские названия аварийных ре
   vi.mocked(apiFetch).mockResolvedValue({ items: [
     { key: "emergency_primary", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
     { key: "emergency_reserve", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
-    { key: "incident_update_escalation", version: null, params: null },
+    { key: "incident_update_escalation", version: 1, params: { hours: 2, clock: "calendar" } },
   ] });
   render(<TimeRulesPage />);
 
   expect(await screen.findByRole("button", { name: "Принятие аварийного сигнала основным дежурным" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Принятие аварийного сигнала резервным дежурным" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Уведомление председателя о просроченном обновлении по аварии" })).toBeInTheDocument();
+  const escalation = screen.getByRole("row", { name: /Уведомление председателя о просроченном обновлении по аварии/ });
+  expect(within(escalation).getByText("2 календарных ч")).toBeInTheDocument();
   expect(screen.getAllByText("10 мин календарного времени")).toHaveLength(2);
 });
