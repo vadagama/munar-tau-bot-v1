@@ -37,6 +37,9 @@ interface Rule {
 }
 const names: Record<string, string> = {
   gate_response: "Реакция охраны на открытие шлагбаума",
+  emergency_primary: "Принятие аварийного сигнала основным дежурным",
+  emergency_reserve: "Принятие аварийного сигнала резервным дежурным",
+  incident_update_escalation: "Уведомление председателя о просроченном обновлении по аварии",
   [APPLICATION_PROCESSING_RULES.entrance_pass]: "Постоянный доступ в подъезд — срок обработки",
   [APPLICATION_PROCESSING_RULES.permanent_vehicle]: "Постоянный доступ в ЖК — срок обработки",
   [APPLICATION_PROCESSING_RULES.parking_access]: "Постоянный доступ на паркинг — срок обработки",
@@ -60,6 +63,16 @@ const names: Record<string, string> = {
 };
 const isProcessingRule = (key?: string) => key != null && Object.values<string>(APPLICATION_PROCESSING_RULES).includes(key);
 const reactionMinutes = (hours: number) => Math.round(hours * 6000) / 100;
+const durationNumber = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+function durationWithClock(params: Rule["params"]) {
+  const seconds = Math.round(params.hours * 3600);
+  if (seconds < 3600) {
+    const duration = seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} сек`;
+    const clock = params.clock === "working" ? "рабочего" : "календарного";
+    return `${duration} ${clock} времени`;
+  }
+  return `${durationNumber.format(params.hours)} ${params.clock === "working" ? "рабочих" : "календарных"} ч`;
+}
 const ruleDetails=(rule:Rule)=>{
  if(!rule.version)return "Не настроен — назначение недоступно";
  const p=typeof rule.params==="string" ? JSON.parse(rule.params) as Rule["params"] : rule.params;
@@ -67,7 +80,7 @@ const ruleDetails=(rule:Rule)=>{
    const start = !p.advance_minutes ? "время приезда" : `за ${p.advance_minutes} мин до приезда`;
    return `${reactionMinutes(p.hours)} мин; для предварительной заявки — ${start}`;
  }
- return `${p.hours} ${p.clock==="working" ? "рабочих" : "календарных"} ч${p.clock==="working" ? `; график ${p.start ?? 8}:00–${p.end ?? 20}:00, ${p.timezone ?? "Asia/Almaty"}; дни: ${(p.days ?? [0,1,2,3,4,5,6]).map(d=>["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(", ")}` : ""}`;
+ return `${durationWithClock(p)}${p.clock==="working" ? `; график ${p.start ?? 8}:00–${p.end ?? 20}:00, ${p.timezone ?? "Asia/Almaty"}; дни: ${(p.days ?? [0,1,2,3,4,5,6]).map(d=>["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(", ")}` : ""}`;
 };
 export function TimeRulesPage() {
   const [rules, setRules] = useState<Rule[]>([]),
@@ -138,7 +151,7 @@ export function TimeRulesPage() {
     else form.setFieldsValue({...r.params, timezone: r.params.timezone ?? "Asia/Almaty", days: r.params.days ?? [0,1,2,3,4,5,6]});
     setEditing(r);
   };
-  const duration = (r: Rule) => !r.version ? "Не настроен" : r.key === "gate_response" ? `${reactionMinutes(r.params.hours)} мин` : r.key === "digest_time" ? "Окончание текущей смены" : r.key === "work_schedule" ? `${r.params.start}:00–${r.params.end}:00 (${r.params.timezone})` : `${r.params.hours} ${r.params.clock === "working" ? "рабочих" : "календарных"} ч`;
+  const duration = (r: Rule) => !r.version ? "Не настроен" : r.key === "gate_response" ? `${reactionMinutes(r.params.hours)} мин` : r.key === "digest_time" ? "Окончание текущей смены" : r.key === "work_schedule" ? `${r.params.start}:00–${r.params.end}:00 (${r.params.timezone})` : durationWithClock(r.params);
   const renderDetails = (r: Rule) => <Space direction="vertical">
           {r.contract && <Typography.Paragraph>Начало: {r.contract.start}<br/>Отсчёт: {r.contract.calendar_pause}<br/>{r.contract.business_pause}<br/>Погашение: {r.contract.finish}<br/>По истечении: {r.contract.effect}<br/>Условия, версия {r.contract.version}{r.contract_legacy ? " (исходные условия старой версии)" : ""}</Typography.Paragraph>}
           {r.kind==="legal" && <Alert type="warning" message={`Правовой регламент: ${r.legal_source ?? "источник не заполнен"}; редакция: ${r.legal_revision ?? "не заполнена"}`} description={`Допустимая длительность: ${r.legal_limits?.min_hours ?? "не задана"}–${r.legal_limits?.max_hours ?? "не задана"} ч`} />}

@@ -105,3 +105,17 @@ it("ZAY-03: сроки обработки видны в календарных �
     method: "POST", body: { params: { hours: 8, clock: "calendar" }, reason: "Уточнение срока" },
   }));
 });
+
+it("показывает русские названия аварийных регламентов и читабельную длительность", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [
+    { key: "emergency_primary", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "emergency_reserve", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "incident_update_escalation", version: null, params: null },
+  ] });
+  render(<TimeRulesPage />);
+
+  expect(await screen.findByRole("button", { name: "Принятие аварийного сигнала основным дежурным" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Принятие аварийного сигнала резервным дежурным" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Уведомление председателя о просроченном обновлении по аварии" })).toBeInTheDocument();
+  expect(screen.getAllByText("10 мин календарного времени")).toHaveLength(2);
+});
