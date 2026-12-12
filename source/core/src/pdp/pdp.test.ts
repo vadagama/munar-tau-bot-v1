@@ -103,6 +103,8 @@ describe("реестр действий", () => {
       "registry.write",
       "report.configure", "report.export", "report.incidents", "report.payments", "report.requests", "report.tasks",
       "request.author", "request.category.edit", "request.comment", "request.internal", "request.manage", "request.read", "request.use",
+      "settings.cabinet_appearance.edit",
+      "settings.cabinet_appearance.read",
       "settings.templates.edit",
       "settings.templates.read",
       "staff.edit", "staff.read",

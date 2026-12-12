@@ -9,6 +9,7 @@ export interface GateCard {
   author_person_id: string; assigned_person_id: string | null; building_id: string | null;
   barrier_name: string | null; plate_number: string | null; track_url: string | null;
   premises_id: string | null; recipient_person_id: string | null; recipient_name: string | null; entrance: string | null;
+  target_building_id?: string | null; target_building_name?: string | null; kind_name?: string | null;
   variant_id?: string | null; variant_name?: string | null; applicant_comment?: string | null;
   barrier_id: string | null; arrival_mode: "scheduled" | "on_arrival" | null;
   expected_arrival_at: string | Date | null; reaction_due_at: string | Date | null;
@@ -31,7 +32,7 @@ export async function listApplicationPremises(exec: DbExecutor, actor: Actor) {
 export async function listOwnApplications(exec: DbExecutor, actor: Actor, offset = 0, archive = false) {
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
   return exec.query<{ id: string; number: string | null; state: string; kind: string; variant_name: string | null }>(
-    `select id,number,state,kind,variant_name from access_application where author_person_id=$1 and is_test=$2
+    `select id,number,state,kind,coalesce(variant_name,kind_name) as variant_name from access_application where author_person_id=$1 and is_test=$2
       and (state in ('closed','canceled','rejected'))=$4
       order by case when state='draft' then 0 else 1 end,created_at desc,id limit 9 offset $3`,
     [actor.person.id, actor.person.isTest, offset, archive],
@@ -44,17 +45,19 @@ export async function requireGateCard(exec: DbExecutor, actor: Actor, id: string
     `select a.id,a.number,a.state,a.version,a.kind,a.author_person_id,a.assigned_person_id,a.building_id,
          coalesce(a.barrier_name,b.name) as barrier_name,a.plate_number,a.track_url,a.expected_arrival_at,a.reaction_due_at,
          a.clarification_state,a.cancellation_requested,a.result_version,a.premises_id,a.recipient_person_id,a.recipient_name,a.entrance,
-         a.barrier_id,a.arrival_mode,a.variant_id,a.variant_name,a.applicant_comment,
+         a.barrier_id,a.arrival_mode,a.variant_id,coalesce(a.variant_name,a.kind_name) as variant_name,a.applicant_comment,a.target_building_id,
+         target.name as target_building_name,
          exists(select 1 from timer t where t.entity_id=a.id and t.stage='access-application:manager' and t.state='fired')
            as manager_review_due
-       from access_application a left join access_barrier b on b.id=a.barrier_id where a.id=$1 and a.is_test=$2
+       from access_application a left join access_barrier b on b.id=a.barrier_id
+       left join building_with_address target on target.id=a.target_building_id where a.id=$1 and a.is_test=$2
        ${options.lock ? "for update of a" : ""}`,
     [id, actor.person.isTest],
   );
   if (!card) throw new ApiError("NOT_FOUND");
   const owner = card.author_person_id === actor.person.id;
-  const staff = card.state !== "draft" && (canManageGate(actor, card.building_id) ||
-    (card.assigned_person_id === actor.person.id && canHandleGateApplication(actor, card.building_id, actor.person.isTest)));
+  const staff = card.state !== "draft" && (canManageGate(actor, card.building_id, card.kind === "gate_opening") ||
+    (card.assigned_person_id === actor.person.id && canHandleGateApplication(actor, card.building_id, actor.person.isTest, card.kind === "gate_opening")));
   const canUpload = ["draft", "new"].includes(card.state) || card.kind === "entrance_pass" &&
     ["in_work", "rework", "need_clarification"].includes(card.state);
   if ((!owner && (!staff || options.write)) ||
@@ -88,12 +91,14 @@ export async function listStaffApplications(exec: DbExecutor, actor: Actor, arch
   const managed = [...new Set(assignments
     .filter(a => ["administrator", "deputy"].includes(a.role)).flatMap(a => a.scopeBuildingIds ?? []))];
   return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at" | "variant_name">>(
-    `select id,number,state,kind,barrier_name,reaction_due_at,variant_name from access_application
+    `select id,number,state,kind,barrier_name,reaction_due_at,coalesce(variant_name,kind_name) as variant_name from access_application
        where is_test=$1 and state<>'draft' and
          (state in ('closed','canceled','rejected'))=$2 and
-         ($3 or building_id=any($4::uuid[]) or (assigned_person_id=$5 and building_id=any($6::uuid[])))
+         ($3 or building_id=any($4::uuid[]) or (kind='gate_opening' and building_id is null and $8)
+           or (assigned_person_id=$5 and ((kind='gate_opening' and building_id is null) or building_id=any($6::uuid[]))))
        order by case when state='new' and reaction_start_at <= now() then 0 else 1 end,
          reaction_due_at nulls last,submitted_at desc,id limit 41 offset $7`,
-    [actor.person.isTest, archive, all, managed, actor.person.id, buildingIds, offset],
+    [actor.person.isTest, archive, all, managed, actor.person.id, buildingIds, offset,
+      assignments.some(a => a.role === "administrator" || a.role === "deputy")],
   );
 }

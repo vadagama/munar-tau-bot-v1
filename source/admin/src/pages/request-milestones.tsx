@@ -177,11 +177,12 @@ export function RequestMilestones({ request, tasks, manage }: { request: Row; ta
     ...requestEvents(request, manage, tasks),
     ...tasks.flatMap(task => relatedTaskEntries(task, String(request.id))),
   ].sort((a, b) => timestamp(a.at) - timestamp(b.at));
-  const firstTask = entries.find(item => !("status" in item) && !!item.taskReference);
+  const ordered = [creation, ...entries].reverse();
+  const firstTask = ordered.find(item => !("status" in item) && !!item.taskReference);
   return <section aria-label="Хронология обращения" className="task-milestones">
     <h4 className="mb-3 text-sm font-semibold">Хронология обращения</h4>
     <ol className="m-0 grid list-none gap-3 p-0">
-      {[creation, ...entries].map(item => "status" in item
+      {ordered.map(item => "status" in item
         ? <TimelineStatus key={item.key} item={item} />
         : <MilestoneCard key={item.key} item={item} anchor={item === firstTask ? "request-tasks" : undefined} />)}
     </ol>

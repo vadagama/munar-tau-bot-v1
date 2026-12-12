@@ -53,13 +53,12 @@ it.each(["ru", "kk"] as const)("бот %s подаёт заявку из воз�
   });
   const step = (text: string) => applicationStep(deps, "123", text, actor);
   let reply = await step("/ga start");
-  reply = await step(button(reply, data => data.endsWith(premises)));
   reply = await step(button(reply, data => data.endsWith(barrier)));
   reply = await step("123ABC02");
   reply = await step(button(reply, data => data.endsWith(" now")));
   await step(button(reply, data => data.endsWith(" skip")));
   expect(vi.mocked(createGateDraft)).toHaveBeenCalledWith(deps, actor,
-    expect.objectContaining({ premises_id: premises, barrier_id: barrier, arrival_mode: "on_arrival", track_url: null }), expect.any(String), undefined);
+    expect.objectContaining({ premises_id: undefined, barrier_id: barrier, arrival_mode: "on_arrival", track_url: null }), expect.any(String), undefined);
   reply = await step(`/gateapplication ${id}`);
   reply = await step(button(reply, data => data.startsWith("/gasend ")));
   expect(replyText(reply)).toContain("ТЗА-26-00001");

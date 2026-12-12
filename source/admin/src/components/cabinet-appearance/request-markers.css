@@ -1,0 +1,31 @@
+.request-kind,
+.request-urgency {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  max-inline-size: 100%;
+  line-height: 1.35;
+}
+
+.request-kind svg,
+.request-urgency svg {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  stroke-width: 1.8;
+}
+
+.request-kind svg { color: var(--muted-foreground); }
+.request-kind[data-kind="emergency"] svg { color: var(--destructive); }
+
+.request-urgency {
+  padding: 0.22em 0.6em;
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.request-urgency[data-urgency="low"] { color: #3e524b; background: #e9efec; }
+.request-urgency[data-urgency="normal"] { color: #244f70; background: #e6f0f8; }
+.request-urgency[data-urgency="high"] { color: #704407; background: #fff0d5; }
+.request-urgency[data-urgency="critical"] { color: #8e2430; background: #fce6e8; }
