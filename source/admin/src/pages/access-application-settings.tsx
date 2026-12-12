@@ -134,17 +134,6 @@ export function AccessApplicationSettingsPage() {
       columns={[
         { title: "Вид заявки", dataIndex: "label", render: (_, row) => row.variant || readOnly ? row.label :
           <Button type="link" onClick={() => open(row.kind)}>{row.label}</Button> },
-        { title: "Объекты", render: (_, row) => {
-          if (!row.variant) return row.kind === "gate_opening" || row.kind === "permanent_vehicle" ? "Шлагбаумы"
-            : row.kind === "parking_access" ? "Парковочные места" : "Здания";
-          const { barrier_ids, building_ids, premises_ids } = row.variant;
-          const names = [
-            ...(data?.barriers ?? []).filter(item => barrier_ids.includes(item.id)),
-            ...(data?.buildings ?? []).filter(item => building_ids.includes(item.id)),
-            ...(data?.premises ?? []).filter(item => premises_ids.includes(item.id)),
-          ];
-          return names.length ? names.map(item => <div key={item.id}>{item.name}</div>) : "Все доступные";
-        } },
         { title: "Дежурный", render: (_, row) => renderStaff(row.assignments, "person_id") },
         { title: "Резервный дежурный", render: (_, row) => renderStaff(row.assignments, "reserve_person_id") },
         { title: "Реакция", render: (_, row) => {

@@ -67,7 +67,7 @@ it("показывает ранее созданный вид без колон�
   expect(screen.queryByRole("button", { name: "Добавить вид заявки" })).toBeNull();
   expect(within(row).queryByRole("button", { name: "Редактировать «Гостевой проход»" })).toBeNull();
   expect(within(row).queryByRole("button", { name: /Удалить/ })).toBeNull();
-  expect(screen.queryByRole("columnheader", { name: /Базовый сценарий/ })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: /Базовый сценарий|Объекты/ })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "Действия" })).toBeNull();
   expect(screen.getByRole("button", { name: "Клининг" })).toBeEnabled();
 });
