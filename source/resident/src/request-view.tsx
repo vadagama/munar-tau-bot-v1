@@ -1,6 +1,6 @@
 import { residentDate } from "./record-date";
 import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { ChevronRight, Clock } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock } from "lucide-react";
 import { apiFetch } from "./api";
 import { Alert, AlertDescription, LoadingPlaceholder } from "@munar/ui";
 import { Badge, Button, Card, CardContent, Input, Label, Textarea } from "@munar/ui";
@@ -51,6 +51,9 @@ interface RequestDetail extends ResidentRequest {
   participants: { person_id: string; role: string; revoked_at: string | null }[];
   premises_id: string | null;
   building_id: string | null;
+  reopen_until?: string;
+  appeal_pending?: boolean;
+  cancel_request?: { pending: boolean } | null;
   confirmation: { version: number; payload: { summary?: string } } | null;
   rating: { value: number; withdrawn_at?: string } | null;
   can_comment: boolean;
@@ -73,6 +76,8 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
   const root = `/v1/requests/${id}`;
   const [reason, setReason] = useState("");
   const [score, setScore] = useState("");
+  const [decision, setDecision] = useState("");
+  const [decisionReason, setDecisionReason] = useState("");
   const [editing, setEditing] = useState(false);
   const [draftLocation, setDraftLocation] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
@@ -82,7 +87,8 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
   async function perform(operation: string) {
     if (pending.current || !detail) return;
     pending.current = true; setBusy(true); setError("");
-    const fingerprint = JSON.stringify([operation, detail.version, reason, score]);
+    const rationale = decision === operation ? decisionReason : reason;
+    const fingerprint = JSON.stringify([operation, detail.version, rationale, score]);
     if (actionKey.current.operation !== fingerprint) actionKey.current = { operation: fingerprint, key: crypto.randomUUID() };
     try {
       if (operation === "delete_draft") {
@@ -95,10 +101,10 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
         setScore("");
       } else {
         await apiFetch(`${root}/transitions`, { method: "POST", idempotencyKey: actionKey.current.key,
-          body: { action: operation, expected_version: detail.version, reason: reason.trim(),
+          body: { action: operation, expected_version: detail.version, reason: rationale.trim(),
             payload: { confirmation_version: detail.confirmation?.version } } });
       }
-      setReason(""); refresh(value => value + 1);
+      setReason(""); setDecision(""); setDecisionReason(""); refresh(value => value + 1);
     } catch (cause) { setError((cause as Error).message); }
     finally { pending.current = false; setBusy(false); }
   }
@@ -177,7 +183,18 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
     return detail?.attachments.filter(item => item.owner_id === owner && item.owner_type === type && item.status === "complete")
       .map(item => <Button key={item.id} variant="outline" onClick={() => void download(item)}>{item.filename}</Button>);
   }
-  return <main className="resident-detail"><a href="#requests">{kk ? "Артқа" : "Назад"}</a>
+  const operations: { id: string; label: string }[] = [];
+  if (detail?.can_act_as_author) {
+    if (!detail.cancel_request && ["new", "reviewing", "need_clarification", "in_work", "on_hold", "rework"].includes(detail.state)) {
+      operations.push({ id: "cancel_request", label: kk ? "Өтініштен бас тарту" : "Отменить обращение" });
+    }
+    if (!detail.appeal_pending && detail.state === "rejected") operations.push({ id: "appeal_reject", label: kk ? "Шешімге шағымдану" : "Обжаловать отказ" });
+    if (detail.state === "closed" && detail.reopen_until && Date.parse(detail.reopen_until) >= Date.now()) {
+      operations.push({ id: "reopen", label: kk ? "Қайта ашу" : "Открыть повторно" });
+    }
+  }
+
+  return <main className="resident-detail"><a className="resident-back" href="#requests"><ArrowLeft size={18} aria-hidden="true" />{kk ? "Артқа" : "Назад"}</a>
     <h1>{detail?.number ?? (kk ? "Өтініш" : "Обращение")}</h1>
     {error && <Alert variant="destructive"><AlertDescription>{error}
       {loadingError && <Button variant="outline" onClick={() => { setError(""); setLoadingError(false); refresh(value => value + 1); }}>{kk ? "Қайталау" : "Повторить"}</Button>}
@@ -230,6 +247,19 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
           <Label htmlFor="request-rating-comment">{kk ? "Пікір" : "Комментарий"}</Label>
           <Textarea id="request-rating-comment" disabled={busy} maxLength={3000} value={reason} onChange={event => setReason(event.target.value)} />
           <Button disabled={busy || !score}>{kk ? "Сақтау" : "Сохранить оценку"}</Button>
+        </form>}
+      </CardContent></Card>}
+      {operations.length > 0 && <Card><CardContent className="resident-detail-content">
+        <div className="actions">{operations.map(item => <Button key={item.id} variant="outline" disabled={busy} onClick={() => {
+          setDecision(item.id); setDecisionReason("");
+        }}>{item.label}</Button>)}</div>
+        {decision && <form className="resident-detail-content" onSubmit={event => { event.preventDefault(); if (decisionReason.trim()) void perform(decision); }}>
+          <label className="grid gap-2">{kk ? "Себеп" : "Причина"}<Textarea required maxLength={3000} disabled={busy}
+            value={decisionReason} onChange={event => setDecisionReason(event.target.value)} /></label>
+          <div className="actions">
+            <Button disabled={busy || !decisionReason.trim()}>{kk ? "Растау" : "Подтвердить"}</Button>
+            <Button variant="outline" type="button" disabled={busy} onClick={() => setDecision("")}>{kk ? "Артқа" : "Назад"}</Button>
+          </div>
         </form>}
       </CardContent></Card>}
       {detail.state !== "draft" && <RequestVisits id={id} lang={lang}
@@ -294,7 +324,7 @@ export function ResidentRequestForm(props: FormProps) {
           {Object.keys(requestKinds).map(kind => <option value={kind} key={kind}>{residentRequestKind(kind, kk)}</option>)}
         </select>
       </label>
-      {props.kind === "emergency" && <Alert><AlertDescription>{kk ? "Өмірге тікелей қауіп төнсе, 112 нөміріне қоңырау шалыңыз." : "При непосредственной угрозе жизни звоните 112."} <a href="tel:112">112</a></AlertDescription></Alert>}
+      {props.kind === "emergency" && <Alert><AlertDescription>{kk ? "Өмірге тікелей қауіп төнсе, қоңырау шалыңыз" : "При непосредственной угрозе жизни звоните"} <a href="tel:112">112</a>.</AlertDescription></Alert>}
       <div className="grid gap-2">
         <Label htmlFor={id + "-location"}>{kk ? "Мекенжай немесе орын" : "Адрес или место"}</Label>
         <Input id={id + "-location"} required disabled={busy} value={location} onChange={e => props.setLocation(e.target.value)} />
