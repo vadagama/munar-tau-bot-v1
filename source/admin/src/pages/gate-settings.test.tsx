@@ -8,6 +8,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("показывает виды ограждений в одной таблице с поиском", async () => {
   vi.mocked(apiFetch).mockResolvedValue({
+    buildings: [],
     barriers: [
       { id: "gate", name: "Северный въезд", location: "У дома 1", active: false },
       { id: "wicket", name: "Калитка во двор", kind: "wicket", active: false },
@@ -31,6 +32,7 @@ it("ZAY-03: показывает серверную ошибку сохране�
   vi.mocked(apiFetch).mockImplementation(async (_, request) => {
     if (request?.method === "PATCH") throw new Error("Не удалось сохранить статус");
     return {
+      buildings: [],
       barriers: [{ id: "gate", name: "Северный въезд", location: "У дома 1", active: false }],
     };
   });
@@ -41,4 +43,33 @@ it("ZAY-03: показывает серверную ошибку сохране�
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/barriers/gate", {
     method: "PATCH", body: { active: true },
   }));
+});
+
+it.each([
+  ["Ворота на паркинг", "parking_gate"],
+  ["Дверь в подъезд", "entrance_door"],
+])("требует здание для типа %s и сохраняет его идентификатор", async (label, kind) => {
+  vi.mocked(apiFetch).mockResolvedValue({ barriers: [], buildings: [{ id: "b1", name: "Дом 7" }] });
+  render(<GateSettingsPage />);
+  fireEvent.click(screen.getByText("Добавить ограждение"));
+  const drawer = within(await screen.findByRole("dialog"));
+  async function select(field: string, value: string) {
+    fireEvent.mouseDown(drawer.getByLabelText(field, { selector: "input" }));
+    fireEvent.click(await screen.findByText(value, { selector: ".field-select-item-option-content" }));
+  }
+  fireEvent.change(drawer.getByLabelText("Название"), { target: { value: "Вход" } });
+  expect(drawer.queryByText("Здание")).toBeNull();
+  await select("Тип ограждения", label);
+  fireEvent.click(drawer.getByText("Сохранить"));
+  expect(await drawer.findByText("Заполните это поле")).toBeInTheDocument();
+  await select("Здание", "Дом 7");
+  await select("Тип ограждения", "Калитка");
+  expect(drawer.queryByText("Здание")).toBeNull();
+  await select("Тип ограждения", label);
+  fireEvent.click(drawer.getByText("Сохранить"));
+  expect(await drawer.findByText("Заполните это поле")).toBeInTheDocument();
+  await select("Здание", "Дом 7");
+  fireEvent.click(drawer.getByText("Сохранить"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/barriers",
+    expect.objectContaining({ method: "POST", body: { name: "Вход", kind, building_id: "b1" } })));
 });
