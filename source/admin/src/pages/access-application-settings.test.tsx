@@ -20,9 +20,9 @@ it("при старой версии API показывает имеющиеся
     };
   });
   render(<AccessApplicationSettingsPage />);
-  const row = await screen.findByRole("row", { name: /Доступ на паркинг/ });
+  const row = await screen.findByRole("row", { name: /Постоянный доступ на паркинг/ });
   expect(within(row).getByText("Дежурный парковки")).toBeInTheDocument();
-  expect(within(row).queryByRole("button", { name: "Доступ на паркинг" })).toBeNull();
+  expect(within(row).queryByRole("button", { name: "Постоянный доступ на паркинг" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Добавить вид заявки" })).toBeNull();
   expect(screen.getByText(/Редактирование будет доступно после обновления сервера/)).toBeInTheDocument();
 });
@@ -41,9 +41,14 @@ it("показывает дежурного и резервного для ка�
   const gate = await screen.findByRole("row", { name: /Открыть шлагбаум/ });
   expect(within(gate).getByText("Основной сотрудник")).toBeInTheDocument();
   expect(within(gate).getByText("Резервный сотрудник")).toBeInTheDocument();
-  for (const label of ["Постоянный проезд", "Доступ на паркинг", "Пропуск в подъезд"]) {
+  for (const label of ["Постоянный доступ в ЖК", "Постоянный доступ на паркинг", "Постоянный доступ в подъезд"]) {
     expect(screen.getByText(label)).toBeInTheDocument();
   }
+  const parking = screen.getByRole("row", { name: /Постоянный доступ на паркинг/ });
+  fireEvent.click(within(parking).getByRole("button", { name: "Постоянный доступ на паркинг" }));
+  const parkingForm = await screen.findByRole("dialog", { name: "Постоянный доступ на паркинг" });
+  fireEvent.click(within(parkingForm).getByRole("button", { name: "Отмена" }));
+
   fireEvent.click(within(gate).getByRole("button", { name: "Открыть шлагбаум" }));
   const form = await screen.findByRole("dialog", { name: "Открыть шлагбаум" });
   expect(within(form).getByRole("combobox", { name: "Дежурный" })).toBeInTheDocument();
@@ -62,7 +67,7 @@ it("показывает ранее созданный вид без колон�
   expect(screen.queryByRole("button", { name: "Добавить вид заявки" })).toBeNull();
   expect(within(row).queryByRole("button", { name: "Редактировать «Гостевой проход»" })).toBeNull();
   expect(within(row).queryByRole("button", { name: /Удалить/ })).toBeNull();
-  expect(screen.queryByRole("columnheader", { name: "Базовый сценарий" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: /Базовый сценарий/ })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "Действия" })).toBeNull();
   expect(screen.getByRole("button", { name: "Клининг" })).toBeEnabled();
 });

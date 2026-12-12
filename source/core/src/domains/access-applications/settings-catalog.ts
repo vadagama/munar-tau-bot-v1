@@ -13,9 +13,9 @@ export function barrierNeedsBuilding(kind: unknown) {
 
 export const APPLICATION_KINDS = {
   gate_opening: "Открыть шлагбаум",
-  permanent_vehicle: "Постоянный проезд",
-  parking_access: "Доступ на паркинг",
-  entrance_pass: "Пропуск в подъезд",
+  permanent_vehicle: "Постоянный доступ в ЖК",
+  parking_access: "Постоянный доступ на паркинг",
+  entrance_pass: "Постоянный доступ в подъезд",
   cleaning: "Клининг",
 } as const;
 
