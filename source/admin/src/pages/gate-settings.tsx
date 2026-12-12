@@ -1,4 +1,5 @@
 import { ListFilter, Plus } from "lucide-react";
+import { barrierAllowsCoordinates, parseBarrierCoordinates } from "../../../core/src/domains/access-applications/barrier-coordinates";
 import { BARRIER_KINDS, barrierNeedsBuilding, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/cabinet-button";
@@ -11,8 +12,8 @@ import { apiFetch, type ApiRequest } from "../lib/api";
 import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import { CardDrawer } from "./card-drawer";
 
-interface Barrier { id: string; name: string; location: string; kind?: BarrierKind; building_id?: string | null; active: boolean }
-interface GateSettings { barriers: Barrier[]; buildings?: { id: string; name: string }[] }
+interface Barrier { id: string; name: string; location: string; kind?: BarrierKind; building_id?: string | null; latitude?: number | null; longitude?: number | null; active: boolean }
+interface GateSettings { barriers: Barrier[]; buildings?: { id: string; name: string }[]; supports_coordinates?: boolean }
 
 const url = "/v1/access-applications/barriers";
 const required = [{ required: true, message: "Заполните это поле" }];
@@ -28,7 +29,11 @@ export function GateSettingsPage() {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<BarrierKind>();
   const [form] = Form.useForm();
-  const needsBuilding = barrierNeedsBuilding(Form.useWatch("kind", form));
+  const formKind = Form.useWatch("kind", form);
+  const needsBuilding = barrierNeedsBuilding(formKind);
+  const allowsCoordinates = barrierAllowsCoordinates(formKind);
+  const coordinateText = (Form.useWatch("coordinates", form) as string | undefined)?.trim();
+  const coordinatesUnavailable = allowsCoordinates && !!coordinateText && !data?.supports_coordinates;
   const [previewBuildings, setPreviewBuildings] = useState<GateSettings["buildings"]>();
   const requestKey = useRef("");
   const inFlight = useRef(false);
@@ -70,10 +75,13 @@ export function GateSettingsPage() {
 
   async function save() {
     const fields = await form.validateFields().catch(() => null);
-    if (!fields || !dialog) return;
+    if (!fields || !dialog || coordinatesUnavailable) return;
+    const coordinates = barrierAllowsCoordinates(fields.kind)
+      ? parseBarrierCoordinates(String(fields.coordinates ?? "")) : null;
     await change(url, { method: "POST", idempotencyKey: requestKey.current,
       body: {
         name: fields.name, kind: fields.kind,
+        ...coordinates,
         ...(barrierNeedsBuilding(fields.kind) ? { building_id: fields.building_id } : {}),
       } }, true);
   }
@@ -81,10 +89,12 @@ export function GateSettingsPage() {
   const buildings = sortBuildingOptions((data?.buildings ?? previewBuildings ?? []).map(b => ({ value: b.id, label: b.name })));
   const addresses = new Map(buildings.map(b => [b.value, b.label]));
   const location = (barrier: Barrier) => (barrier.building_id && addresses.get(barrier.building_id)) || barrier.location;
+  const coordinatesLabel = (barrier: Barrier) =>
+    barrier.latitude != null && barrier.longitude != null ? `${barrier.latitude}, ${barrier.longitude}` : "";
   const query = search.trim().toLocaleLowerCase("ru");
   const visible = (data?.barriers ?? []).filter(barrier =>
     (!kind || barrierKind(barrier) === kind) &&
-    `${barrier.name} ${location(barrier) ?? ""}`.toLocaleLowerCase("ru").includes(query));
+    `${barrier.name} ${location(barrier) ?? ""} ${coordinatesLabel(barrier)}`.toLocaleLowerCase("ru").includes(query));
   return (
     <PageLayout title="Ограждения"
       actions={<Button type="primary" icon={<Plus aria-hidden />} disabled={busy} onClick={open}>Добавить ограждение</Button>}
@@ -102,6 +112,7 @@ export function GateSettingsPage() {
           { title: "Название", dataIndex: "name", render: (_, barrier) => <>
             <Typography.Text strong>{barrier.name}</Typography.Text>
             {location(barrier) && <div><Typography.Text type="secondary">{location(barrier)}</Typography.Text></div>}
+            {coordinatesLabel(barrier) && <div><Typography.Text type="secondary">{coordinatesLabel(barrier)}</Typography.Text></div>}
           </> },
           { title: "Тип", dataIndex: "kind", render: (_, barrier) => BARRIER_KINDS[barrierKind(barrier)] },
           { title: "Состояние", dataIndex: "active", render: (_, barrier) =>
@@ -117,14 +128,21 @@ export function GateSettingsPage() {
         onClose={() => setDialog(false)} closeDisabled={busy}
         footer={close => <Space wrap>
           <Button disabled={busy} onClick={close}>Отмена</Button>
-          <Button type="primary" loading={busy} disabled={needsBuilding && !data?.buildings} onClick={() => void save()}>Сохранить</Button>
+          <Button type="primary" loading={busy} disabled={(needsBuilding && !data?.buildings) || coordinatesUnavailable} onClick={() => void save()}>Сохранить</Button>
         </Space>}>
         {dialogError && <Alert type="error" message={dialogError} />}
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="Название" rules={required}><Input maxLength={300} /></Form.Item>
           <Form.Item name="kind" label="Тип ограждения" rules={required}>
-            <Select options={kinds} onChange={() => form.setFieldValue("building_id", undefined)} />
+            <Select options={kinds} onChange={() => form.setFieldsValue({ building_id: undefined, coordinates: undefined })} />
           </Form.Item>
+          {allowsCoordinates && <Form.Item name="coordinates" label="Координаты" preserve={false}
+            extra={coordinatesUnavailable ? "Сохранение координат станет доступно после обновления сервера." : "Широта, долгота"}
+            rules={[{ validator: (_, value: string | undefined) => !value?.trim() || parseBarrierCoordinates(value)
+              ? Promise.resolve()
+              : Promise.reject(new Error("Укажите широту от −90 до 90 и долготу от −180 до 180 через запятую")) }]}>
+            <Input placeholder="43.238949, 76.889709" maxLength={80} />
+          </Form.Item>}
           {needsBuilding && (
             <Form.Item name="building_id" label="Здание" rules={required} preserve={false}
               extra={data && !data.buildings ? "Сохранение привязки станет доступно после обновления сервера." : undefined}>
