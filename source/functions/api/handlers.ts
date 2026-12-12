@@ -1,3 +1,4 @@
+import { CABINET_APPEARANCE_ROUTES } from "./cabinet-appearance-handlers.ts";
 import { DASHBOARD_ROUTES } from "./dashboard-handlers.ts";
 import { REPORT_ROUTES } from "./report-handlers.ts";
 import { INITIATIVE_ROUTES } from "./initiative-handlers.ts";
@@ -554,6 +555,7 @@ export const ROUTES: readonly Route[] = [
   ...RESIDENT_ACCESS_ROUTES,
   ...REQUEST_ROUTES,
   ...ACCESS_APPLICATION_ROUTES,
+  ...CABINET_APPEARANCE_ROUTES,
   ...TASK_ROUTES,
   ...INCIDENT_ROUTES,
   ...PUBLICATION_ROUTES,
