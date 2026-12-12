@@ -3,12 +3,7 @@ import { formatBuildingAddress } from "../../../core/src/locales/registry";
 import { DetailSection } from "../components/detail-section";
 import { Descriptions } from "../display-ui";
 
-export const REQUEST_KINDS: Record<string, string> = {
-  request: "Заявка на работу",
-  question: "Вопрос",
-  complaint: "Жалоба",
-  emergency: "Экстренная ситуация",
-};
+import { RequestKind, RequestUrgency } from "../components/cabinet-appearance/request-markers";
 
 const REQUEST_SOURCES: Record<string, string> = {
   bot: "Telegram",
@@ -36,7 +31,8 @@ export function RequestInformation({ request, children }: {
     </section>}
     <Descriptions column={{ xs: 1, sm: 2 }} items={[
       { key: "author", label: "Инициатор", children: String(request.author_name ?? "Не указан") },
-      { key: "kind", label: "Вид", children: REQUEST_KINDS[kind] ?? kind },
+      { key: "kind", label: "Вид", children: <RequestKind value={kind} /> },
+      { key: "urgency", label: "Срочность", children: <RequestUrgency value={request.urgency} /> },
       { key: "place", label: "Место", children: place },
       { key: "source", label: "Источник", children: REQUEST_SOURCES[source] ?? source },
     ]} />

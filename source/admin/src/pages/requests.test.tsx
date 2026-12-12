@@ -181,6 +181,7 @@ it("доска обращений показывает автора в карт�
   expect(screen.getByText("Вопрос жителя")).toBeInTheDocument();
   expect(screen.getByText("Инициатор: Петров Пётр Петрович")).toBeInTheDocument();
   expect(screen.queryByText("Вопрос", { exact: true })).not.toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Вопрос" })).toBeInTheDocument();
   expect(screen.getByText("18.10.2026, 12:30")).toBeInTheDocument();
   expect(screen.queryByText(/Первый ответ до/)).toBeNull();
   fireEvent.click(screen.getByText("З-26-00001"));

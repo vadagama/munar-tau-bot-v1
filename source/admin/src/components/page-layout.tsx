@@ -1,8 +1,9 @@
 import { Typography } from "../display-ui";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useContext, useState, type ReactNode } from "react";
 import { useMobile } from "../lib/use-mobile";
 
 import "./page-layout.css";
+import { CabinetSectionContext, SectionIcon } from "./cabinet-appearance/section-icon";
 import { FilterSortSummary, PageControlsContext } from "./page-controls";
 import { TableSettingsContext } from "./table-settings-context";
 
@@ -15,6 +16,7 @@ export function PageLayout({ title, extra, actions, filters, children }: {
   children: ReactNode;
 }) {
   const mobile = useMobile();
+  const section = useContext(CabinetSectionContext);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [searchTarget, setSearchTarget] = useState<HTMLDivElement | null>(null);
   const [sortTarget, setSortTarget] = useState<HTMLDivElement | null>(null);
@@ -33,7 +35,7 @@ export function PageLayout({ title, extra, actions, filters, children }: {
     <PageControlsContext.Provider value={{ searchTarget, sortTarget, sortOwner: sortIds[0], registerSort }}>
       <section className="cabinet-page">
         <header className="cabinet-page__header">
-          <Typography.Title level={2} className="cabinet-page__title">{title}</Typography.Title>
+          <Typography.Title level={2} className="cabinet-page__title">{section ? <span className="cabinet-section-title"><SectionIcon section={section} />{title}</span> : title}</Typography.Title>
           {extra && <div className="cabinet-page__view">{extra}</div>}
         </header>
         {mobile ? <>
