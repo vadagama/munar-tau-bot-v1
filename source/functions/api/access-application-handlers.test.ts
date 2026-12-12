@@ -9,3 +9,8 @@ Deno.test("ZAY: служебные и жительские маршруты за
     assertEquals(matchRoute(route.method, path)?.route.path, route.path);
   }
 });
+
+Deno.test("ZAY: создание и редактирование видов удалены из API настроек", () => {
+  assertEquals(matchRoute("POST", "/v1/access-applications/variants"), null);
+  assertEquals(matchRoute("PATCH", "/v1/access-applications/variants/11111111-1111-4111-8111-111111111111"), null);
+});
