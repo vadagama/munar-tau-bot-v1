@@ -11,6 +11,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("при старой версии API показывает имеющиеся назначения без редактирования", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/registry/time-rules") return { items: [] };
     if (path.endsWith("/assignment")) throw new ApiClientError("VALIDATION_FAILED",
       "Проверьте идентификаторы, формат и допустимость данных", 400);
     expect(path).toBe("/v1/access-applications/barriers");
@@ -70,4 +71,31 @@ it("показывает ранее созданный вид без колон�
   expect(screen.queryByRole("columnheader", { name: /Базовый сценарий|Объекты/ })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "Действия" })).toBeNull();
   expect(screen.getByRole("button", { name: "Клининг" })).toBeEnabled();
+});
+
+it("показывает срок реакции из настроек вида или актуального регламента", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/registry/time-rules") return { items: [
+      { key: "gate_response", version: 2, params: { hours: 2.5 / 60, clock: "calendar" } },
+      { key: "gate_response", version: 1, params: { hours: 1, clock: "calendar" } },
+      { key: "entrance_pass_issue", version: 1, params: '{"hours":24,"clock":"working"}' },
+    ] };
+    return {
+      assignments: [], staff: [],
+      kinds: [{ kind: "parking_access", name: null, reaction_seconds: 300 }],
+      variants: [{ id: "guest", name: "Гостевой проезд", kind: "gate_opening", reaction_minutes: 8 }],
+    };
+  });
+  render(<AccessApplicationSettingsPage />);
+
+  for (const [name, duration] of [
+    ["Открыть шлагбаум", "150 сек"],
+    ["Постоянный доступ в подъезд", "24 ч (рабочее время)"],
+    ["Постоянный доступ на паркинг", "5 мин"],
+    ["Гостевой проезд", "8 мин"],
+    ["Постоянный доступ в ЖК", "Срок не задан"],
+  ] as const) {
+    const row = await screen.findByRole("row", { name: new RegExp(name) });
+    expect(await within(row).findByText(duration)).toBeInTheDocument();
+  }
 });

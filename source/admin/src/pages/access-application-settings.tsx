@@ -30,11 +30,54 @@ interface LegacySettings {
   staff: Settings["staff"];
 }
 
+type ReactionRuleParams = { hours: number; clock: "calendar" | "working" };
+interface ReactionRule {
+  key: string;
+  version: number | null;
+  params: ReactionRuleParams | string | null;
+}
+
+const reactionRuleKeys: Partial<Record<ApplicationKind, string>> = {
+  gate_opening: "gate_response",
+  entrance_pass: "entrance_pass_issue",
+};
+
+function reactionDuration(seconds: number) {
+  if (seconds % 3600 === 0) return `${seconds / 3600} ч`;
+  if (seconds % 60 === 0) return `${seconds / 60} мин`;
+  return `${seconds.toLocaleString("ru-RU", { maximumFractionDigits: 3 })} сек`;
+}
+
+function reactionText(
+  kind: ApplicationKind,
+  seconds: number | null | undefined,
+  rules: ReactionRule[] | null | undefined,
+) {
+  if (seconds != null) return reactionDuration(seconds);
+  const key = reactionRuleKeys[kind];
+  if (!key) return "Срок не задан";
+  if (rules === undefined) return "Загрузка срока…";
+  if (rules === null) return "Срок недоступен";
+
+  // API возвращает версии от новой к старой внутри каждого регламента.
+  const version = rules.find(rule => rule.key === key);
+  if (!version?.version || !version.params) return "Регламент не настроен";
+  try {
+    const params: ReactionRuleParams = typeof version.params === "string" ? JSON.parse(version.params) : version.params;
+    if (!Number.isFinite(params?.hours) || params.hours <= 0) return "Срок недоступен";
+    const duration = reactionDuration(Math.round(params.hours * 3_600_000) / 1_000);
+    return params.clock === "working" ? `${duration} (рабочее время)` : duration;
+  } catch {
+    return "Срок недоступен";
+  }
+}
+
 const url = "/v1/access-applications/assignment";
 const required = [{ required: true }];
 const kinds = Object.keys(APPLICATION_KINDS) as ApplicationKind[];
 export function AccessApplicationSettingsPage() {
   const [data, setData] = useState<Settings>();
+  const [reactionRules, setReactionRules] = useState<ReactionRule[] | null>();
   const [readOnly, setReadOnly] = useState(false);
   const [editing, setEditing] = useState<ApplicationKind>();
   const [loading, setLoading] = useState(true);
@@ -51,6 +94,9 @@ export function AccessApplicationSettingsPage() {
   });
 
   useEffect(() => {
+    void apiFetch<{ items: ReactionRule[] }>("/v1/registry/time-rules")
+      .then(result => setReactionRules(result.items ?? []))
+      .catch(() => setReactionRules(null));
     void apiFetch<Settings>(url).then(setData)
       .catch(async error => {
         if (!(error instanceof ApiClientError) ||
@@ -137,9 +183,9 @@ export function AccessApplicationSettingsPage() {
         { title: "Дежурный", render: (_, row) => renderStaff(row.assignments, "person_id") },
         { title: "Резервный дежурный", render: (_, row) => renderStaff(row.assignments, "reserve_person_id") },
         { title: "Реакция", render: (_, row) => {
-          const seconds = row.variant ? (row.variant.reaction_minutes ?? 0) * 60 : kindSettings(row.kind)?.reaction_seconds;
-          if (!seconds) return row.kind === "gate_opening" || row.kind === "entrance_pass" ? "По регламенту" : "Не задана";
-          return seconds % 3600 === 0 ? `${seconds / 3600} ч` : seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} сек`;
+          const minutes = row.variant?.reaction_minutes;
+          const seconds = row.variant ? (minutes == null ? null : minutes * 60) : kindSettings(row.kind)?.reaction_seconds;
+          return reactionText(row.kind, seconds, reactionRules);
         } },
       ]} />
     <CardDrawer open={!!editing} title={editing ? kindName(editing) : "Настройки заявки"}
