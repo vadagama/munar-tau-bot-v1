@@ -540,7 +540,27 @@ async function handleEmulationSimulate(ctx: RouteContext): Promise<RouteResult> 
 
 // ── Таблица маршрутов VS-1 ─────────────────────────────────────────────────
 
+const communityPaths = new Set([
+  "GET /v1/publications/:id",
+  "GET /v1/publications/:id/files/:fileId/url",
+  "GET /v1/documents/:id",
+  "GET /v1/polls/:id",
+  "POST /v1/polls/:id/answer",
+  "GET /v1/polls/:id/results",
+  "GET /v1/initiatives/:id",
+  "GET /v1/incidents/:id",
+]);
+
+const residentCommunityRoutes = [
+  ...PUBLICATION_ROUTES, ...DOCUMENT_ROUTES, ...POLL_ROUTES, ...INITIATIVE_ROUTES, ...INCIDENT_ROUTES,
+].filter(route => communityPaths.has(`${route.method} ${route.path}`)).map((route): Route => ({
+  ...route,
+  path: route.path.replace("/v1/", "/v1/resident/community/"),
+  handler: (ctx) => route.handler({ ...ctx, actor: { ...ctx.actor, assignments: [] } }),
+}));
+
 export const ROUTES: readonly Route[] = [
+  ...residentCommunityRoutes,
   ...DASHBOARD_ROUTES,
   ...DOCUMENT_ROUTES,
   ...POLL_ROUTES,

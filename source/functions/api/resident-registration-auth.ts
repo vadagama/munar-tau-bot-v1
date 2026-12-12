@@ -1,3 +1,4 @@
+import type { Actor } from "../../core/src/pdp/types.ts";
 import { checkSessionLimits } from "../../core/src/auth/session.ts";
 import { VERIFIED_TELEGRAM_IDENTITY } from "../../core/src/auth/telegram-identity.ts";
 import type { DbExecutor } from "../../core/src/db/client.ts";
@@ -151,4 +152,18 @@ export async function residentRegistrationActor(
     );
   }
   return null;
+}
+
+export interface ResidentIdentity {
+  supabaseUserId?: string;
+  identify(exec: DbExecutor): Promise<Identity>;
+  resolveActor(exec: DbExecutor, identity: Identity, method: string): Promise<Actor | null>;
+}
+
+export function oidcResidentIdentity(deps: ApiDeps, sub: string, sessionId: string): ResidentIdentity {
+  return {
+    supabaseUserId: sub,
+    identify: (exec) => verifiedResidentIdentity(exec, sub, sessionId),
+    resolveActor: (exec, identity, method) => residentRegistrationActor(deps, exec, identity, sub, sessionId, method),
+  };
 }

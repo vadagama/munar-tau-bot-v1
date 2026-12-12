@@ -1,8 +1,12 @@
+import { ResidentCommunityCard } from "./community";
 import { PremisesInvite } from "./premises-invite";
+import { ResidentHelp, ResidentHome, ResidentNav } from "./shell";
+import { ResidentNotices } from "./notices";
+import { ResidentSettings } from "./settings";
 import { ResidentPremises } from "./premises";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiClientError, apiFetch } from "../../admin/src/lib/api";
+import { ApiClientError, apiFetch } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
 type Lang = "ru" | "kk";
@@ -111,10 +115,12 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite }: {
+export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, profileActions, onLanguage }: {
   lang: Lang;
   requests: ReactNode;
   applications: ReactNode;
+  profileActions: ReactNode;
+  onLanguage: (lang: Lang) => void;
   initialInvite: boolean;
   onDeleted: () => Promise<void>;
   onAccessChange: (hasAccess: boolean) => void;
@@ -124,9 +130,8 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<"sent" | "saved" | null>(null);
   const [viewInvite, setViewInvite] = useState(() => initialInvite || window.location.hash === "#accept-invite");
-  const [viewApplications, setViewApplications] = useState(() => window.location.hash === "#applications");
-  const [viewProfile, setViewProfile] = useState(() => window.location.hash === "#profile");
-  const [viewPremises, setViewPremises] = useState(() => window.location.hash.startsWith("#premises"));
+  const [route, setRoute] = useState(() => window.location.hash);
+  const viewProfile = route === "#profile";
   const [operation, setOperation] = useState<"submit" | "edit" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
@@ -169,6 +174,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     setConsent(false);
     if (next === "delete") setDeleteKey(crypto.randomUUID());
     window.history.pushState(null, "", "#registration-form");
+    setRoute("#registration-form");
     setOperation(next);
   }
 
@@ -176,12 +182,14 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     function back() {
       setOperation(null);
       setViewInvite(window.location.hash === "#accept-invite");
-      setViewApplications(window.location.hash === "#applications");
-      setViewProfile(window.location.hash === "#profile");
-      setViewPremises(window.location.hash.startsWith("#premises"));
+      setRoute(window.location.hash);
     }
     window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
+    window.addEventListener("hashchange", back);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("hashchange", back);
+    };
   }, []);
 
   useEffect(() => {
@@ -234,13 +242,20 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     if (window.history.state?.residentInvite) window.history.back();
     else {
       window.history.replaceState(null, "", status?.access ? "#requests" : "#profile");
-      setViewProfile(!status?.access);
+      setRoute(window.location.hash);
       setViewInvite(false);
     }
   }} />;
-  const showPremises = status?.access && viewPremises;
-  const showApplications = status?.access && viewApplications && !viewProfile && !showPremises;
-  const showRequests = status?.access && !viewProfile && !showPremises && !showApplications;
+  const section = route.replace(/^#/, "").split("/")[0] ?? "";
+  const showPremises = status?.access && section === "premises";
+  const showApplications = status?.access && section === "applications";
+  const showRequests = status?.access && section === "requests";
+  const showNotices = status?.access && section === "notices";
+  const showCommunity = status?.access && section === "community";
+  const showSettings = status?.access && section === "settings";
+  const showHelp = status?.access && section === "help";
+  const showHome = status?.access && section === "";
+  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showCommunity && !showSettings && !showHelp;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -248,48 +263,16 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     }).format(new Date(registration.updated_at))
     : null;
   return <>
-    {status?.access && <nav className="resident-nav actions" aria-label={words.profile}>
-      <Button disabled={busy} variant={showApplications ? "default" : "outline"} aria-current={showApplications ? "page" : undefined}
-        onClick={() => {
-          if (showApplications) return;
-          window.history.pushState(null, "", "#applications");
-          setOperation(null);
-          setViewProfile(false);
-          setViewPremises(false);
-          setViewApplications(true);
-        }}>{lang === "kk" ? "Кіру өтінімдері" : "Заявки"}</Button>
-      <Button disabled={busy} variant={showRequests ? "default" : "outline"} aria-current={showRequests ? "page" : undefined}
-        onClick={() => {
-          if (showPremises || showApplications) {
-            setViewApplications(false);
-            window.history.pushState(null, "", "#requests");
-            setViewPremises(false);
-          } else if (viewProfile) window.history.go(operation ? -2 : -1);
-          else if (operation) window.history.back();
-        }}>{words.requests}</Button>
-      <Button disabled={busy} variant={showPremises ? "default" : "outline"} aria-current={showPremises ? "page" : undefined}
-        onClick={() => {
-          if (showPremises) return;
-          window.history.pushState(null, "", "#premises");
-          setOperation(null);
-          setViewProfile(false);
-          setViewPremises(true);
-          setViewApplications(false);
-        }}>{lang === "kk" ? "Үй-жайлар" : "Помещения"}</Button>
-      <Button disabled={busy} variant={viewProfile ? "default" : "outline"} aria-current={viewProfile ? "page" : undefined}
-        onClick={() => {
-          if (!viewProfile && !operation) window.history.pushState(null, "", "#profile");
-          setError(null);
-          setViewPremises(false);
-          setViewProfile(true);
-          setViewApplications(false);
-          if (!operation) void refresh();
-        }}>{words.profile}</Button>
-    </nav>}
-    {status?.access && <div hidden={!showRequests}>{requests}</div>}
+    {status?.access && <ResidentNav lang={lang} disabled={busy} active={section === "community" ? "notices" : ["premises", "settings", "registration-form"].includes(section) ? "profile" : section} />}
+    {showHome && <ResidentHome lang={lang} name={registration?.full_name} />}
+    {showRequests && requests}
     {showApplications && applications}
     {showPremises && <ResidentPremises lang={lang} onAcceptInvite={openInvite} />}
-    {!showRequests && !showPremises && !showApplications && <main>
+    {showNotices && <ResidentNotices lang={lang} />}
+    {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
+    {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
+    {showHelp && <ResidentHelp lang={lang} />}
+    {showRegistration && <main>
       <h1>{words.profile}</h1>
       {error != null && <Alert variant="destructive"><AlertDescription>{localizedError(error, words)}</AlertDescription></Alert>}
       {notice && <p role="status">{words[notice]}</p>}
@@ -309,6 +292,12 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
           <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button>
         </div>
       </CardContent></Card>}
+      {status?.access && !operation && <div className="resident-profile-links">
+        <Button asChild variant="outline"><a href="#premises">{lang === "kk" ? "Менің үй-жайларым және рұқсаттар" : "Мои помещения и доступы"}</a></Button>
+        <Button asChild variant="outline"><a href="#settings">{lang === "kk" ? "Баптаулар" : "Настройки"}</a></Button>
+        <Button asChild variant="outline"><a href="#help">{lang === "kk" ? "Анықтама" : "Справка"}</a></Button>
+        {profileActions}
+      </div>}
       {operation && <Card><CardContent>
         <form className="registration-panel" onSubmit={submit} aria-busy={busy}>
           <h2 tabIndex={-1} ref={heading}>

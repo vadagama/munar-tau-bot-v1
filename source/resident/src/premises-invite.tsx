@@ -1,6 +1,6 @@
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { apiFetch, ApiClientError } from "../../admin/src/lib/api";
+import { apiFetch, ApiClientError } from "./api";
 import { ConsentField, type Terms } from "./premises-application";
 import { path, type Lang } from "./premises-model";
 

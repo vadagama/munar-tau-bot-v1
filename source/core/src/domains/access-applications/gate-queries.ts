@@ -31,8 +31,8 @@ export async function listApplicationPremises(exec: DbExecutor, actor: Actor) {
 
 export async function listOwnApplications(exec: DbExecutor, actor: Actor, offset = 0, archive = false) {
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
-  return exec.query<{ id: string; number: string | null; state: string; kind: string; variant_name: string | null }>(
-    `select id,number,state,kind,coalesce(variant_name,kind_name) as variant_name from access_application where author_person_id=$1 and is_test=$2
+  return exec.query<{ id: string; number: string | null; state: string; kind: string; variant_name: string | null; created_at: string; plate_number: string | null }>(
+    `select id,number,state,kind,created_at,plate_number,coalesce(variant_name,kind_name) as variant_name from access_application where author_person_id=$1 and is_test=$2
       and (state in ('closed','canceled','rejected'))=$4
       order by case when state='draft' then 0 else 1 end,created_at desc,id limit 9 offset $3`,
     [actor.person.id, actor.person.isTest, offset, archive],

@@ -452,10 +452,11 @@ export async function listRequests(
  where r.is_test=$1 and
  (r.author_person_id=$2 or (not $14::boolean and r.state<>'draft' and (r.complaint_subject_person_id is distinct from $2::uuid) and ($3 or (r.complaint_route<>'chairman' and (r.building_id is null or r.building_id=any($4::uuid[]))))) or
  (r.state<>'draft' and exists(select 1 from request_participant p join connection c on c.person_id=p.person_id and c.premises_id=r.premises_id and c.status='active' where p.request_id=r.id and p.person_id=$2 and p.role='participant' and p.revoked_at is null)))
- and ($5::text is null or r.state=$5) and ($6::text is null or r.number ilike '%'||$6||'%' or r.description ilike '%'||$6||'%' or initiator.full_name ilike '%'||$6||'%' or exists(select 1 from message m where m.request_id=r.id and m.channel='resident' and m.restricted_at is null and m.text ilike '%'||$6||'%'))
+ and ($5::text is null or r.state=$5) and ($6::text is null or r.number ilike '%'||$6||'%' or r.description ilike '%'||$6||'%' or r.location_text ilike '%'||$6||'%' or initiator.full_name ilike '%'||$6||'%' or exists(select 1 from message m where m.request_id=r.id and m.channel='resident' and m.restricted_at is null and m.text ilike '%'||$6||'%'))
  and ($7::uuid is null or r.premises_id=$7) and ($8::timestamptz is null or r.created_at>=$8) and ($9::timestamptz is null or r.created_at<=$9)
  and ($11::uuid is null or r.building_id=$11)
  and ($12::text[] is null or r.state=any($12))
+ and ($15::text is null or r.kind=$15)
  order by case when r.state in ('need_clarification','awaiting_confirmation') then 0 else 1 end,r.created_at desc,r.id desc limit $13 offset $10`,
     [
       actor.person.isTest,
@@ -472,6 +473,7 @@ export async function listRequests(
       filter.states ?? null,
       filter.limit ?? 100,
       personalOnly,
+      filter.kind ?? null,
     ],
   );
   return Promise.all(rows.map((r) => publicRequest(deps.db, actor, r)));
