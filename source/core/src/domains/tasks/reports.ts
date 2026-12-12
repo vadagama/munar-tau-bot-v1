@@ -5,7 +5,7 @@ import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { checkVersion, CLOSED_STATES } from "../requests/fsm.ts";
-import { requireTask, TASK_SELECT, type TaskRow } from "./access.ts";
+import { publicTask, requireTask, TASK_SELECT, type TaskRow } from "./access.ts";
 import { nextTaskState } from "./fsm.ts";
 import { dateInput, taskLog } from "./service.ts";
 import {
@@ -148,7 +148,7 @@ export async function submitTaskReport(
       if (row.common_work_id) {
         await syncCommonWork(deps, exec, actor, row.common_work_id);
       }
-      return updated!;
+      return publicTask(updated!);
     }, async () => {
       await requireTask(exec, actor, id, "task.execute");
     })

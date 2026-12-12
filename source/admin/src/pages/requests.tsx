@@ -82,7 +82,7 @@ const STAFF: Record<string, string[]> = {
     "reject",
   ],
   need_clarification: ["resolve_clarification", "hold", "reject"],
-  in_work: ["ask_clarification", "submit_result", "hold", "reject"],
+  in_work: ["submit_result", "ask_clarification", "hold", "reject"],
   on_hold: ["resume", "reject"],
   awaiting_confirmation: ["admin_close", "withdraw_report"],
   rework: ["plan_rework", "ask_clarification", "hold", "reject"],
@@ -303,7 +303,7 @@ export function RequestsPage() {
   const manage = card?.can_manage === true;
   const conversation = useRequestConversation(card, refresh, saving, identity?.me.person.id);
   usePageRefresh(() => card && !cardEditing ? refresh(rows.length) : load(undefined, rows.length), !busy && !saving && !conversation.busy);
-  const assignmentNeedsBuilding = action === "start_work" && !card?.building_id;
+  const showAssignmentPlaceHint = action === "start_work" && !card?.building_id && !!String(card?.location_text ?? "").trim();
   function openPlaceEditor() {
     if (!card) return;
     setError(null);
@@ -319,7 +319,6 @@ export function RequestsPage() {
   const perform = async (directAction?: "start_review") => {
     const nextAction = directAction ?? action;
     if (!card || !nextAction || saving || placeEdit || conversation.busy || (directAction && cardEditing)) return;
-    if (nextAction === "start_work" && !card.building_id) return;
     try {
       const { selected_task_report_id, ...values } = directAction ? {} : await actionForm.validateFields();
       setSaving(true);
@@ -400,7 +399,6 @@ export function RequestsPage() {
   const relatedTasks = (card?.tasks as RelatedTask[] | undefined) ?? [];
   const openTasks = relatedTasks.filter(task => task.state !== "accepted_admin" && task.state !== "canceled");
   const guidance = card ? requestGuidance(card, manage, own) : null;
-  const canCheckTasks = manage && stateName === "in_work" && relatedTasks.length > 0 && !guidance?.primary;
   const actions = [
     ...(manage ? STAFF[stateName] ?? [] : []),
     ...(own
@@ -591,8 +589,7 @@ export function RequestsPage() {
             <ProcessOverview guidance={guidance} state={REQUEST_STATES[stateName]} showWaitingFor={false}
               due={["closed", "canceled", "rejected", "awaiting_confirmation"].includes(stateName) ? undefined : !card.first_response_at ? card.first_response_due_at : card.due_at} dueLabel={!card.first_response_at ? "Первый ответ до" : "Выполнение до"}>
               <section className="request-process-actions" aria-label="Действия по процессу">
-                <ProcessActions primary={canCheckTasks ? "check_tasks" : guidance.primary}>
-                  {canCheckTasks && <Button key="check_tasks" href="#request-tasks">Проверить связанные задания</Button>}
+                <ProcessActions primary={guidance.primary}>
                   {[...new Set(actions)].map((a) => (
                     <Button
                       key={a}
@@ -744,7 +741,7 @@ export function RequestsPage() {
                     ))}
                   </Space>
                 )}
-              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} />
+              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} onReviewSaved={refresh} />
             </RequestInformation>
 
             {staff && <DocumentObligationSummary kind="request" id={String(card.id)} />}
@@ -920,15 +917,15 @@ export function RequestsPage() {
         title={action ? ACTIONS[action] : "Действие"}
         open={!!action && !placeEdit}
         onCancel={() => setAction(null)}
-        onOk={assignmentNeedsBuilding ? undefined : () => void perform()}
+        onOk={() => void perform()}
         busy={saving}
         okText={action ? ACTIONS[action] : "Подтвердить"}
         okIcon={action ? REQUEST_ACTION_ICONS[action] : undefined}
       >
-        {assignmentNeedsBuilding && (
-          <Alert type="warning" showIcon message="Выберите дом из реестра"
+        {showAssignmentPlaceHint && (
+          <Alert type="info" showIcon message="Место указано текстом"
             description={<Space direction="vertical">
-              <span>Чтобы назначить исполнителя, привяжите обращение к дому. Если адрес указан текстом, выберите тот же дом в списке.</span>
+              <span>Если обращение относится к конкретному дому, его можно выбрать в реестре.</span>
               <Button onClick={openPlaceEditor}>Исправить место</Button>
             </Space>} />
         )}

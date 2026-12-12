@@ -24,6 +24,7 @@ import {
   canAcceptTaskReport,
   canAskTaskClarification,
   TASK_SELECT,
+  publicTask,
   taskResource,
   type TaskRow,
 } from "./access.ts";
@@ -71,7 +72,7 @@ export function evidenceInput(value: unknown): EvidenceRequirement[] {
   return result;
 }
 async function validateAssignee(exec: DbExecutor, row: TaskRow, id: string) {
-  if (!row.building_ids.length) invalid("Укажите область задания");
+  if (!row.request_id && !row.building_ids.length) invalid("Укажите область задания");
   await requireTaskAssignee(exec, id, row.is_test);
 }
 export async function taskLog(
@@ -347,7 +348,7 @@ export async function getTask(
     const canManage = can(actor, "task.manage", taskResource(row)).allow;
     const { log, reports } = await readTaskActivity(exec, [id], canManage ? undefined : actor.person.id);
     return {
-      ...row,
+      ...publicTask(row),
       linked_request: linkedRequest,
       can_ask_clarification: !!request && await canAskTaskClarification(exec, actor, row, request),
       methodology: row.template_id
@@ -394,10 +395,13 @@ export async function listTasks(
   ];
   const staff = actor.assignments.length > 0;
   const chairman = actor.assignments.some((a) => a.role === "chairman");
+  const managesTerritory = actor.assignments.some(a => a.role === "administrator" || a.role === "deputy");
   const rows = await deps.db.query<TaskRow>(
     `${TASK_SELECT} where t.is_test=$1 and ($2::uuid is null or t.request_id=$2)
     and (not $7::boolean or t.assignee_person_id=$5)
     and ($3::boolean or r.building_id=any($4::uuid[]) or (cardinality(w.building_ids)>0 and w.building_ids <@ $4::uuid[])
+      or ($8::boolean and r.id is not null and r.building_id is null and r.state <> 'draft'
+        and r.complaint_route is distinct from 'chairman' and r.complaint_subject_person_id is distinct from $5)
       or (t.assignee_person_id=$5 and $6::boolean))
     order by t.created_at desc,t.id limit 100`,
     [
@@ -408,6 +412,7 @@ export async function listTasks(
       actor.person.id,
       staff,
       input.mine === "1",
+      managesTerritory,
     ],
   );
   const visible = rows.filter((row) => can(actor, "task.read", taskResource(row)).allow);
@@ -425,7 +430,7 @@ export async function listTasks(
       }
     }
   }
-  return visible.map(row => ({ ...row, linked_request: references.get(row.request_id ?? "") ?? null }));
+  return visible.map(row => ({ ...publicTask(row), linked_request: references.get(row.request_id ?? "") ?? null }));
 }
 
 async function startConditions(exec: DbExecutor, row: TaskRow) {
@@ -498,7 +503,7 @@ export async function transitionTask(
         );
         const updated = { ...row, version: row.version + 1 };
         await taskLog(deps, exec, actor, updated, action, row.state, reason);
-        return updated;
+        return publicTask(updated);
       }
       if (row.common_work_id && action === "return") {
         const pending = await exec.query(
@@ -762,7 +767,7 @@ export async function transitionTask(
       if (row.common_work_id) {
         await syncCommonWork(deps, exec, actor, row.common_work_id);
       }
-      return updated!;
+      return publicTask(updated!);
     }, async () => {
       await requireTask(exec, actor, id, permission);
     })

@@ -2,13 +2,14 @@ import type { DbExecutor } from "../../db/client.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { invalid, type Row } from "../registry/validation.ts";
+import { isManager, type RequestRow } from "../requests/access.ts";
 import { documentObligationSnapshot } from "../documents/snapshot.ts";
 
 /** Вызов выполняется под блокировкой обращения при передаче результата. */
 export async function selectResultReport(
   exec: DbExecutor,
   actor: Actor,
-  request: { id: string; building_id: string | null },
+  request: RequestRow,
   reportId: unknown,
 ): Promise<string | undefined> {
   if (reportId === undefined) return undefined;
@@ -21,9 +22,13 @@ export async function selectResultReport(
      for update of t`,
     [request.id, reportId],
   );
-  if (!report || !can(actor, "task.manage", {
-    taskAccess: { buildingIds: request.building_id ? [request.building_id] : [], assigneeId: null, isTest: report.is_test },
-  }).allow) invalid(unavailable);
+  if (!report || report.is_test !== actor.person.isTest) invalid(unavailable);
+  const allowed = request.building_id === null
+    ? await isManager(exec, actor, request)
+    : can(actor, "task.manage", {
+      taskAccess: { buildingIds: [request.building_id], assigneeId: null, isTest: report.is_test },
+    }).allow;
+  if (!allowed) invalid(unavailable);
   return report.id;
 }
 

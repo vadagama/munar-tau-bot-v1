@@ -8,8 +8,8 @@ import { B1, B2, makeTestActor } from "../../testing/actors.ts";
 const task = { id: "t", request_id: "r", building_ids: [B1], is_test: true, assignee_person_id: "worker" } as TaskRow;
 const request: RequestRow = { premises_id: null, version: 1, kind: "request", confirmation_version: 0, id: "r", number: "З-26-42", author_person_id: "resident", building_id: B1,
   state: "in_work", is_test: true, complaint_subject_person_id: null, complaint_route: "standard" };
-function deps(row = request) {
-  return { db: { query: async (sql: string) => sql.includes("from task t") ? [task] : [row] } } as RegistryDeps;
+function deps(row = request, taskRow = task) {
+  return { db: { query: async (sql: string) => sql.includes("from task t") ? [taskRow] : [row] } } as RegistryDeps;
 }
 it("список заданий содержит номер обращения для управляющего", async () => {
   const result = await listTasks(deps(), makeTestActor("administrator", [B1], { isTest: true }));
@@ -31,4 +31,21 @@ it("общее задание без прямого обращения возв�
   const dependency = { db: { query: async () => [{ ...task, request_id: null }] } } as unknown as RegistryDeps;
   const result = await listTasks(dependency, makeTestActor("chairman", [], { isTest: true }));
   expect(result[0]?.linked_request).toBeNull();
+});
+
+it("управляющий видит задание общей территории с учётом ограничений исходного обращения", async () => {
+  const territory = { ...request, building_id: null };
+  const territoryTask: TaskRow = {
+    ...task, building_ids: [], territory_request: {
+      buildingId: null, authorId: "resident", isTest: true, state: "in_work",
+      participant: false, activeAuthor: false, complaintSubjectId: null,
+    },
+  };
+  const actor = makeTestActor("administrator", [B1], { isTest: true });
+  const items = await listTasks(deps(territory, territoryTask), actor);
+  expect(items[0]?.linked_request).toEqual({ id: "r", number: "З-26-42" });
+  expect(items[0]).not.toHaveProperty("territory_request");
+  expect(await listTasks(deps(territory, {
+    ...territoryTask, territory_request: { ...territoryTask.territory_request!, chairmanOnly: true },
+  }), actor)).toEqual([]);
 });
