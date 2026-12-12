@@ -895,3 +895,46 @@ it("карточка-страница задания восстанавлива�
   expect(await screen.findByRole("button", { name: "К списку" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+it("создаёт задание по инструкции и скрывает дополнительные поля", async () => {
+  roleHarness.roles = ["chairman"];
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/requests") {
+      return { items: [{ id: "r", number: "ОБ-12", description: "Протечка", state: "new", can_manage: true }] };
+    }
+    if (path === "/v1/tasks" && options?.method === "POST") return task;
+    if (path === "/v1/tasks/t") return task;
+    return { items: [] };
+  });
+  render(<MemoryRouter><TasksPage /></MemoryRouter>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Создать задание" }));
+  const form = within(await screen.findByRole("dialog", { name: "Новое задание" }));
+  for (const hidden of [
+    "Объём работы",
+    "Доказательства по чек-листу",
+    "Добавить доказательство",
+    "Перед началом согласовать доступ",
+    "Для результата требуется акт",
+    "Обязательно для результата обращения",
+  ]) {
+    expect(form.queryByText(hidden, { exact: true })).not.toBeInTheDocument();
+  }
+
+  fireEvent.mouseDown(form.getByRole("combobox", { name: "Обращение" }));
+  fireEvent.click(await screen.findByText("ОБ-12 — Протечка"));
+  fireEvent.change(form.getByLabelText("Инструкция"), { target: { value: "  Проверить стояк\nОсмотреть соединения" } });
+  fireEvent.click(form.getByRole("button", { name: "2 часа" }));
+  fireEvent.click(form.getByRole("button", { name: /^Создать$/ }));
+
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/tasks", expect.objectContaining({
+    method: "POST",
+    body: {
+      request_id: "r",
+      title: "Проверить стояк",
+      instruction: "  Проверить стояк\nОсмотреть соединения",
+      due_at: expect.any(String),
+      is_required: true,
+    },
+  })));
+});
