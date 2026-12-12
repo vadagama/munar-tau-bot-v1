@@ -1,5 +1,5 @@
 import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
-import { ScrollBoundary, Button, Card, CardContent, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
+import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -182,29 +182,46 @@ function App() {
     } catch (cause) { setError((cause as Error).message); }
   }
   const profileActions = <Button variant="outline" onClick={() => void leave()}>{kk ? "Шығу" : "Выйти"}</Button>;
-  return <div className="resident-ui" data-signed-in={hasProfile || undefined}><header className="resident-topbar">
-    <a href="#/"><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} /></a>
-    <ResidentIdentity active={hasProfile} />
-    {!hasProfile && <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>{session && profileActions}</div>}
-  </header>
+  return <div className="resident-ui" data-signed-in={hasProfile || undefined}>
+    {(session || miniReady || invite) && <header className="resident-topbar">
+      <a href="#/"><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} /></a>
+      <ResidentIdentity active={hasProfile} />
+      {!hasProfile && <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>{session && profileActions}</div>}
+    </header>}
     {session || miniReady ? <ResidentRegistration key={session?.user.id ?? "telegram"} lang={lang} onLanguage={setLang} profileActions={profileActions}
       initialInvite={Boolean(pendingInvite())} onAccessChange={setHasProfile} requests={<Requests route={route} lang={lang} />}
       applications={<ResidentApplications key={route} initialRoute={route} lang={lang} />}
-      onDeleted={async () => { setRemoved(true); if (miniApp) await leave(); else await client?.auth.signOut({ scope: "local" }); }} /> : session === undefined ? <main><LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка профиля"} /></main> :
-    invite ? <><PremisesInvite lang={lang} onClose={() => setInvite(false)} onLogin={login} />
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</> :
-    <main className="login"><Card><CardContent><h1>{kk ? "Тұрғын кабинеті" : "Кабинет жителя"}</h1>
-      <p>{kk ? "ОСИ-ге өтініш жіберіп, оның орындалуын қадағалаңыз." : "Направьте обращение в ОСИ и следите за его выполнением."}</p>
-      <div className="actions">
-        {miniApp ? <Button onClick={() => telegram?.close()}>{kk ? "Telegram-ға оралу" : "Вернуться в Telegram"}</Button>
-          : <Button disabled={!client} onClick={() => void login()}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>}
-        {!miniApp && <Button variant="outline" disabled={!client} onClick={() => { setError(""); setInvite(true); }}>
-          {kk ? "Шақыруды қабылдау" : "Принять приглашение"}
-        </Button>}
-      </div>
-      {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
-      {removed && <p role="status">{kk ? "Сауалнама кері қайтарылды." : "Анкета отозвана."}</p>}
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}</CardContent></Card></main>}</div>;
+      onDeleted={async () => { setRemoved(true); if (miniApp) await leave(); else await client?.auth.signOut({ scope: "local" }); }} /> : invite ? <>
+      <PremisesInvite lang={lang} onClose={() => setInvite(false)} onLogin={login} />
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    </> : <main className="login">
+      <Card className="w-full max-w-sm">
+        <CardHeader className="justify-items-center text-center">
+          <BrandLogo size={32} caption={kk ? "Мүлік иелерінің бірлестігі" : true} layout="stacked" />
+          <CardTitle><h1 className="mt-3">{kk ? "Тұрғындарға арналған кіру" : "Вход для Жителей"}</h1></CardTitle>
+          <CardDescription>
+            {kk ? "Мұнар Тау ТК тұрғындарының кабинеті. Кіру үшін Telegram пайдаланыңыз."
+              : "Кабинет для жителей ЖК Мунар Тау. Для входа используйте Telegram."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {removed && <p role="status">{kk ? "Сауалнама кері қайтарылды." : "Анкета отозвана."}</p>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          {session === undefined ? <LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка профиля"} compact />
+            : miniApp ? <Button onClick={() => telegram?.close()}>{kk ? "Telegram-ға оралу" : "Вернуться в Telegram"}</Button>
+            : <>
+              <Button disabled={!client} onClick={() => void login()}>{kk ? "Telegram арқылы кіру" : "Войти через Telegram"}</Button>
+              {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
+              <div className="resident-login-links">
+                <Button variant="ghost" disabled={!client} onClick={() => { setError(""); setInvite(true); }}>
+                  {kk ? "Шақыруды қабылдау" : "Принять приглашение"}
+                </Button>
+                <Button variant="ghost" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
+              </div>
+            </>}
+        </CardContent>
+      </Card>
+    </main>}</div>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
