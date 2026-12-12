@@ -88,7 +88,7 @@ function ControlExamples() {
   const [period, setPeriod] = useState("month");
   return <div className="mx-auto grid max-w-5xl min-w-0 gap-5">
     <div className="flex flex-wrap items-center gap-2">
-      <Segmented aria-label="Период" value={period} onChange={setPeriod} options={[
+      <Segmented borderless aria-label="Период" value={period} onChange={setPeriod} options={[
         { value: "day", label: "День" },
         { value: "week", label: "Неделя" },
         { value: "month", label: "Месяц" },
@@ -109,7 +109,7 @@ function ControlExamples() {
 
 export const Controls: StoryObj = {
   name: "Переключатели, вкладки и поля",
-  parameters: { docs: { description: { story: "Кнопки, группы переключателей и поля используют светлую рамку и лёгкую тень. Активный вариант выделяется фоном, а клавиатурный фокус виден отдельно." } } },
+  parameters: { docs: { description: { story: "Кнопки, вкладки и поля используют светлую рамку и лёгкую тень. У переключателя периода рамка скрыта. Активный вариант выделяется фоном, а клавиатурный фокус виден отдельно." } } },
   render: () => <ControlExamples />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

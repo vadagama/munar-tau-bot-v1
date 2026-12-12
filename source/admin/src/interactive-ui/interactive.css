@@ -67,6 +67,7 @@
 .ui-segment label,.ui-tablist button { position:relative; flex:1; cursor:pointer; font:inherit; font-weight:500; color:var(--muted-foreground); background:transparent; border:1px solid transparent; padding:5px 11px; text-align:center; border-radius:6px; }
 .ui-segment label[data-selected],.ui-tablist [data-state=active] { color:var(--primary); background:var(--accent); border-color:var(--control-border); box-shadow:var(--control-shadow); }
 .ui-segment label:hover,.ui-tablist button:hover { color:var(--primary); background:var(--accent); }
+.ui-segment[data-borderless],.ui-segment[data-borderless] label[data-selected] { border-color:transparent; }
 .ui-segment input { position:absolute; width:1px; height:1px; opacity:0; }
 .ui-segment label:has(:focus-visible),.ui-tablist button:focus-visible,.ui-accordion button:focus-visible,.ui-sort:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
 .ui-tablist { display:flex; width:fit-content; overflow-x:auto; margin-block-end:12px; }
