@@ -118,6 +118,15 @@ it(
  },
   15000,
 );
+it("показывает новые сообщения жителю над старыми", async () => {
+  const row = setup(true);
+  row.messages.push({ id: "latest", channel: "resident", text: "Новый ответ", created_at: "2026-10-17T00:01:00Z" });
+  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await findButton("З-26-00001"));
+  const thread = within(await screen.findByRole("region", { name: "Переписка" }));
+  expect(thread.getAllByRole("listitem")[0]).toHaveTextContent("Новый ответ");
+});
+
 it("служебный канал явно помечен перед отправкой", async () => {
   setup(true);
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
@@ -181,6 +190,7 @@ it("доска обращений показывает автора в карт�
   expect(screen.getByText("Вопрос жителя")).toBeInTheDocument();
   expect(screen.getByText("Инициатор: Петров Пётр Петрович")).toBeInTheDocument();
   expect(screen.queryByText("Вопрос", { exact: true })).not.toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Вопрос" })).toBeInTheDocument();
   expect(screen.getByText("18.10.2026, 12:30")).toBeInTheDocument();
   expect(screen.queryByText(/Первый ответ до/)).toBeNull();
   fireEvent.click(screen.getByText("З-26-00001"));
@@ -598,8 +608,9 @@ it.each([false, true])("отклонение требует только при�
   else expect(submission?.[1]?.body).not.toHaveProperty("payload.stop_resolution");
 });
 
-it("начало работы выбирает исполнителя и отправляет одну составную операцию с ключом повтора", async () => {
-  const row = setup(true); row.state = "reviewing";
+it.each(["b1", null])("назначает исполнителя одной операцией с ключом повтора, дом: %s", async buildingId => {
+  const row = setup(true);
+  Object.assign(row, { state: "reviewing", building_id: buildingId, location_text: buildingId ? null : "Двор у детской площадки" });
   const original = vi.mocked(apiFetch).getMockImplementation()!;
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === "/v1/requests/r/task-assignees") return { items: [{ id: "worker", full_name: "Исполнитель дома" }] };
@@ -607,16 +618,16 @@ it("начало работы выбирает исполнителя и отп�
  });
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
   fireEvent.click(await findButton("З-26-00001"));
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   expect(screen.queryByLabelText("Причина / пояснение")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Описание работы")).toHaveValue("Выполнить задачу по обращению З-26-00001 «Вопрос жителя»");
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   expect(apiFetch).not.toHaveBeenCalledWith("/v1/requests/r/start-work", expect.anything());
   fireEvent.mouseDown(screen.getByLabelText("Исполнитель"));
   fireEvent.click(await screen.findByText("Исполнитель дома", { selector: ".field-select-item-option-content" }));
   fireEvent.change(screen.getByLabelText("Срок выполнения"), { target: { value: "2099-01-01T15:00" } });
   fireEvent.change(screen.getByLabelText("Описание работы"), { target: { value: "Проверить водоснабжение" } });
-  fireEvent.click(await findButton("Начать работу", true));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r/start-work", expect.objectContaining({
     method: "POST", idempotencyKey: expect.any(String), body: {
       expected_version: 4, plan: "Проверить водоснабжение", assignee_person_id: "worker",
@@ -624,6 +635,38 @@ it("начало работы выбирает исполнителя и отп�
  },
  })));
   expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/v1/requests/r/transitions")).toHaveLength(0);
+});
+
+it("объясняет привязку дома и возвращает к назначению с прежним описанием", async () => {
+  const row = setup(true);
+  Object.assign(row, { state: "reviewing", building_id: null, location_text: "Дом 100/7" });
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/requests/context") return { buildings: [{ id: "b1", name: "100/7" }], premises: [] };
+    if (path === "/v1/requests/r" && options?.method === "PATCH") Object.assign(row, { building_id: "b1", version: 5 });
+    return original(path, options);
+  });
+  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await findButton("З-26-00001"));
+  fireEvent.click(await findButton("Назначить исполнителя", true));
+  const editor = () => within(screen.getByRole("region", { name: "Назначить исполнителя" }));
+  expect(editor().getByText("Место указано текстом")).toBeVisible();
+  expect(editor().getByRole("button", { name: "Назначить исполнителя" })).toBeEnabled();
+  fireEvent.change(editor().getByLabelText("Описание работы"), { target: { value: "Проверить освещение" } });
+  fireEvent.click(editor().getByRole("button", { name: "Исправить место" }));
+
+  const place = within(await screen.findByRole("region", { name: "Исправить место обращения" }));
+  fireEvent.mouseDown(place.getByRole("combobox", { name: "Дом" }));
+  fireEvent.click(await screen.findByText("100/7", { selector: ".field-select-item-option-content" }));
+  fireEvent.change(place.getByLabelText("Причина исправления"), { target: { value: "Привязка по адресу" } });
+  fireEvent.click(place.getByRole("button", { name: "Сохранить с историей" }));
+
+  await waitFor(() => expect(editor().getByRole("button", { name: "Назначить исполнителя" })).toBeEnabled());
+  expect(editor().getByLabelText("Описание работы")).toHaveValue("Проверить освещение");
+  expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r", expect.objectContaining({
+    method: "PATCH", body: expect.objectContaining({ building_id: "b1", expected_version: 4 }),
+  }));
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/requests/r/start-work", expect.anything());
 });
 
 it("держит просрочку над формой действия и возвращает переписку после её закрытия", async () => {
@@ -642,8 +685,8 @@ it("держит просрочку над формой действия и во
   expect(dialog.queryByRole("region", { name: "Связанные задания" })).not.toBeInTheDocument();
   expect(dialog.queryByRole("region", { name: "Комплект документов" })).not.toBeInTheDocument();
 
-  fireEvent.click(await findButton("Начать работу", true));
-  const editor = dialog.getByRole("region", { name: "Начать работу" });
+  fireEvent.click(await findButton("Назначить исполнителя", true));
+  const editor = dialog.getByRole("region", { name: "Назначить исполнителя" });
   const warning = dialog.getByRole("alert", { name: "Просрочка обращения" });
   expect(warning.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(dialog.queryByRole("region", { name: "Переписка" })).not.toBeInTheDocument();
@@ -720,7 +763,7 @@ it("объединяет переходы обращения и отчёт за�
   fireEvent.click(await findButton("З-26-00001"));
   const timeline = within(await screen.findByRole("region", { name: "Хронология обращения" }));
   expect(timeline.getAllByRole("heading", { level: 5 }).map(heading => heading.textContent)).toEqual([
-    "Обращение сформировано", "Задание сформировано", "Запрошено уточнение", "Отчёт сформирован · версия 1",
+    "Отчёт сформирован · версия 1", "Запрошено уточнение", "Задание сформировано", "Обращение сформировано",
   ]);
   expect(timeline.getByText(/Нужно уточнение$/)).toBeInTheDocument();
   expect(timeline.getByText(/ЗД-42 · Принято администратором$/)).toBeInTheDocument();
@@ -865,14 +908,14 @@ it.each(["request", "question"])("на рассмотрении %s: пять д�
   Object.assign(row, { first_response_due_at: "2099-01-01T10:00:00Z" });
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
   fireEvent.click(await findButton("З-26-00001"));
-  await findButton("Начать работу");
+  await findButton("Назначить исполнителя");
   const overview = within(screen.getByRole("region", { name: "Сейчас по процессу" }));
   expect(overview.queryByText(/Кто действует дальше/)).not.toBeInTheDocument();
   expect(overview.getByText(/Первый ответ до/)).toBeInTheDocument();
   const actions = within(screen.getByRole("region", { name: "Действия по процессу" }));
   const buttons = actions.getAllByRole("button");
   expect(buttons.map(button => button.textContent)).toEqual([
-    "Начать работу", "Итоговый ответ", "Запросить уточнение", "Отложить", "Отклонить",
+    "Назначить исполнителя", "Итоговый ответ", "Запросить уточнение", "Отложить", "Отклонить",
   ]);
   expect(buttons[0]).toHaveAttribute("data-variant", "default");
   expect(buttons.slice(1).every(button => button.dataset.variant !== "default")).toBe(true);

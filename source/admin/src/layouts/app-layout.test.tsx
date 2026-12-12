@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apiFetch } from "../lib/api";
 import { AppLayout } from "./app-layout";
 
-const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], emulating: false }));
-vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: vi.fn() }) }));
+const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], emulating: false, logout: vi.fn() }));
+vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: state.logout }) }));
 vi.mock("../lib/identity", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/identity")>(),
   useCabinetIdentity: () => ({ roles: state.roles, identity: state.emulating ? {
@@ -54,7 +54,7 @@ it("порядок главного меню и вложенные настро�
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
   expect(within(screen.getAllByRole("menu")[1]!).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-    "Импорт и экспорт", "Настройки обращений", "Настройки заявок", "AI-ассистент", "Регламенты", "Шаблоны сообщений", "Эмуляция ролей (пилот)",
+    "Внешний вид", "Импорт и экспорт", "Настройки обращений", "Настройки заявок", "AI-ассистент", "Регламенты", "Шаблоны сообщений", "Эмуляция ролей (пилот)",
   ]);
 });
 it("настройки AI-ассистента скрыты в эмуляции и вне ролей (ADR-021)", () => {
@@ -102,13 +102,31 @@ it("вне эмуляции не показывает выбор роли и н�
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
   expect(apiFetch).not.toHaveBeenCalled();
 });
-it("только в эмуляции показывает выбор роли слева от выхода", async () => {
+it("только в эмуляции показывает выбор роли слева от профиля", async () => {
   state.emulating = true;
   state.roles = [];
   show();
   const select = screen.getByRole("combobox", { name: "Роль эмуляции" });
-  expect(select.compareDocumentPosition(screen.getByRole("button", { name: "Выйти" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(select.compareDocumentPosition(screen.getByRole("button", { name: "Профиль" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/emulation/persons"));
+});
+
+it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {
+  const restore = stubNarrowScreen(narrow);
+  try {
+    state.emulating = true;
+    state.roles = [];
+    show();
+    const profile = screen.getByRole("button", { name: "Профиль" });
+    expect(profile).toHaveTextContent("ТЖ");
+    expect(screen.queryByRole("menuitem", { name: "Выйти" })).toBeNull();
+    fireEvent.keyDown(profile, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Тестовый житель" })).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Выйти" }));
+    expect(state.logout).toHaveBeenCalledOnce();
+  } finally {
+    restore();
+  }
 });
 
 it.each([

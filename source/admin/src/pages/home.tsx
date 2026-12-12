@@ -1,6 +1,6 @@
 import { formatBuildingAddress } from "../../../core/src/locales/registry";
 import { Alert, Badge, Card, Empty, List, LoadingPlaceholder, Space, Tag, Typography } from "../display-ui";
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Modal, Segmented } from "../interactive-ui";
 import { Select, Switch } from "../forms-ui";
@@ -15,6 +15,12 @@ import "./home.css";
 
 const states: Record<string, string> = { new: "Новое", reviewing: "На рассмотрении", need_clarification: "Нужно уточнение", in_work: "В работе", on_hold: "Отложено", awaiting_confirmation: "Ожидает подтверждения", rework: "На доработке", pending_review: "На проверке", disputed: "Оспаривается", created: "Ожидает назначения", awaiting_acceptance: "Ожидает принятия", on_review: "На проверке", signal_check: "Проверка сигнала", confirmed: "Подтверждена", mitigation: "Устранение", recovery_check: "Проверка устранения" };
 
+function swapWidgets(order: string[], source: string, target: string) {
+  return order.map(id => id === source ? target : id === target ? source : id);
+}
+
+type WidgetDrag = { source: string; target: string | null; pointerId: number; rows: string };
+
 export function HomePage() {
   const { identity, key } = useDashboardIdentity();
   if (!identity) return <LoadingPlaceholder />;
@@ -27,9 +33,19 @@ function Dashboard({ storageKey }: { storageKey: string }) {
   });
   const [settings, setSettings] = useState(false);
   const [storageError, setStorageError] = useState(false);
-  const [dragged, setDragged] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<WidgetDrag | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const { period } = preferences;
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    function cancel(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrag(null);
+    }
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [dragging]);
   function save(next: DashboardPreferences) {
     setPreferences(next);
     try { localStorage.setItem(storageKey, JSON.stringify(next)); setStorageError(false); } catch { setStorageError(true); }
@@ -44,9 +60,15 @@ function Dashboard({ storageKey }: { storageKey: string }) {
       ...(result.data?.registration_analytics ? [{ id: "registrations-flow", title: "Регистрации жителей" }] : []),
     ] : [])];
   const visible = preferences.order.filter(id => available.some(w => w.id === id) && !preferences.hidden.includes(id));
-  function move(id: string, target: string) {
-    save({ ...preferences, order: moveWidget(preferences.order, id, target) });
+  const preview = drag?.target ? swapWidgets(visible, drag.source, drag.target) : visible;
+  function saveOrder(id: string, order: string[]) {
+    save({ ...preferences, order });
     setAnnouncement(`Виджет «${available.find(w => w.id === id)?.title}» перемещён`);
+  }
+  function targetAt(event: PointerEvent<HTMLSpanElement>, source: string) {
+    const slot = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-widget-slot]");
+    const id = slot && grid.current?.contains(slot) ? slot.dataset.widgetSlot : undefined;
+    return id && id !== source && visible.includes(id) ? id : null;
   }
   return <PageLayout title="Главная" extra={<div className="home-header-controls">
     {result.data?.analytics && <Segmented aria-label="Период графиков" value={period}
@@ -58,22 +80,42 @@ function Dashboard({ storageKey }: { storageKey: string }) {
     {storageError && <Alert type="warning" message="Настройки применены. Браузер не позволил сохранить их для следующего посещения." />}
     <AssistantPanel />
     <span className="home-sr-only" role="status">{announcement}</span>
-    <div className="home-grid">
+    <div ref={grid} className="home-grid" data-dragging={dragging || undefined}
+      style={drag ? { gridTemplateRows: drag.rows } : undefined}>
       {visible.map((id, index) => {
         const widget = widgets.find(w => w.id === id);
         const title = available.find(w => w.id === id)!.title;
-        return <section key={id} className={`home-widget${dragged === id ? " home-widget--dragging" : ""}`} aria-label={title} data-widget-id={id}>
+        const slot = preview.indexOf(id);
+        const draggingSource = drag?.source === id;
+        return <section key={id} className="home-widget" aria-label={title} data-widget-id={id}
+          data-widget-slot={visible[slot]} style={drag ? { order: slot } : undefined}
+          data-drag-source={draggingSource || undefined}
+          data-drop-preview={draggingSource && !!drag?.target || undefined}>
           <Card title={<Space wrap><span>{title}</span>{widget && <Badge count={widget.total} showZero overflowCount={99999} color={token.colorTextSecondary} />}</Space>}
             extra={<Space size={0}>
-              <Button type="text" size="small" icon={<ArrowUp />} aria-label={`Переместить выше: ${title}`} disabled={index === 0} onClick={() => move(id, visible[index - 1]!)} />
-              <Button type="text" size="small" icon={<ArrowDown />} aria-label={`Переместить ниже: ${title}`} disabled={index === visible.length - 1} onClick={() => move(id, visible[index + 1]!)} />
+              <Button type="text" size="small" icon={<ArrowUp />} aria-label={`Переместить выше: ${title}`} disabled={dragging || index === 0} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index - 1]!))} />
+              <Button type="text" size="small" icon={<ArrowDown />} aria-label={`Переместить ниже: ${title}`} disabled={dragging || index === visible.length - 1} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index + 1]!))} />
               <span className="home-drag" title="Перетащить виджет" aria-hidden="true"
-                onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDragged(id); }}
+                onPointerDown={e => {
+                  if (e.button !== 0 || drag || !grid.current) return;
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  // Keep slots fixed even when widgets of different heights trade places.
+                  setDrag({ source: id, target: null, pointerId: e.pointerId, rows: getComputedStyle(grid.current).gridTemplateRows });
+                }}
+                onPointerMove={e => {
+                  if (drag?.pointerId !== e.pointerId) return;
+                  const target = targetAt(e, id);
+                  if (target !== drag.target) setDrag({ ...drag, target });
+                }}
                 onPointerUp={e => {
-                  const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
-                  if (dragged && target && visible.includes(target)) move(dragged, target);
-                  setDragged(null);
-                }} onPointerCancel={() => setDragged(null)}><GripVertical /></span>
+                  if (drag?.pointerId !== e.pointerId) return;
+                  const target = targetAt(e, id);
+                  if (target) saveOrder(id, swapWidgets(preferences.order, id, target));
+                  setDrag(null);
+                }}
+                onLostPointerCapture={e => { if (drag?.pointerId === e.pointerId) setDrag(null); }}
+                onPointerCancel={e => { if (drag?.pointerId === e.pointerId) setDrag(null); }}><GripVertical /></span>
             </Space>}>
             {widget ? <>
               <List dataSource={widget.items.slice(0, preferences.limits[id] ?? 5)} locale={{ emptyText: "Нет записей, требующих внимания" }} renderItem={item => <List.Item key={item.id}>

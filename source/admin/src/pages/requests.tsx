@@ -1,8 +1,6 @@
 import { sortBuildingOptions } from "../lib/building-options";
 import { formatPremisesAddress } from "../../../core/src/locales/registry";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
-import { TriangleAlert } from "lucide-react";
-import { Badge as StatusBadge } from "@munar/ui";
 import { Alert, Card, Empty, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
@@ -30,7 +28,8 @@ import { CardDrawer } from "./card-drawer";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useRequestConversation } from "./request-conversation";
-import { RequestInformation, REQUEST_KINDS as KINDS } from "./request-information";
+import { RequestInformation } from "./request-information";
+import { RequestKind, RequestUrgency, REQUEST_KINDS, REQUEST_URGENCIES } from "../components/cabinet-appearance/request-markers";
 import { OpenTasksNotice, type RelatedTask } from "./open-tasks-notice";
 import { Form, Input, InputNumber, Select, type FormInstance } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -50,18 +49,12 @@ export const REQUEST_STATES: Record<string, string> = {
   canceled: "Отменена",
   rejected: "Отказано",
 };
-function requestKindLabel(value: unknown) {
-  const kind = String(value);
-  if (kind === "emergency") return <StatusBadge variant="destructive"><TriangleAlert aria-hidden />{KINDS[kind]}</StatusBadge>;
-  return KINDS[kind] ?? kind;
-}
-
 const ACTIONS: Record<string, string> = {
   start_review: "Принять на рассмотрение",
   ask_clarification: "Запросить уточнение",
   answer_clarification: "Ответить на уточнение",
   resolve_clarification: "Снять уточнение",
-  start_work: "Начать работу",
+  start_work: "Назначить исполнителя",
   hold: "Отложить",
   resume: "Возобновить",
   submit_result: "Итоговый ответ",
@@ -310,9 +303,22 @@ export function RequestsPage() {
   const manage = card?.can_manage === true;
   const conversation = useRequestConversation(card, refresh, saving, identity?.me.person.id);
   usePageRefresh(() => card && !cardEditing ? refresh(rows.length) : load(undefined, rows.length), !busy && !saving && !conversation.busy);
+  const showAssignmentPlaceHint = action === "start_work" && !card?.building_id && !!String(card?.location_text ?? "").trim();
+  function openPlaceEditor() {
+    if (!card) return;
+    setError(null);
+    placeForm.resetFields();
+    placeForm.setFieldsValue({
+      ...card,
+      reason: "",
+      assigned_admin_person_id: card.assigned_admin_person_id ?? identity?.me.person.id,
+    });
+    setPlaceEdit(true);
+  }
+
   const perform = async (directAction?: "start_review") => {
     const nextAction = directAction ?? action;
-    if (!card || !nextAction || saving || conversation.busy || (directAction && cardEditing)) return;
+    if (!card || !nextAction || saving || placeEdit || conversation.busy || (directAction && cardEditing)) return;
     try {
       const { selected_task_report_id, ...values } = directAction ? {} : await actionForm.validateFields();
       setSaving(true);
@@ -429,7 +435,8 @@ export function RequestsPage() {
     },
     { title: "Инициатор", key: "author_name", dataIndex: "author_name", render: (v) => String(v ?? "Не указан") },
     { title: "Описание", key: "description", dataIndex: "description", ellipsis: true },
-    { title: "Вид", key: "kind", dataIndex: "kind", render: (v) => requestKindLabel(v) },
+    { title: "Вид", key: "kind", dataIndex: "kind", render: value => <RequestKind value={value} /> },
+    { title: "Срочность", key: "urgency", dataIndex: "urgency", render: value => <RequestUrgency value={value} /> },
     {
       title: "Статус",
       key: "state", dataIndex: "state",
@@ -469,7 +476,7 @@ export function RequestsPage() {
       {dashboardMode && <Alert type="info" showIcon className="dashboard-filter-summary"
         message={<Space wrap>
           <span>{dashboardQueue === "new" ? "Новые обращения" : dashboardQueue === "attention" ? "Требуют вашего действия" : `${chartMeasure === "closed" ? "Закрыто" : "Создано"} · ${{ day: "день", week: "неделя", month: "месяц", year: "год" }[routeQuery.get("period") ?? ""] ?? "период"}`}</span>
-          {chartKind && <Tag>{KINDS[chartKind] ?? chartKind}</Tag>}
+          {chartKind && <Tag><RequestKind value={chartKind} /></Tag>}
           {chartFrom && chartUntil && <span>{formatDateTime(from ? `${from}T00:00:00+05:00` : chartFrom)} — {formatDateTime(to ? new Date(Date.parse(`${to}T00:00:00+05:00`) + 86400000).toISOString() : chartUntil)} (до, не включая)</span>}
         </Space>}
         action={<Button onClick={() => { setRouteQuery({}); setFrom(""); setTo(""); }}>Сбросить фильтр графика</Button>} />}
@@ -501,6 +508,7 @@ export function RequestsPage() {
               >
                 {String(r.description ?? "")}
               </Typography.Paragraph>
+              <Space wrap><RequestKind value={r.kind} iconOnly /><RequestUrgency value={r.urgency} /></Space>
               <Typography.Text type="secondary">
                 Инициатор: {String(r.author_name ?? "").trim() || "не указан"}
               </Typography.Text>
@@ -522,7 +530,8 @@ export function RequestsPage() {
           mobileRender={row => <div className="mobile-summary">
             <div className="mobile-summary__top"><Button type="link" disabled={saving || conversation.busy} onClick={() => void open(String(row.id))}>{String(row.number ?? "Черновик")}</Button><Tag>{REQUEST_STATES[String(row.state)]}</Tag></div>
             <p className="mobile-summary__title">{String(row.description ?? "")}</p>
-            <span className="mobile-summary__meta">{String(row.author_name ?? "Инициатор не указан")} · {requestKindLabel(row.kind)}</span>
+            <span className="mobile-summary__meta">{String(row.author_name ?? "Инициатор не указан")}</span>
+            <Space wrap><RequestKind value={row.kind} /><RequestUrgency value={row.urgency} /></Space>
             <Typography.Text type="secondary">Дата регистрации: {formatDateTime(row.open_at ?? row.created_at)}</Typography.Text>
             {requestOverdueDetails(row).map(detail => <Typography.Text type="danger" key={detail}>{detail}</Typography.Text>)}
           </div>}
@@ -618,28 +627,16 @@ export function RequestsPage() {
                 {manage && (
                   <Space wrap>
                     <Button
-                      onClick={() => {
-                        placeForm.resetFields();
-                        placeForm.setFieldsValue({
-                          ...card,
-                          reason: "",
-                          assigned_admin_person_id: card.assigned_admin_person_id ??
-                            identity?.me.person.id,
-                        });
-                        setPlaceEdit(true);
-                      }}
+                      onClick={openPlaceEditor}
                     >
                       Исправить место
                     </Button>
                     <Select
                       aria-label="Срочность обращения"
                       value={String(card.urgency ?? "normal")}
-                      options={[
-                        { value: "low", label: "Низкая срочность" },
-                        { value: "normal", label: "Обычная срочность" },
-                        { value: "high", label: "Высокая срочность" },
-                        { value: "critical", label: "Критическая срочность" },
-                      ]}
+                      options={REQUEST_URGENCIES}
+                      optionRender={option => <RequestUrgency value={option.value} />}
+                      labelRender={option => <RequestUrgency value={option.value} />}
                       onChange={async (urgency) => {
                         try {
                           await apiFetch(`/v1/requests/${card.id}`, {
@@ -681,10 +678,9 @@ export function RequestsPage() {
                     <Select
                       aria-label="Вид обращения"
                       value={String(card.kind)}
-                      options={Object.entries(KINDS).map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
+                      options={REQUEST_KINDS}
+                      optionRender={option => <RequestKind value={option.value} />}
+                      labelRender={option => <RequestKind value={option.value} />}
                       onChange={async (value) => {
                         try {
                           await apiFetch(`/v1/requests/${card.id}`, {
@@ -762,7 +758,7 @@ export function RequestsPage() {
 
         title="Исправить место обращения"
         open={placeEdit}
-        onCancel={() => setPlaceEdit(false)}
+        onCancel={() => { setError(null); setPlaceEdit(false); }}
         busy={saving}
         okText="Сохранить с историей"
         onOk={async () => {
@@ -869,10 +865,9 @@ export function RequestsPage() {
           )}
           <Form.Item name="kind" label="Вид" rules={[{ required: true }]}>
             <Select
-              options={Object.entries(KINDS).map(([value, label]) => ({
-                value,
-                label,
-              }))}
+              options={REQUEST_KINDS}
+              optionRender={option => <RequestKind value={option.value} />}
+              labelRender={option => <RequestKind value={option.value} />}
             />
           </Form.Item>
           <RequestLocationFields form={form} buildings={context.buildings}
@@ -920,13 +915,20 @@ export function RequestsPage() {
         error={error}
 
         title={action ? ACTIONS[action] : "Действие"}
-        open={!!action}
+        open={!!action && !placeEdit}
         onCancel={() => setAction(null)}
         onOk={() => void perform()}
         busy={saving}
         okText={action ? ACTIONS[action] : "Подтвердить"}
         okIcon={action ? REQUEST_ACTION_ICONS[action] : undefined}
       >
+        {showAssignmentPlaceHint && (
+          <Alert type="info" showIcon message="Место указано текстом"
+            description={<Space direction="vertical">
+              <span>Если обращение относится к конкретному дому, его можно выбрать в реестре.</span>
+              <Button onClick={openPlaceEditor}>Исправить место</Button>
+            </Space>} />
+        )}
         <Form form={actionForm} layout="vertical">
           {!["confirm_result", "start_review", "submit", "ask_clarification", "start_work", "submit_result"].includes(
             action ?? "",

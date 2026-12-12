@@ -55,6 +55,21 @@
   display: none;
 }
 
+.cabinet-header .cabinet-profile-trigger[data-slot=button] {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 700;
+}
+
+.cabinet-header .cabinet-profile-trigger[data-slot=button]:is(:hover, [data-state=open]) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
 @media (max-width: 767px) {
   .cabinet-header {
     padding: 0 12px !important;

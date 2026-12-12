@@ -12,7 +12,8 @@ import { CardDrawer } from "./card-drawer";
 const base = "/v1/access-applications";
 const kinds: Record<string, string> = {
   gate_opening: "Открытие шлагбаума", permanent_vehicle: "Постоянный проезд",
-  entrance_pass: "Пропуск в подъезд", parking_access: "Доступ на паркинг",
+  entrance_pass: "Пропуск в подъезд",
+  cleaning: "Клининг", parking_access: "Доступ на паркинг",
 };
 const states: Record<string, string> = {
   new: "Новая", in_work: "В работе", need_clarification: "Нужно уточнение",
@@ -28,6 +29,7 @@ const actionNames: Record<string, string> = {
 };
 interface Application {
   id: string; number: string; kind: string; state: string;
+  target_building_name?: string | null;
   variant_name?: string | null; applicant_comment?: string | null;
   barrier_name?: string | null; reaction_due_at?: string | null;
 }
@@ -147,6 +149,7 @@ export function AccessApplicationsPage() {
         <dl>
           <dt>Вид</dt><dd>{card.variant_name ?? kinds[card.kind] ?? card.kind}</dd>
           <dt>Состояние</dt><dd>{states[card.state] ?? card.state}</dd>
+          {card.target_building_name && <><dt>Здание</dt><dd>{card.target_building_name}</dd></>}
           {card.applicant_comment && <><dt>Комментарий</dt><dd>{card.applicant_comment}</dd></>}
           {card.barrier_name && <><dt>{card.variant_name ? "Ограждение" : "Шлагбаум"}</dt><dd>{card.barrier_name}</dd></>}
           {card.plate_number && <><dt>Госномер</dt><dd>{card.plate_number}</dd></>}

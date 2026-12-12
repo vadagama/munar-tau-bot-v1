@@ -1,4 +1,4 @@
-import { Alert, Badge, LoadingPlaceholder, Space, Typography } from "../display-ui";
+import { Alert, Badge, Space, Typography } from "../display-ui";
 import { EmulationRoleSelect } from "./emulation-role-select";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
@@ -7,7 +7,7 @@ import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { initiativesEnabled } from "../lib/cabinet-features";
-import { Drawer, Dropdown, Layout, Menu } from "../interactive-ui";
+import { Drawer, Dropdown, Layout } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@refinedev/core";
@@ -21,7 +21,10 @@ import {
   useCabinetIdentity,
 } from "../lib/identity";
 import { apiFetch } from "../lib/api";
-import { BrandLogo } from "../components/brand-logo";
+import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
+import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
+import { CabinetAppearanceContext, useCabinetAppearance } from "../lib/cabinet-appearance";
+import { CABINET_APPEARANCE_EDIT_ROLES, DEFAULT_CABINET_APPEARANCE } from "../../../core/src/domains/cabinet/appearance";
 
 const { Header, Sider, Content } = Layout;
 
@@ -78,6 +81,12 @@ export function AppLayout() {
   usePageRefresh(refreshIdentity);
   const { mutate: logout } = useLogout();
   const queue = useDayQueue();
+  const fullName = identity?.fullName;
+  const initials = fullName?.trim().split(/\s+/u).slice(0, 2)
+    .map(part => part.match(/\p{L}/u)?.[0]?.toLocaleUpperCase("ru") ?? "").join("");
+  const appearance = useCabinetAppearance(!!identity && (canSeeTasks(roles) || !!identity.me.emulation));
+  const canEditAppearance = !identity?.me.emulation && !identity?.me.person.is_test &&
+    CABINET_APPEARANCE_EDIT_ROLES.some(role => roles.includes(role));
 
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
 
@@ -96,98 +105,93 @@ export function AppLayout() {
   const manager = roles.some(role => ["chairman", "administrator", "deputy"].includes(role));
   const canConfigureApplications = !identity?.me.emulation && roles.some(role => role === "chairman" || role === "administrator");
   const settings = [
-    ...(manager ? [{ key: "/registry-import", label: "Импорт и экспорт" }] : []),
-    ...(manager && !identity?.me.emulation ? [{ key: "/settings/requests", label: "Настройки обращений" }] : []),
-    ...(canConfigureApplications ? [{ key: "/settings/access-applications", label: "Настройки заявок" }] : []),
+    ...(canEditAppearance ? [{ key: "/settings/appearance", label: cabinetSections["/settings/appearance"].label }] : []),
+    ...(manager ? [{ key: "/registry-import", label: cabinetSections["/registry-import"].label }] : []),
+    ...(manager && !identity?.me.emulation ? [{ key: "/settings/requests", label: cabinetSections["/settings/requests"].label }] : []),
+    ...(canConfigureApplications ? [{ key: "/settings/access-applications", label: cabinetSections["/settings/access-applications"].label }] : []),
     // ADR-021: настройки ассистента — вне эмуляции (privileged).
-    ...(canSeeAssistantSettings(roles) && !identity?.me.emulation ? [{ key: "/settings/assistant", label: "AI-ассистент" }] : []),
+    ...(canSeeAssistantSettings(roles) && !identity?.me.emulation ? [{ key: "/settings/assistant", label: cabinetSections["/settings/assistant"].label }] : []),
     ...(canSeeTemplates(roles) ? [
-      { key: "/time-rules", label: "Регламенты" },
-      { key: "/templates", label: "Шаблоны сообщений" },
+      { key: "/time-rules", label: cabinetSections["/time-rules"].label },
+      { key: "/templates", label: cabinetSections["/templates"].label },
     ] : []),
-    ...(canUseEmulation(roles) || identity?.me.emulation ? [{ key: "/emulation", label: "Эмуляция ролей (пилот)" }] : []),
+    ...(canUseEmulation(roles) || identity?.me.emulation ? [{ key: "/emulation", label: cabinetSections["/emulation"].label }] : []),
   ];
   const items = [
-    { key: "/", label: <MenuLabel label="Главная" count={0} /> },
+    { key: "/", label: <MenuLabel label={cabinetSections["/"].label} count={0} /> },
     ...(roles.some(role => ["chairman", "administrator", "deputy", "executor", "duty"].includes(role))
-      ? [{ key: "/access-applications", label: "Заявки" }] : []),
-    { key: "/requests", label: <MenuLabel label="Обращения" count={queue.requestsNew.length + queue.requestsAction.length} /> },
-    ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label="Задания" count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
-    ...(manager ? [{ key: "works", label: "Работы", children: [
-      { key: "/common-works", label: "Общие работы" },
-      { key: "/job-templates", label: "Шаблоны работ" },
+      ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
+    { key: "/requests", label: <MenuLabel label={cabinetSections["/requests"].label} count={queue.requestsNew.length + queue.requestsAction.length} /> },
+    ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label={cabinetSections["/tasks"].label} count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
+    ...(manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
+      { key: "/common-works", label: cabinetSections["/common-works"].label },
+      { key: "/job-templates", label: cabinetSections["/job-templates"].label },
     ] }] : []),
-    { key: "/incidents", label: <MenuLabel label="Аварии" count={queue.incidentsAction.length} /> },
-    { key: "/publications", label: "Публикации" },
-    { key: "/documents", label: "Документы" },
-    { key: "/polls", label: "Опросы" },
-    ...(initiativesEnabled ? [{ key: "/initiatives", label: "Инициативы" }] : []),
-    ...(canSeeTasks(roles) ? [{key:"/reports",label:"Отчётность"}] : []),
+    { key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> },
+    { key: "/publications", label: cabinetSections["/publications"].label },
+    { key: "/documents", label: cabinetSections["/documents"].label },
+    { key: "/polls", label: cabinetSections["/polls"].label },
+    ...(initiativesEnabled ? [{ key: "/initiatives", label: cabinetSections["/initiatives"].label }] : []),
+    ...(canSeeTasks(roles) ? [{key:"/reports",label:cabinetSections["/reports"].label}] : []),
     ...(manager ? [
-      { key: "users", label: "Пользователи", children: [
-        { key: "/users/residents", label: "Жители" },
-        { key: "/users/staff", label: "Сотрудники" },
-        { key: "/registrations", label: "Регистрации" },
-        { key: "/invites", label: "Приглашения" },
+      { key: "users", label: cabinetSections["users"].label, children: [
+        { key: "/users/residents", label: cabinetSections["/users/residents"].label },
+        { key: "/users/staff", label: cabinetSections["/users/staff"].label },
+        { key: "/registrations", label: cabinetSections["/registrations"].label },
+        { key: "/invites", label: cabinetSections["/invites"].label },
       ] },
-      { key: "registry", label: "Объекты эксплуатации", children: [
-        { key: "/registry/map", label: "Карта" },
-        { key: "/registry/buildings", label: "Здания" },
-        { key: "/registry/premises", label: "Помещения" },
-        { key: "/registry/connections", label: "Привязки помещений" },
-        { key: "/registry/phases", label: "Очереди" },
+      { key: "registry", label: cabinetSections["registry"].label, children: [
+        { key: "/registry/map", label: cabinetSections["/registry/map"].label },
+        { key: "/registry/buildings", label: cabinetSections["/registry/buildings"].label },
+        { key: "/registry/premises", label: cabinetSections["/registry/premises"].label },
+        { key: "/registry/connections", label: cabinetSections["/registry/connections"].label },
+        { key: "/registry/phases", label: cabinetSections["/registry/phases"].label },
         ...(canConfigureApplications
-          ? [{ key: "/registry/barriers", label: "Ограждения" }] : []),
+          ? [{ key: "/registry/barriers", label: cabinetSections["/registry/barriers"].label }] : []),
       ] },
     ] : []),
-    ...(!manager && roles.includes("tech_admin") ? [{ key: "/registrations", label: "Регистрации" }] : []),
-    { key: "notifications", label: "Уведомления", children: [
-      ...(manager ? [{ key: "/notifications/failures", label: "Ошибки доставки" }] : []),
-      { key: "/notifications/preferences", label: "Мои настройки" },
+    ...(!manager && roles.includes("tech_admin") ? [{ key: "/registrations", label: cabinetSections["/registrations"].label }] : []),
+    { key: "notifications", label: cabinetSections["notifications"].label, children: [
+      ...(manager ? [{ key: "/notifications/failures", label: cabinetSections["/notifications/failures"].label }] : []),
+      { key: "/notifications/preferences", label: cabinetSections["/notifications/preferences"].label },
     ] },
-    ...(canSeeAudit(roles) ? [{ key: "/audit", label: "Журнал действий" }] : []),
-    ...(settings.length ? [{ key: "settings", label: "Настройки", children: settings }] : []),
+    ...(canSeeAudit(roles) ? [{ key: "/audit", label: cabinetSections["/audit"].label }] : []),
+    ...(settings.length ? [{ key: "settings", label: cabinetSections["settings"].label, children: settings }] : []),
   ];
-  const selectedPath = location.pathname === "/tasks/mine" ? "/tasks"
-    : location.pathname.startsWith("/access-applications/") ? "/access-applications" : location.pathname;
-  const activeGroup = items.find(item => item.children?.some(child => child.key === selectedPath))?.key;
-
-  const navigation = <>
-    <div style={{ padding: "16px 16px 12px" }}><BrandLogo size={24} caption="Кабинет ОСИ" /></div>
-    <Menu theme="light" mode="inline" selectedKeys={[selectedPath]} key={activeGroup}
-      defaultOpenKeys={activeGroup ? [activeGroup] : []} items={items}
-      onClick={({ key }) => {
-        if (key === location.pathname) window.dispatchEvent(new Event(PAGE_REFRESH_EVENT));
-        else navigate(key);
-        setMenuOpen(false);
-      }} />
-  </>;
+  const selectedPath = cabinetSection(location.pathname);
+  const navigation = <CabinetSidebar appearance={appearance.settings ?? DEFAULT_CABINET_APPEARANCE}
+    items={items} active={selectedPath} onNavigate={key => {
+      if (key === location.pathname) window.dispatchEvent(new Event(PAGE_REFRESH_EVENT));
+      else navigate(key);
+      setMenuOpen(false);
+    }} />;
   return (
+    <CabinetAppearanceContext.Provider value={{ ...appearance, canEdit: canEditAppearance }}>
+    <CabinetSectionContext.Provider value={selectedPath}>
     <DayQueueProvider>
     <Layout style={{ minHeight: "100vh" }}>
       {narrow ? <Drawer title="Меню кабинета" placement="left" width="min(320px, 100vw)"
-        open={menuOpen} onClose={() => setMenuOpen(false)} styles={{ body: { padding: 0 } }}>
+        open={menuOpen} rootClassName="cabinet-menu-drawer" onClose={() => setMenuOpen(false)} styles={{ body: { padding: 0 } }}>
         {navigation}
-      </Drawer> : <Sider theme="light" width={240} style={{ borderInlineEnd: "1px solid var(--sidebar-border)" }}>{navigation}</Sider>}
+      </Drawer> : <Sider theme="light" width={240} className="cabinet-sider">{navigation}</Sider>}
       <Layout style={{ minWidth: 0 }}>
         <Header className="cabinet-header" style={{ background: "var(--card)", borderBottom: "1px solid var(--sidebar-border)", paddingInline: 24, minHeight: 56, height: "auto", gap: 12, flexWrap: "wrap", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           {narrow && <Button type="text" icon={<MenuIcon />} aria-label="Открыть меню" onClick={() => setMenuOpen(true)} />}
           <Typography.Title level={4} style={{ margin: 0, lineHeight: "32px", fontSize: 18 }}>
             Кабинет ОСИ
           </Typography.Title>
-          {narrow ? <Dropdown trigger={["click"]} menu={{ items: [
-            { key: "name", label: identity?.fullName ?? "Профиль", disabled: true },
-            { key: "logout", label: "Выйти", onClick: () => logout() },
-          ] }}><Button type="text" icon={<UserRound />} aria-label="Профиль" /></Dropdown> : <Space wrap style={{ maxWidth: "100%" }}>
-            {identity ? <Typography.Text type="secondary">{identity.fullName}</Typography.Text>
-              : <LoadingPlaceholder label="Загрузка профиля" compact className="w-24" />}
-            {identity?.me.emulation && <EmulationRoleSelect
+          <Space wrap style={{ maxWidth: "100%" }}>
+            {!narrow && identity?.me.emulation && <EmulationRoleSelect
               key={identity.me.profile.id} profileId={identity.me.profile.id}
               onSwitched={refreshIdentity} />}
-            <Button size="small" onClick={() => logout()}>
-              Выйти
-            </Button>
-          </Space>}
+            <Dropdown trigger={["click"]} menu={{ items: [
+              { key: "name", label: fullName ?? "Профиль", disabled: true },
+              { key: "logout", label: "Выйти", onClick: () => logout() },
+            ] }}>
+              <Button className="cabinet-profile-trigger" size="icon" type="text" aria-label="Профиль"
+                icon={initials ? undefined : <UserRound aria-hidden="true" />}>{initials}</Button>
+            </Dropdown>
+          </Space>
         </Header>
         {narrow && identity?.me.emulation && <div className="mobile-emulation-switch"><EmulationRoleSelect key={identity.me.profile.id} profileId={identity.me.profile.id} onSwitched={refreshIdentity} /></div>}
         <Content className="cabinet-content" style={{ width: "100%", padding: "24px 24px 48px" }}>
@@ -197,5 +201,7 @@ export function AppLayout() {
       </Layout>
     </Layout>
     </DayQueueProvider>
+    </CabinetSectionContext.Provider>
+    </CabinetAppearanceContext.Provider>
   );
 }

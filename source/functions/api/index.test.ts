@@ -1206,3 +1206,56 @@ Deno.test("Список помещений использует реальный
   assertEquals(await response.json(), { premises: [], applications: [] });
   assertEquals(scopedReads, 2);
 });
+
+Deno.test("UI-01: общее оформление читается сотрудниками и записывается с проверкой версии и аудитом", async () => {
+  const { deps, admin, audit } = makeDeps();
+  let appearance = { theme: "green", artwork: "evening", version: 1 };
+  deps.db = new class extends MemoryDb {
+    override async query<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+      if (sql.startsWith("select theme, artwork, version from public.cabinet_appearance")) {
+        return [appearance] as T[];
+      }
+      if (sql.startsWith("update public.cabinet_appearance")) {
+        appearance = { theme: String(params[0]), artwork: String(params[1]), version: appearance.version + 1 };
+        return [appearance] as T[];
+      }
+      return await super.query(sql, params);
+    }
+  }();
+
+  async function signIn(role: "administrator" | "executor" | null, id: string, isTest = false) {
+    const staff = makeTestActor(role ?? "executor", [], { personId: id });
+    const actor = role ? staff : { ...staff, assignments: [] };
+    const sub = `sub-${id}`;
+    const sessionId = `session-${id}`;
+    seedIdentity(admin, { sub, sessionId, personId: actor.person.id, profileId: actor.profile.id, actor, isTest });
+    return await token({ sub, sessionId });
+  }
+
+  const manager = await signIn("administrator", "appearance-manager");
+  const executor = await signIn("executor", "appearance-executor");
+  const resident = await signIn(null, "appearance-resident");
+  const testManager = await signIn("administrator", "appearance-test", true);
+  const readPath = "/v1/meta/cabinet-appearance";
+  const editPath = "/v1/settings/cabinet-appearance";
+  const change = { method: "PUT", body: { theme: "neutral", artwork: "winter", expected_version: 1 } };
+  assertEquals((await call(deps, readPath, { token: resident })).status, 403);
+  assertEquals((await call(deps, editPath, { token: executor, ...change })).status, 403);
+  assertEquals((await call(deps, editPath, { token: testManager, ...change })).status, 403);
+  const activityBeforeRead = admin.sessions.get("session-appearance-executor")?.lastActivityAt;
+  assertEquals(await (await call(deps, readPath, { token: executor })).json(), appearance);
+  assertEquals((await call(deps, editPath, { token: manager, ...change, body: { ...change.body, artwork: "custom" } })).status, 400);
+
+  assertEquals(admin.sessions.get("session-appearance-executor")?.lastActivityAt, activityBeforeRead);
+
+  const updated = await call(deps, editPath, { token: manager, ...change });
+  assertEquals(updated.status, 200);
+  assertEquals(await updated.json(), { theme: "neutral", artwork: "winter", version: 2 });
+  assertEquals((await call(deps, editPath, { token: manager, ...change })).status, 409);
+  assertEquals(await (await call(deps, readPath, { token: executor })).json(), appearance);
+  const changes = audit.entries.filter(entry => entry.action === "settings.cabinet_appearance.edit" &&
+    entry.entityType === "cabinet_appearance");
+  assertEquals(changes.length, 1);
+  assertEquals(changes[0]?.before, { theme: "green", artwork: "evening", version: 1 });
+  assertEquals(changes[0]?.after, appearance);
+});

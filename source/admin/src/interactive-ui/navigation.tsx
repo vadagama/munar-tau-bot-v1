@@ -71,7 +71,7 @@ export function Collapse({items, defaultActiveKey, className, ghost}: {
   </Accordion.Root>;
 }
 
-function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, collapsed, onCollapse, style}: ComponentProps<"aside"> & {
+function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, collapsed, onCollapse, style, className}: ComponentProps<"aside"> & {
   theme?: "light"; width?: number; collapsedWidth?: number; breakpoint?: "lg"; collapsed?: boolean;
   onBreakpoint?: (narrow: boolean) => void; onCollapse?: (collapsed: boolean) => void;
 }) {
@@ -81,7 +81,7 @@ function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, c
     const match = () => { onBreakpoint?.(media.matches); onCollapse?.(media.matches); };
     match(); media.addEventListener("change", match); return () => media.removeEventListener("change", match);
   }, [breakpoint, onBreakpoint, onCollapse]);
-  return <aside className="ui-sidebar" style={{width:collapsed ? collapsedWidth : width, ...style}} hidden={collapsed && !collapsedWidth}>{children}</aside>;
+  return <aside className={["ui-sidebar", className].filter(Boolean).join(" ")} style={{width:collapsed ? collapsedWidth : width, ...style}} hidden={collapsed && !collapsedWidth}>{children}</aside>;
 }
 export function Layout({children, ...props}: ComponentProps<"div">) {
   const sidebar = Children.toArray(children).some(child => isValidElement(child) && child.type === Sider);

@@ -1,7 +1,7 @@
 import { invalid, text, type Row } from "../registry/validation.ts";
 
 export interface GateApplicationInput {
-  premises_id: string;
+  premises_id: string | null;
   barrier_id: string;
   plate_number: string;
   arrival_mode: "on_arrival" | "scheduled";
@@ -49,7 +49,7 @@ function trackUrl(value: unknown): string | null {
 }
 
 export function parseGateApplicationInput(input: Row): GateApplicationInput {
-  const premisesId = parseGateId(input.premises_id, "Выберите помещение");
+  const premisesId = input.premises_id == null ? null : parseGateId(input.premises_id, "Выберите помещение");
   const barrierId = parseGateId(input.barrier_id, "Выберите шлагбаум");
   const plateNumber = text(input, "plate_number");
   const mode = input.arrival_mode;

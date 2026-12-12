@@ -2,6 +2,7 @@
 // Новая операция добавляется сюда; privileged-действия (AUTH-03) доступны
 // только через кабинет и запрещены в эмуляции.
 
+import { CABINET_APPEARANCE_EDIT_ROLES } from "../domains/cabinet/appearance.ts";
 import { STAFF_ROLES, type SpecialRights, type StaffRole } from "./types.ts";
 
 export type ActionKey =
@@ -12,6 +13,7 @@ export type ActionKey =
   | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage" | "document.obligations"
   | "staff.read" | "staff.edit"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
+  | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
   | "settings.templates.read" | "settings.templates.edit"
   | "incident.use" | "incident.read" | "incident.manage" | "incident.link"
   | "publication.read" | "publication.manage" | "publication.approve"
@@ -107,6 +109,8 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "assistant.settings.edit": { privileged: true, roles: ["chairman", "tech_admin"] },
   // Свой расход — любой сотрудник (allowOwn); чужой — председатель/техадмин.
   "assistant.usage.read": { privileged: true, allowOwn: true, roles: ["chairman", "tech_admin"] },
+  "settings.cabinet_appearance.read": { privileged: false, roles: STAFF_ROLES },
+  "settings.cabinet_appearance.edit": { privileged: true, roles: CABINET_APPEARANCE_EDIT_ROLES },
   "settings.templates.read": {privileged:false,roles:["chairman","administrator","tech_admin"]},
   "settings.templates.edit": {privileged:true,roles:["chairman","administrator","tech_admin"]},
   "incident.use": { privileged: false },

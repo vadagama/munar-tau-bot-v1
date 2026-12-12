@@ -762,8 +762,8 @@ it("показывает обращение и события задания с 
  const timeline = within(info.getByRole("region", { name: "Хронология задания" }));
  await timeline.findByRole("heading", { name: "Обращение сформировано" });
  expect(timeline.getAllByRole("heading", { level: 5 }).map(item => item.textContent)).toEqual([
-   "Обращение сформировано", "Задание сформировано", "Отчёт сформирован · версия 1", "Задание отправлено на доработку · версия 1",
-   "Отчёт сформирован · версия 2", "Отчёт принят · версия 2",
+   "Отчёт принят · версия 2", "Отчёт сформирован · версия 2", "Задание отправлено на доработку · версия 1",
+   "Отчёт сформирован · версия 1", "Задание сформировано", "Обращение сформировано",
  ]);
  const event = (name: string) => timeline.getByRole("heading", { name }).closest("li")!;
  const initial = event("Обращение сформировано");
@@ -780,8 +780,8 @@ it("показывает обращение и события задания с 
  const started = timeline.getByText(/Выполняется$/, { selector: "li" });
  expect(started).toHaveTextContent("07.12.2026, 00:45 — Выполняется");
  expect(started.querySelector("h5")).toBeNull();
- expect(rework.compareDocumentPosition(started) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- expect(started.compareDocumentPosition(event("Отчёт сформирован · версия 2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(started.compareDocumentPosition(rework) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(event("Отчёт сформирован · версия 2").compareDocumentPosition(started) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(event("Отчёт сформирован · версия 2")).toHaveTextContent("Исправленный результат");
  const acceptance = event("Отчёт принят · версия 2");
  expect(acceptance).toHaveTextContent("Председатель: Отчёт принят · версия 2");
@@ -817,7 +817,8 @@ it("показывает переписку после хронологии и �
  expect(within(thread).queryByText("Вопрос по работе")).not.toBeInTheDocument();
  fireEvent.change(within(thread).getByLabelText("Текст сообщения"), { target: { value: "Проверили материалы" } });
  fireEvent.click(within(thread).getByRole("button", { name: "Отправить" }));
- expect(await within(thread).findByText("Проверили материалы")).toBeVisible();
+ const latest = await within(thread).findByText("Проверили материалы");
+ expect(within(thread).getAllByRole("listitem")[0]).toContainElement(latest);
  expect(apiFetch).toHaveBeenCalledWith("/v1/requests/request/messages", expect.objectContaining({
    method: "POST", body: { text: "Проверили материалы", channel: "internal", attachments: [] },
  }));

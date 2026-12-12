@@ -6,7 +6,7 @@ import { applicationActions, performApplicationAction, type ApplicationAction } 
 import { listAvailableBarriers } from "../domains/access-applications/gate-settings.ts";
 import { submitGateDraft } from "../domains/access-applications/gate-submission.ts";
 import { acceptGateApplication } from "../domains/access-applications/gate-reaction.ts";
-import { createPassDraft, listPassKinds, listPassPremises, listPassRecipients, passKind, submitPassDraft, type PassKind } from "../domains/access-applications/pass-applications.ts";
+import { createPassDraft, listPassKinds, listPassBuildings, listPassPremises, listPassRecipients, passKind, submitPassDraft, type PassKind } from "../domains/access-applications/pass-applications.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import type { Row } from "../domains/registry/validation.ts";
 import { fileUrl, prepareFile } from "../domains/requests/files.ts";
@@ -23,10 +23,10 @@ export const APPLICATION_COMMANDS = ["/applications", "/newapplication", "/gatea
 export const STAFF_APPLICATION_COMMANDS = ["/gaaccept", "/gastaff"];
 type Choice = { id: string; label: string };
 type Form = {
-  token: string; step: "places" | "barriers" | "plate" | "arrival" | "date" | "track" | "recipients" | "entrance" | "comment";
+  token: string; step: "places" | "barriers" | "plate" | "arrival" | "date" | "track" | "recipients" | "entrance" | "comment" | "buildings" | "description";
   kind?: PassKind; recipient?: string; entrance?: string; variantId?: string; track?: string; comment?: string;
   edit?: DraftEdit;
-  place?: string; barrier?: string; plate?: string; scheduled?: boolean; arrival?: string;
+  place?: string; building?: string; barrier?: string; plate?: string; scheduled?: boolean; arrival?: string;
 };
 const commandId = (value: unknown) => parseGateId(value, "Откройте заявку из списка");
 
@@ -46,7 +46,7 @@ export async function staffApplicationStep(
       ? t("card", { number: app.number, barrier: app.barrier_name, plate: app.plate_number, status })
       : t("pass_card", { number: app.number, kind: t(app.kind), status });
     return {
-      text: [app.variant_name ? esc(app.variant_name) : "", content, app.applicant_comment ? t("comment_line", { body: app.applicant_comment }) : "", ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].filter(Boolean).join("\n"),
+      text: [app.variant_name ? esc(app.variant_name) : "", content, app.target_building_name ? t("building_line", { name: app.target_building_name }) : "", app.applicant_comment ? t("comment_line", { body: app.applicant_comment }) : "", ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].filter(Boolean).join("\n"),
       buttons: app.state === "new" && app.assigned_person_id === actor.person.id ? [[btn(
         messageButton(deps.templates, lang, "access_application.controls", "accept"), `/gaaccept ${app.id} ${app.version}`,
       )]] : [],
@@ -110,7 +110,7 @@ export async function applicationStep(
     const recent = !draft ? (await listApplicationMessages(deps.db, actor!, row.id, 3)).reverse() : [];
     const thread = recent.map(item => threadLine(item, 600));
     return {
-      text: [row.variant_name ? esc(row.variant_name) : "", text, row.applicant_comment ? t("comment_line", { body: row.applicant_comment }) : "", ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].filter(Boolean).join("\n"),
+      text: [row.variant_name ? esc(row.variant_name) : "", text, row.target_building_name ? t("building_line", { name: row.target_building_name }) : "", row.applicant_comment ? t("comment_line", { body: row.applicant_comment }) : "", ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].filter(Boolean).join("\n"),
       buttons: [
         ...files.filter(file => file.status === "complete").map(file => [b("image", `/gafile ${file.id}`)]),
         ...(draft ? [[b("send", `/gasend ${row.id} ${row.version}`), b("edit", `/gaedit ${row.id}`)]]
@@ -205,8 +205,15 @@ export async function applicationStep(
       ] };
     }
     const kinds = await listPassKinds(deps.db, actor);
-    return { text: t("new"), buttons: [[b("gate", "/ga start")],
-      ...kinds.map(kind => [b(kind, `/ga start ${kind}`)]),
+    const names = await deps.db.query<{ kind: string; name: string }>(
+      "select kind,name from access_application_kind_settings where name is not null",
+    );
+    const label = (kind: string, fallback: string, command: string) => {
+      const name = names.find(item => item.kind === kind)?.name;
+      return name ? b("option", command, { name }) : b(fallback, command);
+    };
+    return { text: t("new"), buttons: [[label("gate_opening", "gate", "/ga start")],
+      ...kinds.map(kind => [label(kind, kind, `/ga start ${kind}`)]),
       ...(variants.length ? [[b("more_kinds", "/ga variants")]] : []), back()] };
   }
   if (command === "/ga" && (arg === "start" || arg === "variant")) {
@@ -214,7 +221,8 @@ export async function applicationStep(
     if (arg === "variant" && !variant) throw new ApiError("NOT_FOUND");
     const kind = variant?.kind === "gate_opening" || !action ? undefined : passKind(variant?.kind ?? action);
     if (kind && !variant && !(await listPassKinds(deps.db, actor)).includes(kind)) throw new ApiError("NOT_FOUND");
-    state.application_form = { token: crypto.randomUUID().slice(0, 8), step: "places", kind, variantId: variant?.id };
+    const step = !kind && !variant ? "barriers" : kind === "cleaning" || kind === "entrance_pass" && !variant ? "buildings" : "places";
+    state.application_form = { token: crypto.randomUUID().slice(0, 8), step, kind, variantId: variant?.id };
     delete state.application_id;
     delete state.application_action;
   }
@@ -222,7 +230,9 @@ export async function applicationStep(
     const row = await requireGateCard(deps.db, actor, commandId(arg), { write: true });
     if (row.state !== "draft") throw new ApiError("INVALID_TRANSITION");
     state.application_form = {
-      token: crypto.randomUUID().slice(0, 8), step: "places",
+      token: crypto.randomUUID().slice(0, 8),
+      step: row.kind === "gate_opening" && !row.variant_id ? "barriers"
+        : row.kind === "cleaning" || row.kind === "entrance_pass" && !row.variant_id ? "buildings" : "places",
       kind: row.kind === "gate_opening" ? undefined : passKind(row.kind), variantId: row.variant_id ?? undefined, edit: { id: row.id, version: row.version },
     };
     delete state.application_id;
@@ -231,9 +241,10 @@ export async function applicationStep(
   const form = state.application_form as Form | undefined;
   if (!form) return { text: t("list"), buttons: [back()] };
   const variant = await loadVariant(deps.db, actor, form.variantId, form.kind ?? "gate_opening");
-  const choices = async (step: "places" | "barriers" | "recipients"): Promise<Choice[]> => {
-    if (step === "recipients" && form.kind && form.place) {
-      const recipients = await listPassRecipients(deps.db, actor, form.place, form.kind);
+  const choices = async (step: "places" | "barriers" | "recipients" | "buildings"): Promise<Choice[]> => {
+    if (step === "buildings") return listPassBuildings(deps.db, actor, form.kind === "cleaning" ? "cleaning" : "entrance_pass");
+    if (step === "recipients" && form.kind && (form.building || form.place)) {
+      const recipients = await listPassRecipients(deps.db, actor, (form.building || form.place)!, form.kind, !!form.building);
       return recipients.map(person => ({ id: person.id, label: person.id === actor.person.id
         ? b("self", "/applications").text : person.full_name }));
     }
@@ -252,6 +263,8 @@ export async function applicationStep(
     const draft = form!.kind
       ? await createPassDraft(deps, actor!, {
           ...custom, kind: form!.kind, premises_id: form!.place, recipient_person_id: form!.recipient,
+          target_building_id: form!.building, barrier_id: form!.barrier,
+          ...(form!.kind === "cleaning" ? { applicant_comment: form!.comment } : {}),
           entrance: form!.entrance, plate_number: form!.plate,
         }, `pass-bot:draft:${telegramId}:${form!.token}`, form!.edit)
       : await createGateDraft(deps, actor!, {
@@ -263,7 +276,7 @@ export async function applicationStep(
   }
   async function prompt(at = 0): Promise<BotReply> {
     await save();
-    if (form!.step === "places" || form!.step === "barriers" || form!.step === "recipients") {
+    if (form!.step === "places" || form!.step === "barriers" || form!.step === "recipients" || form!.step === "buildings") {
       const items = await choices(form!.step);
       if (!items.length) return { text: t("unavailable"), buttons: [back()] };
       return { text: t(variant && form!.step === "barriers" ? "choose_barrier" : form!.step), buttons: [
@@ -282,16 +295,20 @@ export async function applicationStep(
     if (arg === "start" || arg === "variant") return prompt();
     if (arg !== form.token) throw new ApiError("INVALID_TRANSITION");
     if (action === "page") return prompt(offset(index));
-    if (action === "pick" && (form.step === "places" || form.step === "barriers" || form.step === "recipients")) {
+    if (action === "pick" && (form.step === "places" || form.step === "barriers" || form.step === "recipients" || form.step === "buildings")) {
       const selected = (await choices(form.step)).find(item => item.id === index);
       if (!selected) throw new ApiError("VALIDATION_FAILED");
       if (form.step === "places") {
         form.place = selected.id;
-        form.step = form.kind === "parking_access" ? "plate" : form.kind ? "recipients" : "barriers";
+        form.step = form.kind ? "recipients" : "barriers";
+      } else if (form.step === "buildings") {
+        form.building = selected.id;
+        form.step = form.kind === "cleaning" ? "description" : "recipients";
       } else if (form.step === "recipients") {
         form.recipient = selected.id;
-        form.step = "plate";
+        form.step = form.kind === "permanent_vehicle" && !variant ? "barriers" : "plate";
         if (form.kind === "entrance_pass") {
+          if (form.building) return finish();
           const places = await listPassPremises(deps.db, actor, form.kind);
           const entrance = places.find(place => place.id === form.place)?.entrance;
           if (entrance !== null && entrance !== undefined) return finish();
@@ -330,6 +347,10 @@ export async function applicationStep(
   const typed = !!command && !command.startsWith("/");
   if (form.step === "track" && (skipped || typed)) {
     form.track = skipped ? undefined : input.trim();
+    return finish();
+  }
+  if (form.step === "description" && typed) {
+    form.comment = input.trim();
     return finish();
   }
   if (form.step === "comment" && (skipped || typed)) {
