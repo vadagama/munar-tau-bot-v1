@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
-import { apiFetch } from "../../admin/src/lib/api";
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
+import { ArrowLeft, CarFront, ChevronRight, Clock, DoorOpen, Fence, ParkingSquare, Sparkles } from "lucide-react";
+import { residentDate } from "./record-date";
+import { apiFetch } from "./api";
 import type { ApplicationVariant } from "../../core/src/domains/access-applications/settings-catalog";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
@@ -26,7 +28,7 @@ const actions: Record<string, Display> = {
   confirm: ["Подтвердить результат", "Нәтижені растау"], return: ["Вернуть на доработку", "Пысықтауға қайтару"],
   cancel: ["Отменить заявку", "Өтінімнен бас тарту"], request_cancel: ["Запросить отмену", "Бас тартуды сұрау"],
 };
-type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null };
+type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null; created_at?: string; plate_number?: string | null };
 interface Detail extends Item {
   target_building_id?: string | null; target_building_name?: string | null;
   variant_id?: string | null; applicant_comment?: string | null;
@@ -59,13 +61,16 @@ function localDateTime(value: string) {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
-export function ResidentApplications({ lang }: { lang: Lang }) {
+export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; initialRoute?: string }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
   const [archive, setArchive] = useState(false);
   const [queue, setQueue] = useState<{ items: Item[]; has_more: boolean }>();
-  const [id, setId] = useState<string>();
+  const [id, setId] = useState(() => initialRoute.match(/^#applications\/([a-f0-9-]{36})$/i)?.[1]);
   const [card, setCard] = useState<Detail>();
-  const [editor, setEditor] = useState<"new" | Detail>();
+  const selection = initialRoute.match(/^#applications\/new\/([a-z_]+)(?:\/([a-f0-9-]{36}))?$/i);
+  const selectedKind = selection?.[1] && Object.hasOwn(kinds, selection[1]) ? selection[1] as Kind : undefined;
+  const choosing = initialRoute === "#applications/new";
+  const [editor, setEditor] = useState<Detail>();
   const [version, refresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,14 +86,14 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
     return value;
   }
   useEffect(() => {
-    if (id || editor) return;
+    if (id || editor || choosing || selectedKind) return;
     let current = true;
     setQueue(undefined);
     void apiFetch<{ items: Item[]; has_more: boolean }>(base, { query: { archive: String(archive) } })
       .then(data => { if (current) setQueue(data); })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
-  }, [archive, id, editor, version]);
+  }, [archive, id, editor, version, choosing, selectedKind]);
   useEffect(() => {
     if (!id || editor) return;
     let current = true;
@@ -97,9 +102,10 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
     }).catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
   }, [id, editor, version]);
-  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action);
+  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action && !choosing && !selectedKind);
 
   function open(itemId?: string) {
+    window.location.hash = itemId ? `#applications/${itemId}` : "#applications";
     setId(itemId); setCard(undefined); setEditor(undefined);
     setError(""); setAction(""); setBody(""); setFileUrl(""); setUpload(undefined);
   }
@@ -148,8 +154,9 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       setUpload(undefined);
     });
   }
-  if (editor) return <ApplicationEditor lang={lang} draft={editor === "new" ? undefined : editor}
-    onBack={() => setEditor(undefined)} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
+  if (choosing) return <ApplicationKinds lang={lang} />;
+  if (editor || selectedKind) return <ApplicationEditor lang={lang} draft={editor} initialKind={selectedKind} initialVariant={selection?.[2]}
+    onBack={() => { setEditor(undefined); if (selectedKind) window.location.hash = "#applications/new"; }} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
   return <main>
     <h1>{card?.number ?? (id ? say("Заявка", "Кіру өтінімі") : say("Мои заявки", "Менің кіру өтінімдерім"))}</h1>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -212,7 +219,7 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       </CardContent></Card>}
     </> : <>
       <div className="actions">
-        <Button onClick={() => { setError(""); setEditor("new"); }}>{say("Новая заявка", "Жаңа кіру өтінімі")}</Button>
+        <Button onClick={() => { setError(""); window.location.hash = "#applications/new"; }}>{say("Новая заявка", "Жаңа кіру өтінімі")}</Button>
         <Button variant="outline" aria-pressed={archive} onClick={() => { setError(""); setArchive(v => !v); }}>
           {archive ? say("Показать активные", "Белсенділерін көрсету") : say("Архив", "Мұрағат")}
         </Button>
@@ -220,9 +227,14 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       {!queue && !error && <LoadingPlaceholder label={say("Загрузка заявок", "Өтінімдер жүктелуде")} />}
       {queue?.items.length === 0 && <p>{say("Заявок пока нет.", "Әзірге кіру өтінімдері жоқ.")}</p>}
       {error && <Button variant="outline" onClick={() => { setError(""); refresh(v => v + 1); }}>{say("Повторить", "Қайталау")}</Button>}
-      <ul>{queue?.items.map(item => <li key={item.id}><Button variant="outline" onClick={() => open(item.id)}>
-        {item.number ?? display(lang, states.draft!)} · {item.variant_name ?? display(lang, kinds[item.kind])} · {display(lang, states[item.state] ?? [item.state, item.state])}
-      </Button></li>)}</ul>
+      <ul>{queue?.items.map(item => <li key={item.id}><a className="resident-record" href={`#applications/${item.id}`}>
+        <p>{item.number ?? display(lang, states.draft!)}{item.plate_number && ` · ${item.plate_number}`}</p>
+        <h2>{item.variant_name ?? display(lang, kinds[item.kind])}</h2>
+        {item.created_at && <p className="resident-record-time"><Clock size={16} aria-hidden="true" />
+          <time dateTime={item.created_at}>{residentDate(item.created_at, lang === "kk")}</time></p>}
+        <Badge variant="info-light">{display(lang, states[item.state] ?? [item.state, item.state])}</Badge>
+        <ChevronRight className="resident-record-arrow" size={19} aria-hidden="true" />
+      </a></li>)}</ul>
       {queue?.has_more && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
         const result = await apiFetch<typeof queue>(base, { query: { archive: String(archive), offset: String(queue.items.length) } });
         if (result) setQueue({ ...result, items: [...queue.items, ...result.items] });
@@ -231,12 +243,46 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
   </main>;
 }
 
-function ApplicationEditor({ lang, draft, onBack, onSave }: {
-  lang: Lang; draft?: Detail; onBack: () => void; onSave: (id: string) => void;
+const kindIcons = { gate_opening: Fence, permanent_vehicle: CarFront, parking_access: ParkingSquare, entrance_pass: DoorOpen, cleaning: Sparkles };
+
+function ApplicationKinds({ lang }: { lang: Lang }) {
+  const say = (ru: string, kk: string) => display(lang, [ru, kk]);
+  const [context, setContext] = useState<Context>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    void apiFetch<Context>(`${base}/context`).then(value => { if (current) setContext(value); })
+      .catch((cause: Error) => { if (current) setError(cause.message); });
+    return () => { current = false; };
+  }, []);
+  const options = [
+    ...(context?.kinds ?? []).map(kind => ({ kind, label: context?.names?.[kind] ?? display(lang, kinds[kind]), id: "" })),
+    ...(context?.variants ?? []).map(item => ({ kind: item.kind, label: item.name, id: item.id })),
+  ];
+  return <main>
+    <a className="resident-back" href="#applications"><ArrowLeft size={18} aria-hidden="true" />{say("Назад", "Артқа")}</a>
+    <h1>{say("Новая заявка", "Жаңа өтінім")}</h1>
+    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {!context && !error && <LoadingPlaceholder label={say("Загрузка видов заявок", "Өтінім түрлері жүктелуде")} />}
+    {context && <Card><CardContent className="resident-kind-picker">
+      <h2>{say("Вид заявки", "Өтінім түрі")}</h2>
+      <div className="resident-kind-grid">{options.map(({ kind, label, id }) => {
+        const Icon = kindIcons[kind];
+        return <a className="resident-kind" key={id || kind} href={`#applications/new/${kind}${id ? `/${id}` : ""}`}>
+          <span className="resident-shortcut-icon"><Icon size={21} aria-hidden="true" /></span>
+          <ChevronRight className="resident-kind-arrow" size={18} aria-hidden="true" /><strong>{label}</strong>
+        </a>;
+      })}</div>
+    </CardContent></Card>}
+  </main>;
+}
+
+function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, onSave }: {
+  lang: Lang; draft?: Detail; initialKind?: Kind; initialVariant?: string; onBack: () => void; onSave: (id: string) => void;
 }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
-  const [kind, setKind] = useState<Kind>(draft?.kind ?? "gate_opening");
-  const [variantId, setVariantId] = useState(draft?.variant_id ?? "");
+  const kind = draft?.kind ?? initialKind ?? "gate_opening";
+  const variantId = draft?.variant_id ?? initialVariant ?? "";
   const [comment, setComment] = useState(draft?.applicant_comment ?? "");
   const [premises, setPremises] = useState(draft?.premises_id ?? "");
   const [building, setBuilding] = useState(draft?.target_building_id ?? "");
@@ -280,7 +326,7 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
       ...(kind === "gate_opening" ? { arrival_mode: scheduled ? "scheduled" : "on_arrival",
         expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
       ...(kind !== "entrance_pass" && kind !== "cleaning" ? { plate_number: plate.trim() }
-        : variantId && kind === "entrance_pass" ? { entrance: entrance.trim() } : {}),
+        : variantId && kind === "entrance_pass" ? { entrance: String(context.premises.find(item => item.id === premises)?.entrance ?? entrance.trim()) } : {}),
       ...(kind !== "gate_opening" && kind !== "cleaning" ? { recipient_person_id: recipient || context.self_id } : {}),
     };
     const fingerprint = JSON.stringify(fields);
@@ -295,21 +341,10 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   }
   const knownEntrance = context?.premises.find(item => item.id === premises)?.entrance;
   return <main>
-    <h1>{draft ? say("Изменить черновик", "Нобайды өзгерту") : say("Новая заявка", "Жаңа кіру өтінімі")}</h1>
+    <h1>{draft ? say("Изменить черновик", "Нобайды өзгерту") : say("Параметры заявки", "Өтінім параметрлері")}</h1>
+    <p>{variant?.name ?? context?.names?.[kind] ?? display(lang, kinds[kind])}</p>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     <form className="resident-app-stack" onSubmit={event => void save(event)}>
-      <label>{say("Вид заявки", "Өтінім түрі")}
-        <select value={variantId || kind} disabled={busy || !!draft} onChange={event => {
-          const selected = variants.find(item => item.id === event.target.value);
-          setKind(selected?.kind ?? event.target.value as Kind);
-          setVariantId(selected?.id ?? "");
-          setPremises(""); setBuilding(""); setRecipient(""); setEntrance(""); setBarrier(""); setTrack(""); setComment("");
-        }}>
-          {[...new Set(context?.kinds ?? [kind])].map(value => <option key={value} value={value}>{context?.names?.[value] ?? display(lang, kinds[value])}</option>)}
-          {variants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          {variantId && !variant && draft?.variant_name && <option value={variantId}>{draft.variant_name}</option>}
-        </select>
-      </label>
       {usesPremises && <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
         <select value={premises} required disabled={busy} onChange={event => { setPremises(event.target.value); setRecipient(""); }}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>

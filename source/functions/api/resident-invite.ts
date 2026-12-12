@@ -13,8 +13,7 @@ import { consent, personalFields } from "./resident-premises-input.ts";
 import { PREMISES_PATH, transactionDeps } from "./resident-premises.ts";
 import {
   limitResidentRegistration,
-  residentRegistrationActor,
-  verifiedResidentIdentity,
+  type ResidentIdentity,
 } from "./resident-registration-auth.ts";
 
 export const INVITE_PREVIEW = PREMISES_PATH + "/invites/preview";
@@ -52,29 +51,21 @@ export async function handleResidentInvite(
   request: Request,
   origin: string | undefined,
   deps: ApiDeps,
-  sub: string,
-  sessionId: string,
+  auth: ResidentIdentity,
   preview: boolean,
 ) {
-  const verified = await verifiedResidentIdentity(deps.db, sub, sessionId);
+  const verified = await auth.identify(deps.db);
   await limitResidentRegistration(deps.db, verified.telegram_id);
   const body = await readJsonBody(request);
   const token = invitationToken(body.link, deps.residentBotUsername);
   const result = await databaseValidation(() =>
     deps.db.transaction(async (exec) => {
       await lockAudience(exec);
-      const identity = await verifiedResidentIdentity(exec, sub, sessionId);
+      const identity = await auth.identify(exec);
       if (identity.telegram_id !== verified.telegram_id) {
         throw new ApiError("UNAUTHENTICATED");
       }
-      const actor = await residentRegistrationActor(
-        deps,
-        exec,
-        identity,
-        sub,
-        sessionId,
-        "POST",
-      );
+      const actor = await auth.resolveActor(exec, identity, "POST");
       const [invite] = await exec.query<{
         status: string;
         used_by_profile: string | null;
@@ -121,7 +112,7 @@ export async function handleResidentInvite(
         await acceptInviteForNewTelegram(domain, identity.telegram_id, token, {
           ...personalFields(body),
           consent: true,
-        }, { consent: agreement, supabaseUserId: sub });
+        }, { consent: agreement, supabaseUserId: auth.supabaseUserId });
       }
       return { state: "accepted" };
     })

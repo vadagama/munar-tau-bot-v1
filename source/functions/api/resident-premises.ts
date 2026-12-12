@@ -164,6 +164,20 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
     );
     return { body: { premises, applications } };
   }),
+  residentRoute("GET", "/numbers", async (ctx) => {
+    const building = uuid(ctx.url.searchParams.get("building_id"));
+    const kind = ctx.url.searchParams.get("kind");
+    if (!kind || !(PREMISES_KINDS as readonly string[]).includes(kind)) throw new ApiError("VALIDATION_FAILED");
+    const [personId, isTest] = ownerParams(ctx);
+    const items = await ctx.deps.db.query<{ number: string }>(
+      `select distinct p.number from premises p
+        where p.building_id=$1 and p.kind=$2 and p.is_test=$3 and p.status='active'
+          and not exists (select 1 from connection c where c.premises_id=p.id and c.person_id=$4 and c.status='active')
+        order by p.number`,
+      [building, kind, isTest, personId],
+    );
+    return { body: { items: items.map(({ number }) => number) } };
+  }),
   residentRoute("GET", "/options", async (ctx) => {
     const params = ownerParams(ctx);
     const [suggestions, buildings] = await Promise.all([

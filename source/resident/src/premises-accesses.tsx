@@ -1,6 +1,7 @@
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label, Textarea } from "@munar/ui";
+import { Link2, MailPlus } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { apiFetch } from "../../admin/src/lib/api";
+import { apiFetch } from "./api";
 import { label, roleLabels } from "../../core/src/locales/registry";
 import { address, path, type Lang, type Premises } from "./premises-model";
 
@@ -11,8 +12,8 @@ interface Candidate { id: string; full_name: string }
 interface Accesses { rooms: Premises[]; connections: Connection[]; invitations: Invitation[]; candidates: Candidate[]; reviews: Review[] }
 type Action = { kind: "bind" } | { kind: "dispute"; link: Connection } | { kind: "revoke"; link: Connection } | { kind: "decision"; review: Review; decision: "approve" | "reject" | "dispute" };
 
-export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
-  lang: Lang; reviewId?: string; onClose: () => void; openReview: (id: string) => void;
+export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, openReview }: {
+  lang: Lang; reviewId?: string; embedded?: boolean; onClose: () => void; openReview: (id: string) => void;
 }) {
   const kk = lang === "kk";
   const [data, setData] = useState<Accesses | null>(null);
@@ -48,7 +49,7 @@ export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
 
   useEffect(() => {
     let current = true;
-    heading.current?.focus();
+    if (!embedded) heading.current?.focus();
     void load(() => current);
     return () => { current = false; };
   }, []);
@@ -105,13 +106,15 @@ export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
     }
   }
 
-  return <main><h1 tabIndex={-1} ref={heading}>{reviewId
+  const Wrapper = embedded ? "section" : "main";
+  return <Wrapper className={embedded ? "resident-accesses" : undefined}>{embedded ?
+    <h2>{kk ? "Тұрғындардың қолжетімділігі" : "Доступы жильцов"}</h2> : <><h1 tabIndex={-1} ref={heading}>{reviewId
     ? (kk ? "Үй-жай сауалнамасы" : "Анкета помещения")
     : (kk ? "Қолжетімділік" : "Доступы")}</h1>
     <div className="actions">
       <Button variant="outline" disabled={busy} onClick={onClose}>{kk ? "Артқа" : "Назад"}</Button>
       <Button variant="outline" disabled={busy || Boolean(action)} onClick={() => void load()}>{kk ? "Жаңарту" : "Обновить"}</Button>
-    </div>
+    </div></>}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <p role="status">{notice}</p>}
     {!data && !review && !error && <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>}
@@ -128,7 +131,7 @@ export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
       </div>
     </CardContent></Card>}
     {!action && data && <>
-      <div className="actions">
+      <div className="actions resident-accesses-actions">
         {data.rooms.length > 0 && <Button disabled={busy} onClick={async () => {
           setBusy(true); setError("");
           try {
@@ -137,9 +140,9 @@ export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
             await load();
           } catch { setError(generic); }
           finally { setBusy(false); }
-        }}>{kk ? "Тұрғынды шақыру" : "Пригласить жильца"}</Button>}
-        {data.candidates.length > 0 && <Button variant="outline" disabled={busy} onClick={() => begin({ kind: "bind" })}>
-          {kk ? "Тұрғынды үй-жайға байланыстыру" : "Привязать жильца"}
+        }}><MailPlus size={17} aria-hidden="true" />{kk ? "Тұрғынды шақыру" : "Пригласить жильца"}</Button>}
+        {data.candidates.length > 0 && <Button disabled={busy} onClick={() => begin({ kind: "bind" })}>
+          <Link2 size={17} aria-hidden="true" />{kk ? "Үй-жайға байланыстыру" : "Привязать к помещению"}
         </Button>}
       </div>
       {!data.rooms.length && <p>{kk ? "Сізде меншік иесі ретінде расталған үй-жай жоқ." : "У вас нет помещения с подтверждённой ролью собственника."}</p>}
@@ -222,5 +225,5 @@ export function PremisesAccesses({ lang, reviewId, onClose, openReview }: {
         <Button type="button" variant="outline" disabled={busy} onClick={() => setAction(null)}>{kk ? "Бас тарту" : "Отмена"}</Button>
       </div>
     </form></CardContent></Card>}
-  </main>;
+  </Wrapper>;
 }

@@ -859,7 +859,7 @@ export async function acceptInviteForNewTelegram(
   telegramId: string,
   token: string,
   input: Row,
-  options?: { consent: RegistrationConsent; supabaseUserId: string },
+  options?: { consent: RegistrationConsent; supabaseUserId?: string },
 ): Promise<Row> {
   if (input.consent !== true)
     throw new ApiError("VALIDATION_FAILED", "Требуется согласие");

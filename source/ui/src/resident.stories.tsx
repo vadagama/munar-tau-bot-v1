@@ -18,9 +18,10 @@ export const Registered: StoryObj = {
 function DraftForm({ kk }: { kk: boolean }) {
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
+  const [kind, setKind] = useState("request");
   return <main lang={kk ? "kk" : "ru"}><h1>{kk ? "Жаңа өтініш" : "Новое обращение"}</h1><ResidentRequestForm kk={kk} busy={false} location={location} description={description}
-    setLocation={setLocation} setDescription={setDescription} onChange={() => {}}
-    onCancel={() => { setLocation(""); setDescription(""); }} onSubmit={event => event.preventDefault()} /></main>;
+    setLocation={setLocation} setDescription={setDescription} kind={kind} setKind={setKind} onDraft={() => {}} onChange={() => {}}
+    onCancel={() => { setLocation(""); setDescription(""); setKind("request"); }} onSubmit={event => event.preventDefault()} /></main>;
 }
 export const Create: StoryObj = {
   name: "Новое обращение",

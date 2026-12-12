@@ -1,10 +1,27 @@
+import { useEffect, useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ResidentApplications } from "../../../resident/src/access-applications";
 import { apiFetch } from "../lib/api";
 
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+  vi.clearAllMocks();
+});
+
+function ApplicationsRoute() {
+  const [route, setRoute] = useState(window.location.hash);
+  useEffect(() => {
+    const update = () => setRoute(window.location.hash);
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  return <ResidentApplications key={route} initialRoute={route} lang="ru" />;
+}
+
+const exampleId = "56565656-5656-4656-8656-565656565656";
 
 it("показывает свой вид и отправляет обязательный комментарий для его базового сценария", async () => {
   const id = "44444444-4444-4444-8444-444444444444";
@@ -19,10 +36,9 @@ it("показывает свой вид и отправляет обязате�
     if (path.endsWith("/saved")) return { kind: "parking_access", state: "draft", files: [], messages: [], actions: [] };
     return { items: [], has_more: false };
   });
-  render(<ResidentApplications lang="ru" />);
+  render(<ApplicationsRoute />);
   fireEvent.click(screen.getByRole("button", { name: "Новая заявка" }));
-  await screen.findByRole("option", { name: "Гостевой паркинг" });
-  fireEvent.change(screen.getByLabelText("Вид заявки"), { target: { value: id } });
+  fireEvent.click(await screen.findByRole("link", { name: "Гостевой паркинг" }));
   await screen.findByRole("option", { name: "Место 17" });
   fireEvent.change(screen.getByLabelText("Парковочное место"), { target: { value: "space" } });
   fireEvent.change(screen.getByLabelText("Госномер"), { target: { value: "123 ABC 02" } });
@@ -39,38 +55,38 @@ it("показывает свой вид и отправляет обязате�
 });
 
 it("ZAY-01: клиент открывает заявку из бота с тем же номером и результатом", async () => {
-  const item = { id: "shared", number: "ТЗА-26-00001", state: "awaiting_confirmation", kind: "entrance_pass" };
+  const item = { id: exampleId, number: "ТЗА-26-00001", state: "awaiting_confirmation", kind: "entrance_pass" };
   vi.mocked(apiFetch).mockImplementation(async (path) => {
-    if (path.endsWith("/shared")) return {
+    if (path.endsWith(`/${exampleId}`)) return {
       ...item, version: 3, recipient_name: "Алия", entrance: "1", files: [],
       actions: ["confirm", "return"], messages: [{ id: "result", author_name: "ОСИ", text: "Пропуск готов." }],
     };
     return { items: [item], has_more: false };
   });
-  render(<ResidentApplications lang="ru" />);
-  fireEvent.click(await screen.findByRole("button", { name: /ТЗА-26-00001/ }));
+  render(<ApplicationsRoute />);
+  fireEvent.click(await screen.findByRole("link", { name: /ТЗА-26-00001/ }));
   expect(await screen.findByRole("heading", { name: "ТЗА-26-00001" })).toBeInTheDocument();
   expect(screen.getByText("Пропуск готов.")).toBeInTheDocument();
   expect(screen.getByRole("option", { name: "Подтвердить результат" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Действие"), { target: { value: "confirm" } });
   fireEvent.click(screen.getByRole("button", { name: "Подтвердить результат" }));
-  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/resident/access-applications/shared/actions",
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/actions`,
     expect.objectContaining({ method: "POST", body: { action: "confirm", expected_version: 3, text: "" } })));
 });
 
 it("ZAY-02: клиент загружает фотографию к общему черновику до отправки пропуска", async () => {
-  const app = { id: "draft", state: "draft", kind: "entrance_pass", version: 1 };
+  const app = { id: exampleId, state: "draft", kind: "entrance_pass", version: 1 };
   let complete = false;
   vi.mocked(apiFetch).mockImplementation(async path => {
     if (path === "/v1/files/upload-url") return { attachment_id: "photo" };
     if (path === "/v1/files/photo/complete") { complete = true; return {}; }
-    if (path === "/v1/resident/access-applications/draft") return {
+    if (path === `/v1/resident/access-applications/${exampleId}`) return {
       ...app, actions: [], messages: [], files: complete ? [{ id: "photo", filename: "photo.png", status: "complete" }] : [],
     };
     return { items: [app], has_more: false };
   });
-  render(<ResidentApplications lang="ru" />);
-  fireEvent.click(await screen.findByRole("button", { name: /Черновик/ }));
+  render(<ApplicationsRoute />);
+  fireEvent.click(await screen.findByRole("link", { name: /Черновик/ }));
   expect(await screen.findByRole("button", { name: "Отправить заявку" })).toBeDisabled();
   const file = new File(["mock"], "photo.png", { type: "image/png" });
   fireEvent.change(screen.getByLabelText("Фотография получателя"), { target: { files: [file] } });
@@ -92,10 +108,9 @@ it("подаёт клининг с выбранным зданием и опис
     };
     return { items: [], has_more: false };
   });
-  render(<ResidentApplications lang="ru" />);
+  render(<ApplicationsRoute />);
   fireEvent.click(screen.getByRole("button", { name: "Новая заявка" }));
-  await screen.findByRole("option", { name: "Клининг" });
-  fireEvent.change(screen.getByLabelText("Вид заявки"), { target: { value: "cleaning" } });
+  fireEvent.click(await screen.findByRole("link", { name: "Клининг" }));
   await screen.findByRole("option", { name: "Дом 7" });
   fireEvent.change(screen.getByLabelText("Здание"), { target: { value: "building" } });
   fireEvent.change(screen.getByLabelText("Описание"), { target: { value: "Вымыть пол на третьем этаже" } });

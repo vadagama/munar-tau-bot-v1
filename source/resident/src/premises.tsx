@@ -1,6 +1,7 @@
 import { Alert, AlertDescription, Button, Card, CardContent } from "@munar/ui";
+import { ArrowLeft, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, ApiClientError } from "../../admin/src/lib/api";
+import { apiFetch, ApiClientError } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 import { PremisesAccesses } from "./premises-accesses";
 import { PremisesApplication } from "./premises-application";
@@ -14,7 +15,8 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
   useEffect(() => {
     const update = () => setRoute(window.location.hash);
     window.addEventListener("popstate", update);
-    return () => window.removeEventListener("popstate", update);
+    window.addEventListener("hashchange", update);
+    return () => { window.removeEventListener("popstate", update); window.removeEventListener("hashchange", update); };
   }, []);
   function open(segment: string) {
     const hash = `#premises/${segment}`;
@@ -64,14 +66,13 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
     dateStyle: "medium", timeZone: "Asia/Almaty",
   });
   return <main>
-    <h1 ref={heading} tabIndex={-1}>{kk ? "Менің үй-жайларым" : "Мои помещения"}</h1>
-    <div className="actions">
-      <Button onClick={() => open("add")}>{kk ? "Үй-жай қосу" : "Добавить помещение"}</Button>
-      {overview?.premises.some(room => room.role === "owner") && <Button variant="outline" onClick={() => open("accesses")}>
-        {kk ? "Қолжетімділік" : "Доступы"}
-      </Button>}
-      <Button variant="outline" onClick={onAcceptInvite}>{kk ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
-      <Button variant="outline" onClick={() => void refresh()}>{kk ? "Жаңарту" : "Обновить"}</Button>
+    <a className="resident-back" href="#profile"><ArrowLeft size={18} aria-hidden="true" />{kk ? "Артқа" : "Назад"}</a>
+    <div className="resident-page-heading">
+      <div>
+        <h1 ref={heading} tabIndex={-1}>{kk ? "Менің үй-жайларым" : "Мои помещения"}</h1>
+        <p>{kk ? "Расталған үй-жайлар және тексерістегі өтінімдер" : "Подтверждённые помещения и анкеты на проверке"}</p>
+      </div>
+      <Button onClick={() => open("add")}><Plus size={17} aria-hidden="true" />{kk ? "Үй-жай қосу" : "Добавить помещение"}</Button>
     </div>
     {error && <Alert variant="destructive"><AlertDescription>
       {kk ? "Деректерді жүктеу мүмкін болмады. Қайта көріңіз." : "Не удалось загрузить данные. Повторите попытку."}
@@ -95,5 +96,8 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
         </>}
       </CardContent></Card>
     </li>)}</ul>}
+    {overview?.premises.some(room => room.role === "owner") &&
+      <PremisesAccesses embedded lang={lang} onClose={close} openReview={id => open(`reviews/${id}`)} />}
+    <div className="actions"><Button variant="outline" onClick={onAcceptInvite}>{kk ? "Шақыруды қабылдау" : "Принять приглашение"}</Button></div>
   </main>;
 }
