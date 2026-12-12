@@ -118,6 +118,15 @@ it(
  },
   15000,
 );
+it("показывает новые сообщения жителю над старыми", async () => {
+  const row = setup(true);
+  row.messages.push({ id: "latest", channel: "resident", text: "Новый ответ", created_at: "2026-10-17T00:01:00Z" });
+  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await findButton("З-26-00001"));
+  const thread = within(await screen.findByRole("region", { name: "Переписка" }));
+  expect(thread.getAllByRole("listitem")[0]).toHaveTextContent("Новый ответ");
+});
+
 it("служебный канал явно помечен перед отправкой", async () => {
   setup(true);
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RequestsPage /></MemoryRouter>);
@@ -721,7 +730,7 @@ it("объединяет переходы обращения и отчёт за�
   fireEvent.click(await findButton("З-26-00001"));
   const timeline = within(await screen.findByRole("region", { name: "Хронология обращения" }));
   expect(timeline.getAllByRole("heading", { level: 5 }).map(heading => heading.textContent)).toEqual([
-    "Обращение сформировано", "Задание сформировано", "Запрошено уточнение", "Отчёт сформирован · версия 1",
+    "Отчёт сформирован · версия 1", "Запрошено уточнение", "Задание сформировано", "Обращение сформировано",
   ]);
   expect(timeline.getByText(/Нужно уточнение$/)).toBeInTheDocument();
   expect(timeline.getByText(/ЗД-42 · Принято администратором$/)).toBeInTheDocument();

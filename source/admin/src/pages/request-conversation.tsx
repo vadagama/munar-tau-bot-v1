@@ -146,7 +146,7 @@ export function useRequestConversation(
       locale={{ emptyText: "В этом канале пока нет сообщений" }}
       dataSource={((card.messages as Row[] | undefined) ?? []).filter((m) =>
         m.channel === channel
-      )}
+      ).reverse()}
       renderItem={(m) => (
         <List.Item
           key={String(m.id)}
