@@ -1,0 +1,48 @@
+.cabinet-appearance-fields {
+  display: grid;
+  gap: 1.5rem;
+  max-inline-size: 46rem;
+}
+
+.cabinet-appearance-fields fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.cabinet-appearance-fields legend { padding: 0; margin-block-end: 0.55rem; font-weight: 700; }
+.cabinet-appearance-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr)); gap: 0.65rem; }
+
+.cabinet-appearance-options label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.cabinet-appearance-options label:hover { border-color: var(--ring); }
+.cabinet-appearance-options label:has(input:checked) { border-color: var(--primary); background: var(--accent); }
+.cabinet-appearance-options label:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cabinet-appearance-options :disabled { cursor: default; }
+
+.cabinet-appearance-option-name { display: flex; align-items: flex-start; gap: 0.4rem; padding: 0.15rem 0.3rem 0.3rem; }
+.cabinet-appearance-option-name input { flex: none; margin: 0.24em 0 0; accent-color: var(--primary); }
+
+.cabinet-appearance-swatch,
+.cabinet-appearance-thumbnail { display: grid; place-items: center; border-radius: var(--radius); overflow: hidden; }
+
+.cabinet-appearance-swatch {
+  block-size: 2.25rem;
+  background: radial-gradient(ellipse at 12% 0%, var(--cabinet-nav-light), transparent 65%),
+    linear-gradient(140deg, var(--cabinet-nav-mid), var(--cabinet-nav-shadow));
+}
+
+.cabinet-appearance-thumbnail { position: relative; block-size: 4.75rem; color: var(--muted-foreground); background: var(--muted); }
+.cabinet-appearance-thumbnail img { position: absolute; inset: 0; display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center bottom; }
+
+.cabinet-appearance-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-block-start: 1rem; }

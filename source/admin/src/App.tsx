@@ -6,6 +6,7 @@ import { EstateMapPage } from "./pages/estate-map/estate-map";
 import { RegistryPhasesPage } from "./pages/registry-phases";
 import { StaffPage } from "./pages/staff";
 import { DocumentsPage } from "./pages/documents";
+import { AppearanceSettingsPage } from "./pages/appearance-settings";
 import { RequestSettingsPage } from "./pages/request-settings";
 import { TaskToolsPage } from "./pages/task-tools";
 import { TemplatesPage } from "./pages/templates";
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/notifications" element={<Navigate to="/notifications/preferences" replace />} />
               <Route path="/notifications/preferences" element={<NotificationsPage key="preferences" section="preferences" />} />
               <Route path="/notifications/failures" element={<NotificationsPage key="failures" section="failures" />} />
+              <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
               <Route path="/settings/requests" element={<RequestSettingsPage />} />
               <Route path="/settings/access-applications" element={<AccessApplicationSettingsPage />} />
               <Route path="/settings/assistant" element={<AssistantSettingsPage />} />

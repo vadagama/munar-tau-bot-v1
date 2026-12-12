@@ -2,7 +2,15 @@
 .home-header-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .home-widget { min-width: 0; }
 .home-widget [data-slot=card-title] { white-space: normal; padding-block: 12px; }
-.home-widget--dragging { opacity: .5; }
+.home-grid[data-dragging] { cursor: grabbing; }
+.home-grid[data-dragging] .home-widget { min-height: 0; overflow: clip; }
+.home-widget[data-drag-source] > [data-slot=card] { opacity: .55; }
+.home-widget[data-drop-preview] {
+  border: 2px dashed var(--ring);
+  border-radius: var(--radius-xl);
+  background: var(--accent);
+}
+.home-widget[data-drop-preview] > [data-slot=card] { opacity: 0; pointer-events: none; }
 .home-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .home-drag { cursor: grab; padding: 8px; touch-action: none; user-select: none; }
 .home-chart { width: 100%; }
