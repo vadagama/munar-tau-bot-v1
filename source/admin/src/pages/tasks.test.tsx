@@ -898,10 +898,12 @@ it("карточка-страница задания восстанавлива�
 
 it("создаёт задание по инструкции и скрывает дополнительные поля", async () => {
   roleHarness.roles = ["chairman"];
+  let resolveAssignees!: (value: { items: { id: string; full_name: string }[] }) => void;
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === "/v1/requests") {
       return { items: [{ id: "r", number: "ОБ-12", description: "Протечка", state: "new", can_manage: true }] };
     }
+    if (path === "/v1/requests/r/task-assignees") return new Promise(resolve => { resolveAssignees = resolve; });
     if (path === "/v1/tasks" && options?.method === "POST") return task;
     if (path === "/v1/tasks/t") return task;
     return { items: [] };
@@ -921,8 +923,20 @@ it("создаёт задание по инструкции и скрывает 
     expect(form.queryByText(hidden, { exact: true })).not.toBeInTheDocument();
   }
 
+  const assignee = form.getByRole("combobox", { name: "Исполнитель" });
+  expect(form.getByText("Сначала выберите обращение или общую работу")).toBeInTheDocument();
+  expect(assignee).toBeDisabled();
+  expect(apiFetch).not.toHaveBeenCalledWith(expect.stringMatching(/task-assignees$/));
+
   fireEvent.mouseDown(form.getByRole("combobox", { name: "Обращение" }));
   fireEvent.click(await screen.findByText("ОБ-12 — Протечка"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r/task-assignees"));
+  expect(assignee).toBeDisabled();
+  expect(form.queryByText("Нет подходящих действующих сотрудников")).not.toBeInTheDocument();
+  await act(async () => resolveAssignees({ items: [{ id: "worker", full_name: "Ирина Краснова" }] }));
+  expect(assignee).toBeEnabled();
+  fireEvent.mouseDown(assignee);
+  fireEvent.click(await screen.findByText("Ирина Краснова"));
   fireEvent.change(form.getByLabelText("Инструкция"), { target: { value: "  Проверить стояк\nОсмотреть соединения" } });
   fireEvent.click(form.getByRole("button", { name: "2 часа" }));
   fireEvent.click(form.getByRole("button", { name: /^Создать$/ }));
@@ -931,6 +945,7 @@ it("создаёт задание по инструкции и скрывает 
     method: "POST",
     body: {
       request_id: "r",
+      assignee_person_id: "worker",
       title: "Проверить стояк",
       instruction: "  Проверить стояк\nОсмотреть соединения",
       due_at: expect.any(String),

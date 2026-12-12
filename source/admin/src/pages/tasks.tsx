@@ -93,6 +93,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     [error, setError] = useState<string | null>(null);
   const [requests, setRequests] = useState<Row[]>([]),
     [people, setPeople] = useState<Row[]>([]);
+  const [createAssignees, setCreateAssignees] = useState<{ path: string; items: Row[]; error?: string }>();
   const [preparingCreation, setPreparingCreation] = useState(false);
   const [creating, setCreating] = useState(false),
     [action, setAction] = useState<string | null>(null),
@@ -135,6 +136,11 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const generation = useRef(0), key = useRef(crypto.randomUUID());
   const requestId = Form.useWatch("request_id", createForm);
   const commonId = Form.useWatch("common_work_id", createForm);
+  const createAssigneesPath = !creating ? undefined : commonId
+    ? `/v1/common-works/${commonId}/task-assignees`
+    : requestId ? `/v1/requests/${requestId}/task-assignees` : undefined;
+  const createAssigneeResult = createAssignees?.path === createAssigneesPath ? createAssignees : undefined;
+  const createAssigneesLoading = !!createAssigneesPath && !createAssigneeResult;
   async function refresh(preserveCard = false) {
     const current = ++generation.current;
     setLoading(true);
@@ -188,24 +194,19 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     return () => { active = false; generation.current++; };
   }, [identity?.me.person.id, entityQuery.get("task"), entityQuery.get("common_work")]);
   useEffect(() => {
-    let active = true;
-    setPeople([]);
+    setCreateAssignees(undefined);
+    if (!creating) return;
     createForm.setFieldValue("assignee_person_id", undefined);
-    if (requestId || commonId) {
-      void apiFetch<{ items: Row[] }>(
-        commonId
-          ? `/v1/common-works/${commonId}/task-assignees`
-          : `/v1/requests/${requestId}/task-assignees`,
-      ).then((r) => {
-        if (active) setPeople(r.items);
-      }).catch((e) => {
-        if (active) setError(message(e));
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [requestId, commonId, createForm]);
+    if (!createAssigneesPath) return;
+
+    let active = true;
+    void apiFetch<{ items: Row[] }>(createAssigneesPath).then(({ items }) => {
+      if (active) setCreateAssignees({ path: createAssigneesPath, items });
+    }).catch((e) => {
+      if (active) setCreateAssignees({ path: createAssigneesPath, items: [], error: message(e) });
+    });
+    return () => { active = false; };
+  }, [creating, createAssigneesPath, createForm, personId]);
   async function open(id: string, preserveCard = false) {
     const current = ++generation.current;
     if (!preserveCard) setCard(null);
@@ -700,13 +701,17 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           >
             <DeadlineInput />
           </Form.Item>
-          <Form.Item name="assignee_person_id" label="Исполнитель">
+          <Form.Item name="assignee_person_id" label="Исполнитель"
+            extra={!createAssigneesPath ? "Сначала выберите обращение или общую работу"
+              : createAssigneeResult?.error && <span role="alert">{createAssigneeResult.error}</span>}>
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              notFoundContent="Нет действующих сотрудников ОСИ"
-              options={taskAssigneeOptions(people)}
+              disabled={!createAssigneesPath || createAssigneesLoading || !!createAssigneeResult?.error}
+              loading={createAssigneesLoading}
+              notFoundContent="Нет подходящих действующих сотрудников"
+              options={taskAssigneeOptions(createAssigneeResult?.items ?? [])}
             />
           </Form.Item>
           <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" icon={TASK_ACTION_ICONS.create} loading={saving}>
