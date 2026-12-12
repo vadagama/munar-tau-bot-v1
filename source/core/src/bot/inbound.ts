@@ -12,7 +12,7 @@ import { loadTemplateStore } from "../templates/store.ts";
 import { TASK_COMMANDS, taskStep } from "./tasks.ts";
 import { queueRequestFile } from "./request-files.ts";
 import { REQUEST_COMMANDS, requestStep } from "./requests.ts";
-import { APPLICATION_COMMANDS, applicationStep, queueApplicationImage, STAFF_APPLICATION_COMMANDS, staffApplicationStep } from "./access-applications.ts";
+import { APPLICATION_COMMANDS, applicationStep, queueApplicationAttachment, STAFF_APPLICATION_COMMANDS, staffApplicationStep } from "./access-applications.ts";
 import { INCIDENT_COMMANDS, incidentStep } from "./incidents.ts";
 import { ApiError } from "../errors/api.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
@@ -51,7 +51,7 @@ async function routeStep(
 ): Promise<BotReply> {
   if (message.photo || message.document || message.video) {
     if (bot === "resident" && state.scenario === "access-applications" && !command.startsWith("/")) {
-      return queueApplicationImage(deps, telegramId, message);
+      return queueApplicationAttachment(deps, telegramId, message);
     }
     if (state.scenario === "reports") return reportStep(deps,telegramId,deps.bot==="worker"?"/mywork":"/plans");
     if (state.scenario === "initiatives") return queueInitiativePhoto(deps,telegramId,message,updateId);

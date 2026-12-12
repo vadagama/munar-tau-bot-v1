@@ -126,7 +126,7 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
       setAction(""); setBody("");
     });
   }
-  async function sendImage() {
+  async function sendAttachment() {
     if (!card || !upload || upload.appId !== card.id) return;
     const selected = upload;
     await run(async () => {
@@ -172,16 +172,18 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
           {file.filename}{file.status === "complete" ? "" : say(" · сохраняется", " · сақталуда")}
         </Button>)}
         {fileUrl && <a href={fileUrl}>{say("Открыть вложение", "Тіркемені ашу")}</a>}
-        {(card.kind === "gate_opening" || card.kind === "entrance_pass") &&
+        {(card.kind === "gate_opening" || card.kind === "entrance_pass" || card.kind === "cleaning") &&
           (card.state === "draft" || card.state === "new" || card.kind === "entrance_pass" &&
             ["in_work", "rework", "need_clarification"].includes(card.state)) && <label>
-            {card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті") : say("Изображение с треком", "Бағыт суреті")}
-            <input type="file" accept="image/*" disabled={busy} onChange={e => {
+            {card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті")
+              : card.kind === "cleaning" ? say("Фото или видео (необязательно)", "Фото немесе бейне (міндетті емес)")
+              : say("Изображение с треком", "Бағыт суреті")}
+            <input type="file" accept={card.kind === "cleaning" ? "image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" : "image/*"} disabled={busy} onChange={e => {
               const file = e.currentTarget.files?.[0];
               setUpload(file ? { appId: card.id, file } : undefined);
             }} />
           </label>}
-        {upload && <Button variant="outline" disabled={busy} onClick={() => void sendImage()}>{say("Загрузить изображение", "Суретті жүктеу")}</Button>}
+        {upload && <Button variant="outline" disabled={busy} onClick={() => void sendAttachment()}>{card.kind === "cleaning" ? say("Загрузить файл", "Файлды жүктеу") : say("Загрузить изображение", "Суретті жүктеу")}</Button>}
         {card.state === "draft" && <div className="actions">
           <Button variant="outline" disabled={busy} onClick={() => setEditor(card)}>{say("Изменить черновик", "Нобайды өзгерту")}</Button>
           <Button disabled={busy || !!upload || card.kind === "entrance_pass" && !card.files.length}
@@ -262,8 +264,8 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   const [variants, setVariants] = useState<NonNullable<Context["variants"]>>([]);
   useEffect(() => { if (context?.variants) setVariants(context.variants); }, [context]);
   const variant = variants.find(item => item.id === variantId);
-  const fieldsReady = !variantId || !!variant;
   const usesBuilding = kind === "cleaning" || kind === "entrance_pass" && !variantId;
+  const fieldsReady = (!variantId || !!variant) && (!usesBuilding || !!building);
   const usesPremises = !usesBuilding && (kind !== "gate_opening" || !!variantId);
   const usesBarrier = kind === "gate_opening" || kind === "permanent_vehicle" && !variantId;
   async function save(event: FormEvent) {
@@ -275,7 +277,7 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
       ...(usesPremises && { premises_id: premises }),
       ...(usesBuilding && { target_building_id: building }),
       ...(usesBarrier && { barrier_id: barrier }),
-      ...(kind === "cleaning" && { applicant_comment: comment.trim() }),
+      ...(kind === "cleaning" && { applicant_comment: comment.trim() || null }),
       ...(variant && { variant_id: variant.id, applicant_comment: variant.comment_mode === "hidden" ? null : comment.trim() }),
       ...(kind === "gate_opening" ? { arrival_mode: scheduled ? "scheduled" : "on_arrival",
         expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
@@ -355,8 +357,8 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
       </label> : kind !== "entrance_pass" && kind !== "cleaning" && <label>{say("Госномер", "Мемлекеттік нөмір")}
         <input required maxLength={300} disabled={busy} value={plate} onChange={e => setPlate(e.target.value)} />
       </label>}
-      {kind === "cleaning" && <label>{say("Описание", "Сипаттама")}
-        <textarea required maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
+      {kind === "cleaning" && <label>{say("Описание (необязательно)", "Сипаттама (міндетті емес)")}
+        <textarea maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
       {variant && variant.comment_mode !== "hidden" && <label>{say("Комментарий", "Пікір")}
         <textarea required={variant.comment_mode === "required"} maxLength={1000} value={comment}

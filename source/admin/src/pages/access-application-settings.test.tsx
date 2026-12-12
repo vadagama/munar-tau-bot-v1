@@ -99,3 +99,16 @@ it("показывает срок реакции из настроек вида 
     expect(await within(row).findByText(duration)).toBeInTheDocument();
   }
 });
+
+it("показывает названия зданий и дежурного в настройках клининга", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({
+    assignments: [], staff: [], buildings: [{ id: "building", name: "Дом 7" }],
+  });
+  render(<AccessApplicationSettingsPage />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Клининг" }));
+  const form = await screen.findByRole("dialog", { name: "Клининг" });
+  expect(within(form).getByRole("textbox", { name: "Название заявки" })).toHaveValue("Клининг");
+  expect(within(form).getByRole("combobox", { name: "Дежурный" })).toBeInTheDocument();
+  expect(within(form).getByRole("list", { name: "Здания, которые может выбрать житель" })).toHaveTextContent("Дом 7");
+});

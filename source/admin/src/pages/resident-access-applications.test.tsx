@@ -80,13 +80,15 @@ it("ZAY-02: клиент загружает фотографию к общему
   expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/complete", { method: "POST" });
 });
 
-it("подаёт клининг с выбранным зданием и описанием без полей пропуска", async () => {
+it.each([null, "Вымыть пол на третьем этаже"])("сохраняет клининг со зданием и описанием %s, принимает видео", async description => {
   vi.mocked(apiFetch).mockImplementation(async path => {
     if (path.endsWith("/context")) return {
       kinds: ["gate_opening", "cleaning"], buildings: [{ id: "building", label: "Дом 7" }],
       premises: [], recipients: [], barriers: [],
     };
     if (path.endsWith("/drafts")) return { id: "cleaning-draft" };
+    if (path.endsWith("/upload-url")) return { attachment_id: "video" };
+    if (path.includes("/v1/files/video/")) return {};
     if (path.endsWith("/cleaning-draft")) return {
       id: "cleaning-draft", kind: "cleaning", state: "draft", files: [], actions: [], messages: [],
     };
@@ -98,14 +100,22 @@ it("подаёт клининг с выбранным зданием и опис
   fireEvent.change(screen.getByLabelText("Вид заявки"), { target: { value: "cleaning" } });
   await screen.findByRole("option", { name: "Дом 7" });
   fireEvent.change(screen.getByLabelText("Здание"), { target: { value: "building" } });
-  fireEvent.change(screen.getByLabelText("Описание"), { target: { value: "Вымыть пол на третьем этаже" } });
+  const comment = screen.getByLabelText("Описание (необязательно)");
+  expect(comment).not.toBeRequired();
+  if (description) fireEvent.change(comment, { target: { value: description } });
   expect(screen.queryByLabelText("Госномер")).toBeNull();
   expect(screen.queryByLabelText("Получатель")).toBeNull();
   const save = screen.getByRole("button", { name: "Сохранить черновик" });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/resident/access-applications/drafts", expect.objectContaining({
-    method: "POST", body: { kind: "cleaning", target_building_id: "building", applicant_comment: "Вымыть пол на третьем этаже",
+    method: "POST", body: { kind: "cleaning", target_building_id: "building", applicant_comment: description,
       expected_version: undefined },
   })));
+  expect(await screen.findByRole("button", { name: "Отправить заявку" })).toBeEnabled();
+  const file = new File(["mock"], "cleaning.mp4", { type: "video/mp4" });
+  fireEvent.change(screen.getByLabelText("Фото или видео (необязательно)"), { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("button", { name: "Загрузить файл" }));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/complete", { method: "POST" }));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/upload", { method: "POST", file });
 });

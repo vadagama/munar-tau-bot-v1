@@ -208,7 +208,9 @@ export async function prepareFile(
       input.mime || FILE_TYPES[extension]?.[0],
     );
     if(initiative && !["image/jpeg","image/png","image/webp","image/heic","image/heif"].includes(f.mime))throw new ApiError("FILE_LIMIT","К инициативе можно приложить фотографии");
-    if (application && !f.mime.startsWith("image/")) throw new ApiError("FILE_LIMIT", "Приложите изображение");
+    if (application && !f.mime.startsWith("image/") && !(application.kind === "cleaning" && f.mime.startsWith("video/"))) {
+      throw new ApiError("FILE_LIMIT", application.kind === "cleaning" ? "Приложите фото или видео" : "Приложите изображение");
+    }
     if (publication && /^(video\/|application\/(zip|x-zip-compressed|x-7z-compressed|vnd\.rar))/.test(f.mime)) {
       throw new ApiError("FILE_LIMIT", "К отчёту можно приложить фотографии и документы");
     }

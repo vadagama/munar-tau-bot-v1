@@ -105,8 +105,9 @@ async function passBarrier(exec: DbExecutor, id: string | null) {
 }
 
 function cleaningDescription(raw: unknown) {
-  if (typeof raw !== "string" || !raw.trim() || raw.length > 10000) invalid("Заполните описание уборки");
-  return raw.trim();
+  if (raw == null) return null;
+  if (typeof raw !== "string" || raw.length > 10000) invalid("Описание уборки должно быть не длиннее 10 000 символов");
+  return raw.trim() || null;
 }
 
 export async function createPassDraft(deps: RegistryDeps, actor: Actor, input: Row, key: unknown, edit?: DraftEdit) {
@@ -194,7 +195,6 @@ export async function submitPassDraft(deps: RegistryDeps, actor: Actor, id: stri
         invalid("Для этого вида нет действующего исполнителя");
       }
       const seconds = variant?.reaction_minutes ? variant.reaction_minutes * 60 : settings?.reaction_seconds;
-      if (kind === "cleaning" && seconds == null) invalid("Не настроен срок реакции для клининга");
       if ((variant || seconds != null) && (!assignment.reserve_person_id ||
           !canHandleGateApplication(await recipientActor(exec, assignment.reserve_person_id), building_id, actor.person.isTest))) {
         invalid("Проверьте полномочия резервного дежурного");

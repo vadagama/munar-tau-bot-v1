@@ -139,7 +139,7 @@ export function AccessApplicationSettingsPage() {
     setSaving(true);
     try {
       const assignment = await apiFetch<Assignment & ApplicationKindSettings>(url, { method: "PUT", body: { kind: editing,
-        person_id: fields.person_id, reserve_person_id: fields.reserve_person_id, name: fields.name,
+        person_id: fields.person_id, reserve_person_id: fields.reserve_person_id ?? null, name: fields.name,
         reaction_seconds: fields.reaction_value == null ? null : Math.round(Number(fields.reaction_value) * Number(fields.reaction_unit)) } });
       setData(current => current && { ...current, assignments: [
         ...current.assignments.filter(item => item.kind !== assignment.kind || item.is_test !== assignment.is_test),
@@ -197,8 +197,8 @@ export function AccessApplicationSettingsPage() {
       {formError && <Alert type="error" message={formError} />}
       <Form form={form} layout="vertical" disabled={saving}>
         <Form.Item name="name" label="Название заявки" rules={required}><Input maxLength={120} /></Form.Item>
-        {editing && <Form.Item label="Объекты">
-          <ul aria-label="Доступные объекты" className="m-0 max-h-40 list-none overflow-y-auto rounded-md border p-2">
+        {editing && <Form.Item label={editing === "cleaning" ? "Здания ЖК" : "Объекты"}>
+          <ul aria-label={editing === "cleaning" ? "Здания, которые может выбрать житель" : "Доступные объекты"} className="m-0 max-h-40 list-none overflow-y-auto rounded-md border p-2">
             {(editing === "gate_opening" || editing === "permanent_vehicle"
               ? data?.barriers?.filter(item => item.kind === "barrier")
               : editing === "parking_access" ? data?.premises?.filter(item => item.is_test === (selectedStaff?.is_test ?? false)) : data?.buildings
@@ -215,11 +215,12 @@ export function AccessApplicationSettingsPage() {
               ? undefined : assignment?.reserve_person_id ?? undefined);
           }} />
         </Form.Item>
-        <Form.Item name="reserve_person_id" label="Резервный дежурный" rules={required}>
-          <Select disabled={!selectedStaff} showSearch optionFilterProp="label"
+        <Form.Item name="reserve_person_id" label="Резервный дежурный" dependencies={["reaction_value"]}
+          rules={editing === "cleaning" ? [({ getFieldValue }) => ({ required: getFieldValue("reaction_value") != null })] : required}>
+          <Select disabled={!selectedStaff} allowClear={editing === "cleaning"} showSearch optionFilterProp="label"
             options={staff.filter(item => item.is_test === selectedStaff?.is_test && item.id !== primary).map(staffOption)} />
         </Form.Item>
-        <Form.Item name="reaction_value" label="Реакция" rules={[{ required: editing === "cleaning", type: "number", min: 1 / 3600 }]}>
+        <Form.Item name="reaction_value" label="Реакция" rules={[{ type: "number", min: 1 / 3600 }]}>
           <InputNumber min={1 / 3600} />
         </Form.Item>
         <Form.Item name="reaction_unit" label="Единица времени"><Select options={units} /></Form.Item>

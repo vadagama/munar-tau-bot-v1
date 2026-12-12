@@ -287,7 +287,7 @@ export async function applicationStep(
     const controls = form!.step === "arrival"
       ? [[b("on_arrival", `/ga ${form!.token} now`), b("scheduled", `/ga ${form!.token} later`)]]
       : form!.step === "track" && variant?.track_mode !== "required" ? [[b("skip", `/ga ${form!.token} skip`)]]
-      : form!.step === "comment" && variant?.comment_mode === "optional" ? [[b("skip_comment", `/ga ${form!.token} skip`)]] : [];
+      : (form!.step === "description" || form!.step === "comment" && variant?.comment_mode === "optional") ? [[b("skip_comment", `/ga ${form!.token} skip`)]] : [];
     return { text: t(form!.step === "track" && variant?.track_mode === "required" ? "track_required" : form!.step), buttons: [...controls, back()] };
   }
   if (command === "/gaedit") return prompt();
@@ -349,8 +349,8 @@ export async function applicationStep(
     form.track = skipped ? undefined : input.trim();
     return finish();
   }
-  if (form.step === "description" && typed) {
-    form.comment = input.trim();
+  if (form.step === "description" && (skipped || typed)) {
+    form.comment = skipped ? undefined : input.trim();
     return finish();
   }
   if (form.step === "comment" && (skipped || typed)) {
@@ -360,17 +360,18 @@ export async function applicationStep(
   return prompt();
 }
 
-export async function queueApplicationImage(deps: RegistryDeps, telegramId: string, telegramMessage: Row): Promise<BotReply> {
+export async function queueApplicationAttachment(deps: RegistryDeps, telegramId: string, telegramMessage: Row): Promise<BotReply> {
   const actor = await actorForTelegram(deps, telegramId);
   if (!actor) throw new ApiError("FORBIDDEN");
   const state = await loadDialog(deps.db, telegramId, "resident", actor.profile.id, actor.emulation?.sessionId ?? null);
   const id = commandId(state.application_id);
   const photo = (telegramMessage.photo as Row[] | undefined)?.at(-1);
-  const file = (telegramMessage.document ?? photo) as Row | undefined;
+  const video = telegramMessage.video as Row | undefined;
+  const file = (telegramMessage.document ?? video ?? photo) as Row | undefined;
   if (!file || typeof file.file_id !== "string") throw new ApiError("FILE_LIMIT");
   const saved = await prepareFile(deps, actor, {
-    owner_type: "access_application", owner_id: id, filename: file.file_name ?? "track.jpg",
-    mime: file.mime_type ?? (photo ? "image/jpeg" : undefined), size: file.file_size,
+    owner_type: "access_application", owner_id: id, filename: file.file_name ?? (video ? "video.mp4" : "photo.jpg"),
+    mime: file.mime_type ?? (video ? "video/mp4" : photo ? "image/jpeg" : undefined), size: file.file_size,
   });
   await deps.db.query(
     "insert into request_upload_job(attachment_id,telegram_file_id,person_id,bot) values ($1,$2,$3,'resident') on conflict do nothing",

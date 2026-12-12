@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { Actor } from "../../pdp/types.ts";
 import type { DbClient } from "../../db/client.ts";
+import { prepareFile } from "../requests/files.ts";
 import { MemoryAuditRepo } from "../../testing/memory.ts";
 import { createPassDraft, listPassRecipients, submitPassDraft } from "./pass-applications.ts";
 
@@ -72,9 +73,29 @@ it("сохраняет черновик клининга с выбранным �
     throw new Error(`Неожиданный запрос: ${sql}`);
   });
   await expect(createPassDraft(depsFor(query as DbClient["query"]), actor, {
-    kind: "cleaning", target_building_id: premisesId, applicant_comment: "Третий этаж",
+    kind: "cleaning", target_building_id: premisesId,
   }, "create-cleaning")).resolves.toEqual({ id: "draft", version: 1 });
   expect(query.mock.calls.find(([sql]) => sql.includes("insert into access_application"))?.[1]).toEqual([
-    "cleaning", authorId, null, true, null, null, null, null, null, null, "Третий этаж", null, premisesId,
+    "cleaning", authorId, null, true, null, null, null, null, null, null, null, null, premisesId,
   ]);
+});
+
+it.each(["cleaning", "entrance_pass"])("разрешает видео только для клининга (%s)", async kind => {
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("from access_application a")) return [{
+      id: "draft", author_person_id: authorId, version: 1, state: "draft", kind,
+    }];
+    if (sql.includes("from file_policy")) return [{ max_bytes: 1000, max_per_message: 10, extensions: ["mp4"] }];
+    if (sql.includes("select count(*)")) return [{ n: "0" }];
+    if (sql.includes("insert into attachment")) return [];
+    throw new Error(`Неожиданный запрос: ${sql}`);
+  });
+  const upload = prepareFile(depsFor(query as DbClient["query"]), actor, {
+    owner_type: "access_application", owner_id: "draft", filename: "cleaning.mp4", size: 16, mime: "video/mp4",
+  });
+  if (kind === "cleaning") {
+    await expect(upload).resolves.toMatchObject({ status: "incomplete" });
+  } else {
+    await expect(upload).rejects.toMatchObject({ code: "FILE_LIMIT" });
+  }
 });
