@@ -61,7 +61,7 @@ const ACTIONS: Record<string, string> = {
   ask_clarification: "Запросить уточнение",
   answer_clarification: "Ответить на уточнение",
   resolve_clarification: "Снять уточнение",
-  start_work: "Начать работу",
+  start_work: "Назначить исполнителя",
   hold: "Отложить",
   resume: "Возобновить",
   submit_result: "Итоговый ответ",
