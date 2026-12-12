@@ -78,6 +78,9 @@ it("показывает срок реакции из настроек вида 
     if (path === "/v1/registry/time-rules") return { items: [
       { key: "gate_response", version: 2, params: { hours: 2.5 / 60, clock: "calendar" } },
       { key: "gate_response", version: 1, params: { hours: 1, clock: "calendar" } },
+      { key: "parking_access_processing", version: 1, params: { hours: 24, clock: "calendar" } },
+      { key: "permanent_vehicle_processing", version: 1, params: { hours: 24, clock: "calendar" } },
+      { key: "cleaning_processing", version: 1, params: { hours: 8, clock: "calendar" } },
       { key: "entrance_pass_issue", version: 1, params: '{"hours":24,"clock":"working"}' },
     ] };
     return {
@@ -93,7 +96,8 @@ it("показывает срок реакции из настроек вида 
     ["Постоянный доступ в подъезд", "24 ч (рабочее время)"],
     ["Постоянный доступ на паркинг", "5 мин"],
     ["Гостевой проезд", "8 мин"],
-    ["Постоянный доступ в ЖК", "Срок не задан"],
+    ["Постоянный доступ в ЖК", "24 ч"],
+    ["Клининг", "8 ч"],
   ] as const) {
     const row = await screen.findByRole("row", { name: new RegExp(name) });
     expect(await within(row).findByText(duration)).toBeInTheDocument();

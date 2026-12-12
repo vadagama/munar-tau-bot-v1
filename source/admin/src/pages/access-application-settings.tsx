@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPLICATION_KINDS, type ApplicationKind, type ApplicationKindSettings, type ApplicationVariant, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
+import { APPLICATION_KINDS, APPLICATION_PROCESSING_RULES, type ApplicationKind, type ApplicationKindSettings, type ApplicationVariant, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
 import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
@@ -39,7 +39,7 @@ interface ReactionRule {
 
 const reactionRuleKeys: Partial<Record<ApplicationKind, string>> = {
   gate_opening: "gate_response",
-  entrance_pass: "entrance_pass_issue",
+  ...APPLICATION_PROCESSING_RULES,
 };
 
 function reactionDuration(seconds: number) {
@@ -182,10 +182,13 @@ export function AccessApplicationSettingsPage() {
           <Button type="link" onClick={() => open(row.kind)}>{row.label}</Button> },
         { title: "Дежурный", render: (_, row) => renderStaff(row.assignments, "person_id") },
         { title: "Резервный дежурный", render: (_, row) => renderStaff(row.assignments, "reserve_person_id") },
-        { title: "Реакция", render: (_, row) => {
+        { title: "Срок", key: "Реакция", render: (_, row) => {
           const minutes = row.variant?.reaction_minutes;
           const seconds = row.variant ? (minutes == null ? null : minutes * 60) : kindSettings(row.kind)?.reaction_seconds;
-          return reactionText(row.kind, seconds, reactionRules);
+          if (row.kind === "gate_opening") return reactionText(row.kind, seconds, reactionRules);
+          const processing = reactionText(row.kind, null, reactionRules);
+          if (seconds == null) return processing;
+          return <><div>Обработка: {processing}</div><div>Реакция: <span>{reactionDuration(seconds)}</span></div></>;
         } },
       ]} />
     <CardDrawer open={!!editing} title={editing ? kindName(editing) : "Настройки заявки"}

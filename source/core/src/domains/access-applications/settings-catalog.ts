@@ -21,6 +21,13 @@ export const APPLICATION_KINDS = {
 
 export type ApplicationKind = keyof typeof APPLICATION_KINDS;
 
+export const APPLICATION_PROCESSING_RULES = {
+  permanent_vehicle: "permanent_vehicle_processing",
+  parking_access: "parking_access_processing",
+  entrance_pass: "entrance_pass_issue",
+  cleaning: "cleaning_processing",
+} as const satisfies Record<Exclude<ApplicationKind, "gate_opening">, string>;
+
 export type FieldMode = "hidden" | "optional" | "required";
 
 export interface ApplicationVariant {

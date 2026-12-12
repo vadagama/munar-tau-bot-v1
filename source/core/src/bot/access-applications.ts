@@ -46,7 +46,7 @@ export async function staffApplicationStep(
       ? t("card", { number: app.number, barrier: app.barrier_name, plate: app.plate_number, status })
       : t("pass_card", { number: app.number, kind: t(app.kind), status });
     return {
-      text: [app.variant_name ? esc(app.variant_name) : "", content, app.target_building_name ? t("building_line", { name: app.target_building_name }) : "", app.applicant_comment ? t("comment_line", { body: app.applicant_comment }) : "", ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].filter(Boolean).join("\n"),
+      text: [app.variant_name ? esc(app.variant_name) : "", content, app.target_building_name ? t("building_line", { name: app.target_building_name }) : "", app.processing_due_at ? t("processing_due", { time: fmtDate(app.processing_due_at) }) : "", app.applicant_comment ? t("comment_line", { body: app.applicant_comment }) : "", ...(app.track_url ? [t("track_line", { link: app.track_url })] : [])].filter(Boolean).join("\n"),
       buttons: app.state === "new" && app.assigned_person_id === actor.person.id ? [[btn(
         messageButton(deps.templates, lang, "access_application.controls", "accept"), `/gaaccept ${app.id} ${app.version}`,
       )]] : [],
@@ -110,7 +110,7 @@ export async function applicationStep(
     const recent = !draft ? (await listApplicationMessages(deps.db, actor!, row.id, 3)).reverse() : [];
     const thread = recent.map(item => threadLine(item, 600));
     return {
-      text: [row.variant_name ? esc(row.variant_name) : "", text, row.target_building_name ? t("building_line", { name: row.target_building_name }) : "", row.applicant_comment ? t("comment_line", { body: row.applicant_comment }) : "", ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].filter(Boolean).join("\n"),
+      text: [row.variant_name ? esc(row.variant_name) : "", text, row.target_building_name ? t("building_line", { name: row.target_building_name }) : "", row.processing_due_at ? t("processing_due", { time: fmtDate(row.processing_due_at) }) : "", row.applicant_comment ? t("comment_line", { body: row.applicant_comment }) : "", ...(row.track_url ? [t("track_line", { link: row.track_url })] : []), ...thread].filter(Boolean).join("\n"),
       buttons: [
         ...files.filter(file => file.status === "complete").map(file => [b("image", `/gafile ${file.id}`)]),
         ...(draft ? [[b("send", `/gasend ${row.id} ${row.version}`), b("edit", `/gaedit ${row.id}`)]]

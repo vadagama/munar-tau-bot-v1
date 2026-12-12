@@ -14,6 +14,7 @@ import { requireGatePremises, type DraftEdit } from "./gate-drafts.ts";
 import { parseGateId } from "./gate-input.ts";
 import { loadVariant, validateVariantObjects, variantField } from "./application-variants.ts";
 import { fixedReactionDeadline, getApplicationKindSettings } from "./fixed-kind-settings.ts";
+import { APPLICATION_PROCESSING_RULES } from "./settings-catalog.ts";
 import { requireGateCard } from "./gate-queries.ts";
 
 export type PassKind = "permanent_vehicle" | "parking_access" | "entrance_pass" | "cleaning";
@@ -199,16 +200,18 @@ export async function submitPassDraft(deps: RegistryDeps, actor: Actor, id: stri
           !canHandleGateApplication(await recipientActor(exec, assignment.reserve_person_id), building_id, actor.person.isTest))) {
         invalid("Проверьте полномочия резервного дежурного");
       }
-      const deadline = seconds != null ? fixedReactionDeadline(now, seconds)
-        : kind === "entrance_pass" ? await ruleDeadline(exec, "entrance_pass_issue", now) : null;
+      const reaction = seconds != null ? fixedReactionDeadline(now, seconds) : null;
+      const processing = await ruleDeadline(exec, APPLICATION_PROCESSING_RULES[kind], now);
       const number = await allocateApplicationNumber(exec, now, actor.person.isTest);
       await exec.query(
         `update access_application set state='new',number=$2,building_id=$3,recipient_name=$4,assigned_person_id=$5,
           rule_version_id=$6,submitted_at=$7,reaction_start_at=$8,reaction_due_at=$9,
-          reserve_person_id=$10,reserve_escalation=$11,applicant_comment=$12,variant_name=$13,barrier_name=$14,kind_name=$15,version=version+1 where id=$1`,
-        [id, number, building_id, recipient?.full_name ?? null, assignment.person_id, deadline?.id ?? null,
-          now.toISOString(), deadline?.starts.toISOString() ?? null, deadline?.due.toISOString() ?? null,
-          assignment.reserve_person_id, seconds != null, comment, variant?.name ?? null, barrier?.name ?? null, settings?.name ?? null],
+          reserve_person_id=$10,reserve_escalation=$11,applicant_comment=$12,variant_name=$13,barrier_name=$14,kind_name=$15,
+          processing_rule_version_id=$16,processing_due_at=$17,version=version+1 where id=$1`,
+        [id, number, building_id, recipient?.full_name ?? null, assignment.person_id, reaction?.id ?? null,
+          now.toISOString(), reaction?.starts.toISOString() ?? null, reaction?.due.toISOString() ?? null,
+          assignment.reserve_person_id, seconds != null, comment, variant?.name ?? null, barrier?.name ?? null, settings?.name ?? null,
+          processing.id, processing.due.toISOString()],
       );
       await recordAudit(deps, exec, actor, "access_application.submit", "access_application", id, [building_id],
         { state: "draft" }, { state: "new", kind, assigned_person_id: assignment.person_id });

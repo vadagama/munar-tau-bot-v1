@@ -1,3 +1,4 @@
+import { APPLICATION_PROCESSING_RULES } from "../../../core/src/domains/access-applications/settings-catalog";
 import { FilePlus2 } from "lucide-react";
 import { Alert, Space, Typography } from "../display-ui";
 import { CardDrawer } from "./card-drawer";
@@ -36,7 +37,10 @@ interface Rule {
 }
 const names: Record<string, string> = {
   gate_response: "Реакция охраны на открытие шлагбаума",
-  entrance_pass_issue: "Выдача пропуска в подъезд",
+  [APPLICATION_PROCESSING_RULES.entrance_pass]: "Постоянный доступ в подъезд — срок обработки",
+  [APPLICATION_PROCESSING_RULES.permanent_vehicle]: "Постоянный доступ в ЖК — срок обработки",
+  [APPLICATION_PROCESSING_RULES.parking_access]: "Постоянный доступ на паркинг — срок обработки",
+  [APPLICATION_PROCESSING_RULES.cleaning]: "Клининг — срок обработки",
   financial_monthly_publication: "Размещение месячного финансового отчёта",
   financial_annual_publication: "Размещение годового финансового отчёта",
   document_prepare: "Подготовка обязательного документа до приёмки",
@@ -54,6 +58,7 @@ const names: Record<string, string> = {
   registration_stage: "Этап рассмотрения",
   dispute_total: "Общий срок спора",
 };
+const isProcessingRule = (key?: string) => key != null && Object.values<string>(APPLICATION_PROCESSING_RULES).includes(key);
 const reactionMinutes = (hours: number) => Math.round(hours * 6000) / 100;
 const ruleDetails=(rule:Rule)=>{
  if(!rule.version)return "Не настроен — назначение недоступно";
@@ -110,7 +115,7 @@ export function TimeRulesPage() {
           clock: "calendar",
           ...(fields.advance_minutes == null ? {} : { advance_minutes: fields.advance_minutes }),
         }
-        : fields;
+        : isProcessingRule(editing?.key) ? { hours: fields.hours, clock: "calendar" } : fields;
       await apiFetch(`/v1/registry/time-rules/${editing!.key}`, {
         method: "POST",
         body: { params, reason },
@@ -192,7 +197,7 @@ export function TimeRulesPage() {
         </Space>}
       >
         <Form name="registration-time-rule" form={form} layout="vertical">
-          {editing?.key !== "work_schedule" && editing?.key !== "gate_response" && <Alert type="info" showIcon
+          {editing?.key !== "work_schedule" && editing?.key !== "gate_response" && !isProcessingRule(editing?.key) && <Alert type="info" showIcon
             message="Часы, рабочие дни и часовой пояс общие для всех правил с рабочим отсчётом времени."
             description={<Button type="link" disabled={!rules.some(r => r.key === "work_schedule") || busy} onClick={() => {
               const schedule = rules.find(r => r.key === "work_schedule");
@@ -216,14 +221,14 @@ export function TimeRulesPage() {
           <Form.Item
             name="hours"
             hidden={editing?.key==="work_schedule"}
-            label="Длительность, часов"
+            label={isProcessingRule(editing?.key) ? "Срок обработки, календарных часов" : "Длительность, часов"}
             rules={[{ required: true }]}
           >
             <InputNumber disabled={editing?.key==="work_schedule"} min={0.5} max={8784} />
           </Form.Item>
           <Form.Item
             name="clock"
-            hidden={editing?.key==="work_schedule"}
+            hidden={editing?.key==="work_schedule" || isProcessingRule(editing?.key)}
             label="Отсчёт времени"
             rules={[{ required: true }]}
           >

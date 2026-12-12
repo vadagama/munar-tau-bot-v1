@@ -1,4 +1,5 @@
 import {editableRuleParams,gateResponseParams,ruleContract} from "./contracts.ts";
+import { APPLICATION_PROCESSING_RULES } from "../access-applications/settings-catalog.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -103,6 +104,9 @@ export async function changeRule(
   editableRuleParams(value, key);
   validateRuleChange("operational", null, value);
   if (key === "gate_response") gateResponseParams(value);
+  if (Object.values<string>(APPLICATION_PROCESSING_RULES).includes(key) && value.clock !== "calendar") {
+    throw new ApiError("VALIDATION_FAILED", "Срок обработки заявки указывается в календарных часах");
+  }
   return deps.db.transaction(async (exec) => {
     // Единый порядок блокировок для изменения графика и отдельного правила.
     await exec.query("select pg_advisory_xact_lock(814733,5)");

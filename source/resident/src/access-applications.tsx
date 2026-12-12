@@ -33,7 +33,7 @@ interface Detail extends Item {
   version: number; premises_id: string | null; barrier_id: string | null; barrier_name: string | null;
   recipient_person_id: string | null; recipient_name: string | null; entrance: string | null; plate_number: string | null;
   arrival_mode: "on_arrival" | "scheduled" | null; expected_arrival_at: string | null; track_url: string | null;
-  reaction_due_at: string | null; actions: string[];
+  reaction_due_at: string | null; processing_due_at?: string | null; actions: string[];
   files: { id: string; filename: string; status: string }[];
   messages: { id: string; text: string; author_name: string; created_at: string;
     gate_outcome?: string | null; gate_opened_at?: string | null }[];
@@ -165,7 +165,8 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
         {card.plate_number && <p>{say("Госномер", "Мемлекеттік нөмір")} — {card.plate_number}</p>}
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
         {card.recipient_name && <p>{say("Получатель", "Алушы")} — {card.recipient_name}</p>}
-        {card.reaction_due_at && <p>{say("Срок по Алматы", "Алматы уақытымен мерзім")} — {localDateTime(card.reaction_due_at).replace("T"," ")}</p>}
+        {card.processing_due_at && <p>{say("Срок обработки по Алматы", "Алматы уақытымен өңдеу мерзімі")} — {localDateTime(card.processing_due_at).replace("T", " ")}</p>}
+        {card.reaction_due_at && card.reaction_due_at !== card.processing_due_at && <p>{say("Срок реакции по Алматы", "Алматы уақытымен әрекет ету мерзімі")} — {localDateTime(card.reaction_due_at).replace("T", " ")}</p>}
         {card.track_url && /^https?:\/\//i.test(card.track_url) && <a href={card.track_url}>{say("Открыть трек", "Бағытты ашу")}</a>}
         {card.files.map(file => <Button key={file.id} variant="outline" disabled={busy || file.status !== "complete"}
           onClick={() => void run(async () => setFileUrl((await apiFetch<{url: string}>(`/v1/files/${file.id}/url`)).url), false)}>
