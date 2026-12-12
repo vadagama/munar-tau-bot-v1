@@ -1,13 +1,14 @@
+import { ProfileMenu } from "./profile-menu";
 import { Alert, Badge, Space, Typography } from "../display-ui";
 import { EmulationRoleSelect } from "./emulation-role-select";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
-import { Menu as MenuIcon, UserRound } from "lucide-react";
+import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { initiativesEnabled } from "../lib/cabinet-features";
-import { Drawer, Dropdown, Layout } from "../interactive-ui";
+import { Drawer, Layout } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "@refinedev/core";
@@ -81,9 +82,6 @@ export function AppLayout() {
   usePageRefresh(refreshIdentity);
   const { mutate: logout } = useLogout();
   const queue = useDayQueue();
-  const fullName = identity?.fullName;
-  const initials = fullName?.trim().split(/\s+/u).slice(0, 2)
-    .map(part => part.match(/\p{L}/u)?.[0]?.toLocaleUpperCase("ru") ?? "").join("");
   const appearance = useCabinetAppearance(!!identity && (canSeeTasks(roles) || !!identity.me.emulation));
   const canEditAppearance = !identity?.me.emulation && !identity?.me.person.is_test &&
     CABINET_APPEARANCE_EDIT_ROLES.some(role => roles.includes(role));
@@ -184,13 +182,7 @@ export function AppLayout() {
             {!narrow && identity?.me.emulation && <EmulationRoleSelect
               key={identity.me.profile.id} profileId={identity.me.profile.id}
               onSwitched={refreshIdentity} />}
-            <Dropdown trigger={["click"]} menu={{ items: [
-              { key: "name", label: fullName ?? "Профиль", disabled: true },
-              { key: "logout", label: "Выйти", onClick: () => logout() },
-            ] }}>
-              <Button className="cabinet-profile-trigger" size="icon" type="text" aria-label="Профиль"
-                icon={initials ? undefined : <UserRound aria-hidden="true" />}>{initials}</Button>
-            </Dropdown>
+            <ProfileMenu fullName={identity?.fullName} onLogout={() => logout()} />
           </Space>
         </Header>
         {narrow && identity?.me.emulation && <div className="mobile-emulation-switch"><EmulationRoleSelect key={identity.me.profile.id} profileId={identity.me.profile.id} onSwitched={refreshIdentity} /></div>}

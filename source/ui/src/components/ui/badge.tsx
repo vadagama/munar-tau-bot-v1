@@ -5,7 +5,7 @@ import * as Slot from "@radix-ui/react-slot"
 
 // Adapted from ReUI Badge (radix-vega).
 const badgeVariants = cva(
-  "relative inline-flex min-h-5 min-w-5 w-fit shrink-0 items-center justify-center gap-1 rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&>svg]:pointer-events-none [&>svg]:size-3",
+  "relative inline-flex min-h-5 min-w-5 w-fit shrink-0 items-center justify-center gap-1 rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap outline-none shadow-xs data-[variant=ghost]:shadow-none data-[variant=link]:shadow-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {

@@ -98,10 +98,7 @@ export function BoardView<T>(props: {
         : token.colorBorderSecondary,
       "--board-card-border-hover": token.colorPrimaryBorderHover,
       "--board-card-focus": token.colorPrimary,
-      "--board-card-radius": token.borderRadiusLG,
-      "--board-card-shadow": selected
-        ? `0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px ${token.colorPrimaryBorder}`
-        : "0 2px 8px rgba(0, 0, 0, 0.12)",
+      "--board-card-selection-ring": token.colorPrimaryBorder,
     } as CSSProperties;
     return (
       <div

@@ -9,13 +9,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover data-[state=open]:bg-primary-hover",
+        default: "border border-control-border shadow-xs bg-primary text-primary-foreground hover:bg-primary-hover data-[state=open]:bg-primary-hover",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90 data-[state=open]:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
+          "border border-control-border shadow-xs bg-destructive text-destructive-foreground hover:bg-destructive/90 data-[state=open]:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
         outline:
-          "border border-input bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "shadow-xs border border-control-border bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/90 data-[state=open]:bg-secondary/90",
+          "border border-control-border shadow-xs bg-secondary text-secondary-foreground hover:bg-secondary/90 data-[state=open]:bg-secondary/90",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline underline-offset-4",

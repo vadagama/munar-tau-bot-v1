@@ -34,6 +34,7 @@
   --color-ring: var(--ring);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-control-border: var(--control-border);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -50,7 +51,9 @@
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-xl: var(--surface-radius);
+  --shadow-sm: var(--surface-shadow);
+  --shadow-xs: var(--control-shadow);
 }
 
 :root {
@@ -95,5 +98,10 @@
   [data-slot=button], [data-slot=input], [data-slot=textarea] { font-family: inherit; }
   [data-slot=button] { cursor: pointer; text-decoration: none; }
   [data-slot=button]:where([data-variant=ghost], [data-variant=link]) { background: transparent; }
+  [data-slot=button][data-variant=ghost]:where(:not([role=menuitem], .calendar-field__trigger, [data-slot=calendar] *)) {
+    border-width: 1px;
+    border-color: var(--control-border);
+    box-shadow: var(--control-shadow);
+  }
   [data-slot=button]:disabled { cursor: default; }
 }
