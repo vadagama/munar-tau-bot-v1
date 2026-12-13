@@ -1,5 +1,11 @@
 [data-client=resident] { margin: 0; background: var(--background); font-family: var(--font-sans); }
-.resident-ui { display: flow-root; color: var(--foreground); background: var(--background); line-height: 1.5; }
+.resident-ui {
+  --resident-login-backdrop: linear-gradient(170deg, #d3e6ef, #dbe8e7 46%, #9aa77b);
+  display: flow-root;
+  color: var(--foreground);
+  background: var(--background);
+  line-height: 1.5;
+}
 .resident-ui * { box-sizing: border-box; }
 .resident-ui > header { padding: max(1rem,env(safe-area-inset-top),var(--tg-content-safe-area-inset-top,0px)) 5vw 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--card); border-bottom: 1px solid var(--border); }
 .resident-ui main { width: min(46rem,92%); margin: 3rem auto; }
@@ -13,7 +19,8 @@
   padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
   display: grid;
   place-items: center;
-  background: var(--background) url("../../admin/src/assets/login-bg.jpg") center / cover no-repeat;
+  background: url("../../admin/src/assets/login-bg.jpg") center / cover no-repeat,
+    var(--resident-login-backdrop);
 }
 .resident-ui .login h1 { font-size: 1.25rem; line-height: 1.4; }
 .resident-login-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }
