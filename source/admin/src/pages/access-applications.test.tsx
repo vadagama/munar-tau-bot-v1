@@ -67,7 +67,7 @@ it("показывает дату подачи по Алматы, текущее
   expect(within(messages).getByText("Машина у въезда")).toBeInTheDocument();
 });
 
-it("подставляет время открытия в Алматы за выбранное число минут или часов", async () => {
+it("подставляет текущее время открытия по Алматы и позволяет отредактировать его", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-12T19:09:54Z"));
   const card = {
@@ -88,22 +88,15 @@ it("подставляет время открытия в Алматы за вы
   fireEvent.mouseDown(within(editor).getByRole("combobox", { name: "Результат открытия" }));
   fireEvent.click(screen.getByText("Открыт", { selector: ".field-select-item-option-content" }));
 
-  const input = within(editor).getByRole("textbox", { name: "Время открытия по Алматы" });
-  const presets = within(editor).getByRole("group", { name: "Быстрый выбор времени открытия" });
-  const cases = [
-    ["Сейчас", "13.12.2026 00:09"], ["5 мин", "13.12.2026 00:04"],
-    ["10 мин", "12.12.2026 23:59"], ["15 мин", "12.12.2026 23:54"],
-    ["30 мин", "12.12.2026 23:39"], ["Час", "12.12.2026 23:09"],
-    ["2 часа", "12.12.2026 22:09"], ["3 часа", "12.12.2026 21:09"],
-  ];
-  for (const [label, value] of cases) {
-    fireEvent.click(within(presets).getByRole("button", { name: label }));
-    expect(input).toHaveValue(value);
-  }
+  const input = within(editor).getByRole("textbox", { name: "Время открытия" });
+  expect(input).toHaveValue("13.12.2026 00:09");
+  expect(within(editor).queryByRole("group", { name: "Быстрый выбор времени открытия" })).toBeNull();
+  fireEvent.change(input, { target: { value: "121220262359" } });
+  expect(input).toHaveValue("12.12.2026 23:59");
   expect(apiFetch).not.toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.anything());
   fireEvent.click(within(editor).getByRole("button", { name: "Передать результат" }));
   expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.objectContaining({
-    body: { action: "result", text: "", gate_outcome: "opened", gate_opened_at: "2026-12-12T21:09:00+05:00", expected_version: 4 },
+    body: { action: "result", text: "", gate_outcome: "opened", gate_opened_at: "2026-12-12T23:59:00+05:00", expected_version: 4 },
   }));
   await screen.findByRole("region", { name: "Сейчас по процессу" });
 });

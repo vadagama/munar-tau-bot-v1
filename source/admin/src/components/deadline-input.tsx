@@ -8,7 +8,7 @@ import timezone from "dayjs/plugin/timezone";
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-const deadlinePresets = [
+const presets = [
   { label: "час", amount: 1, unit: "hour" },
   { label: "2 часа", amount: 2, unit: "hour" },
   { label: "3 часа", amount: 3, unit: "hour" },
@@ -19,16 +19,10 @@ const deadlinePresets = [
   { label: "месяц", amount: 1, unit: "month" },
 ] as const;
 
-export type DateTimePreset = { label: string; amount: number; unit: "minute" | "hour" | "month" };
-
-export function DateTimePresets({
-  onSelect, disabled, timeZone, presets = deadlinePresets, label = "Шаблоны срока",
-}: {
+function DeadlinePresets({ onSelect, disabled, timeZone }: {
   onSelect: (date: Dayjs) => void;
   timeZone?: string;
   disabled?: boolean;
-  presets?: readonly DateTimePreset[];
-  label?: string;
 }) {
   return (
     <Space
@@ -36,7 +30,7 @@ export function DateTimePresets({
       size={[8, 8]}
       style={{ marginTop: 8 }}
       role="group"
-      aria-label={label}
+      aria-label="Шаблоны срока"
     >
       {presets.map(({ label, amount, unit }) => (
         <Button
@@ -68,7 +62,7 @@ export function DeadlineInput({
         disabled={disabled}
         onChange={onChange}
       />
-      <DateTimePresets
+      <DeadlinePresets
         disabled={disabled}
         onSelect={(date) => onChange?.(date.format("YYYY-MM-DDTHH:mm"))}
       />
@@ -80,7 +74,7 @@ export function DeadlineDatePicker({ onChange, disabled, timeZone, ...props }: D
   return (
     <div>
       <DatePicker {...props} onChange={onChange} disabled={disabled} />
-      <DateTimePresets
+      <DeadlinePresets
         disabled={disabled === true}
         timeZone={timeZone}
         onSelect={(date) => onChange?.(date, date.format("DD.MM.YYYY HH:mm"))}
