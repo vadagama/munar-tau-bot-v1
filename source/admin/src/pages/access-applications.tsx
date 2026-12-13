@@ -31,7 +31,7 @@ interface Application {
   id: string; number: string; kind: string; state: string;
   target_building_name?: string | null;
   variant_name?: string | null; applicant_comment?: string | null;
-  barrier_name?: string | null; reaction_due_at?: string | null;
+  barrier_name?: string | null; reaction_due_at?: string | null; processing_due_at?: string | null;
 }
 interface Card extends Application {
   version: number; can_accept: boolean; plate_number?: string; track_url?: string;
@@ -127,7 +127,10 @@ export function AccessApplicationsPage() {
         { title: "Номер", dataIndex: "number", render: (number: string, row: Application) => <Link to={`/access-applications/${row.id}`}>{number}</Link> },
         { title: "Вид", dataIndex: "kind", render: (kind: string, row) => row.variant_name ?? kinds[kind] ?? kind },
         { title: "Состояние", dataIndex: "state", render: (state: string) => states[state] ?? state },
-        { title: "Срок реакции", dataIndex: "reaction_due_at", render: (date: unknown) => date ? formatDateTime(date) : "—" },
+        { title: "Срок", dataIndex: "processing_due_at", render: (_, row) => {
+          const date = row.processing_due_at ?? row.reaction_due_at;
+          return date ? formatDateTime(date) : "—";
+        } },
       ]} />
     <Space wrap>
       {page > 0 && <Button onClick={() => setPage(value => value - 1)}>Назад</Button>}
@@ -156,7 +159,8 @@ export function AccessApplicationsPage() {
           {card.recipient_name && <><dt>Получатель</dt><dd>{card.recipient_name}</dd></>}
           {card.entrance && <><dt>Подъезд</dt><dd>{card.entrance}</dd></>}
           {card.expected_arrival_at && <><dt>Ожидаемый приезд</dt><dd>{formatDateTime(card.expected_arrival_at)}</dd></>}
-          {card.reaction_due_at && <><dt>Срок реакции</dt><dd>{formatDateTime(card.reaction_due_at)}</dd></>}
+          {card.processing_due_at && <><dt>Срок обработки</dt><dd>{formatDateTime(card.processing_due_at)}</dd></>}
+          {card.reaction_due_at && card.reaction_due_at !== card.processing_due_at && <><dt>Срок реакции</dt><dd>{formatDateTime(card.reaction_due_at)}</dd></>}
           {card.track_url && /^https?:\/\//i.test(card.track_url) && <><dt>Трек</dt>
             <dd><a href={card.track_url} target="_blank" rel="noreferrer">Открыть трек</a></dd></>}
         </dl>

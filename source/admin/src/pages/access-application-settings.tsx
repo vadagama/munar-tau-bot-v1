@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPLICATION_KINDS, type ApplicationKind, type ApplicationKindSettings, type ApplicationVariant, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
+import { APPLICATION_KINDS, APPLICATION_PROCESSING_RULES, type ApplicationKind, type ApplicationKindSettings, type ApplicationVariant, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
 import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
@@ -30,11 +30,54 @@ interface LegacySettings {
   staff: Settings["staff"];
 }
 
+type ReactionRuleParams = { hours: number; clock: "calendar" | "working" };
+interface ReactionRule {
+  key: string;
+  version: number | null;
+  params: ReactionRuleParams | string | null;
+}
+
+const reactionRuleKeys: Partial<Record<ApplicationKind, string>> = {
+  gate_opening: "gate_response",
+  ...APPLICATION_PROCESSING_RULES,
+};
+
+function reactionDuration(seconds: number) {
+  if (seconds % 3600 === 0) return `${seconds / 3600} ч`;
+  if (seconds % 60 === 0) return `${seconds / 60} мин`;
+  return `${seconds.toLocaleString("ru-RU", { maximumFractionDigits: 3 })} сек`;
+}
+
+function reactionText(
+  kind: ApplicationKind,
+  seconds: number | null | undefined,
+  rules: ReactionRule[] | null | undefined,
+) {
+  if (seconds != null) return reactionDuration(seconds);
+  const key = reactionRuleKeys[kind];
+  if (!key) return "Срок не задан";
+  if (rules === undefined) return "Загрузка срока…";
+  if (rules === null) return "Срок недоступен";
+
+  // API возвращает версии от новой к старой внутри каждого регламента.
+  const version = rules.find(rule => rule.key === key);
+  if (!version?.version || !version.params) return "Регламент не настроен";
+  try {
+    const params: ReactionRuleParams = typeof version.params === "string" ? JSON.parse(version.params) : version.params;
+    if (!Number.isFinite(params?.hours) || params.hours <= 0) return "Срок недоступен";
+    const duration = reactionDuration(Math.round(params.hours * 3_600_000) / 1_000);
+    return params.clock === "working" ? `${duration} (рабочее время)` : duration;
+  } catch {
+    return "Срок недоступен";
+  }
+}
+
 const url = "/v1/access-applications/assignment";
 const required = [{ required: true }];
 const kinds = Object.keys(APPLICATION_KINDS) as ApplicationKind[];
 export function AccessApplicationSettingsPage() {
   const [data, setData] = useState<Settings>();
+  const [reactionRules, setReactionRules] = useState<ReactionRule[] | null>();
   const [readOnly, setReadOnly] = useState(false);
   const [editing, setEditing] = useState<ApplicationKind>();
   const [loading, setLoading] = useState(true);
@@ -51,6 +94,9 @@ export function AccessApplicationSettingsPage() {
   });
 
   useEffect(() => {
+    void apiFetch<{ items: ReactionRule[] }>("/v1/registry/time-rules")
+      .then(result => setReactionRules(result.items ?? []))
+      .catch(() => setReactionRules(null));
     void apiFetch<Settings>(url).then(setData)
       .catch(async error => {
         if (!(error instanceof ApiClientError) ||
@@ -93,7 +139,7 @@ export function AccessApplicationSettingsPage() {
     setSaving(true);
     try {
       const assignment = await apiFetch<Assignment & ApplicationKindSettings>(url, { method: "PUT", body: { kind: editing,
-        person_id: fields.person_id, reserve_person_id: fields.reserve_person_id, name: fields.name,
+        person_id: fields.person_id, reserve_person_id: fields.reserve_person_id ?? null, name: fields.name,
         reaction_seconds: fields.reaction_value == null ? null : Math.round(Number(fields.reaction_value) * Number(fields.reaction_unit)) } });
       setData(current => current && { ...current, assignments: [
         ...current.assignments.filter(item => item.kind !== assignment.kind || item.is_test !== assignment.is_test),
@@ -134,23 +180,15 @@ export function AccessApplicationSettingsPage() {
       columns={[
         { title: "Вид заявки", dataIndex: "label", render: (_, row) => row.variant || readOnly ? row.label :
           <Button type="link" onClick={() => open(row.kind)}>{row.label}</Button> },
-        { title: "Объекты", render: (_, row) => {
-          if (!row.variant) return row.kind === "gate_opening" || row.kind === "permanent_vehicle" ? "Шлагбаумы"
-            : row.kind === "parking_access" ? "Парковочные места" : "Здания";
-          const { barrier_ids, building_ids, premises_ids } = row.variant;
-          const names = [
-            ...(data?.barriers ?? []).filter(item => barrier_ids.includes(item.id)),
-            ...(data?.buildings ?? []).filter(item => building_ids.includes(item.id)),
-            ...(data?.premises ?? []).filter(item => premises_ids.includes(item.id)),
-          ];
-          return names.length ? names.map(item => <div key={item.id}>{item.name}</div>) : "Все доступные";
-        } },
         { title: "Дежурный", render: (_, row) => renderStaff(row.assignments, "person_id") },
         { title: "Резервный дежурный", render: (_, row) => renderStaff(row.assignments, "reserve_person_id") },
-        { title: "Реакция", render: (_, row) => {
-          const seconds = row.variant ? (row.variant.reaction_minutes ?? 0) * 60 : kindSettings(row.kind)?.reaction_seconds;
-          if (!seconds) return row.kind === "gate_opening" || row.kind === "entrance_pass" ? "По регламенту" : "Не задана";
-          return seconds % 3600 === 0 ? `${seconds / 3600} ч` : seconds % 60 === 0 ? `${seconds / 60} мин` : `${seconds} сек`;
+        { title: "Срок", key: "Реакция", render: (_, row) => {
+          const minutes = row.variant?.reaction_minutes;
+          const seconds = row.variant ? (minutes == null ? null : minutes * 60) : kindSettings(row.kind)?.reaction_seconds;
+          if (row.kind === "gate_opening") return reactionText(row.kind, seconds, reactionRules);
+          const processing = reactionText(row.kind, null, reactionRules);
+          if (seconds == null) return processing;
+          return <><div>Обработка: {processing}</div><div>Реакция: <span>{reactionDuration(seconds)}</span></div></>;
         } },
       ]} />
     <CardDrawer open={!!editing} title={editing ? kindName(editing) : "Настройки заявки"}
@@ -162,8 +200,8 @@ export function AccessApplicationSettingsPage() {
       {formError && <Alert type="error" message={formError} />}
       <Form form={form} layout="vertical" disabled={saving}>
         <Form.Item name="name" label="Название заявки" rules={required}><Input maxLength={120} /></Form.Item>
-        {editing && <Form.Item label="Объекты">
-          <ul aria-label="Доступные объекты" className="m-0 max-h-40 list-none overflow-y-auto rounded-md border p-2">
+        {editing && <Form.Item label={editing === "cleaning" ? "Здания ЖК" : "Объекты"}>
+          <ul aria-label={editing === "cleaning" ? "Здания, которые может выбрать житель" : "Доступные объекты"} className="m-0 max-h-40 list-none overflow-y-auto rounded-md border p-2">
             {(editing === "gate_opening" || editing === "permanent_vehicle"
               ? data?.barriers?.filter(item => item.kind === "barrier")
               : editing === "parking_access" ? data?.premises?.filter(item => item.is_test === (selectedStaff?.is_test ?? false)) : data?.buildings
@@ -180,11 +218,12 @@ export function AccessApplicationSettingsPage() {
               ? undefined : assignment?.reserve_person_id ?? undefined);
           }} />
         </Form.Item>
-        <Form.Item name="reserve_person_id" label="Резервный дежурный" rules={required}>
-          <Select disabled={!selectedStaff} showSearch optionFilterProp="label"
+        <Form.Item name="reserve_person_id" label="Резервный дежурный" dependencies={["reaction_value"]}
+          rules={editing === "cleaning" ? [({ getFieldValue }) => ({ required: getFieldValue("reaction_value") != null })] : required}>
+          <Select disabled={!selectedStaff} allowClear={editing === "cleaning"} showSearch optionFilterProp="label"
             options={staff.filter(item => item.is_test === selectedStaff?.is_test && item.id !== primary).map(staffOption)} />
         </Form.Item>
-        <Form.Item name="reaction_value" label="Реакция" rules={[{ required: editing === "cleaning", type: "number", min: 1 / 3600 }]}>
+        <Form.Item name="reaction_value" label="Реакция" rules={[{ type: "number", min: 1 / 3600 }]}>
           <InputNumber min={1 / 3600} />
         </Form.Item>
         <Form.Item name="reaction_unit" label="Единица времени"><Select options={units} /></Form.Item>

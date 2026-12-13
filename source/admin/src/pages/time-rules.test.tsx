@@ -79,3 +79,44 @@ it("TIM: переход к общему графику сохраняет чер
  expect(screen.getByLabelText("Причина изменения")).toHaveValue("Черновик причины");
  expect(vi.mocked(apiFetch).mock.calls.some(([,o]) => o?.method === "POST")).toBe(false);
 },15000);
+
+it("ZAY-03: сроки обработки видны в календарных часах и сохраняются с календарным отсчётом", async () => {
+  const rules = [
+    ["permanent_vehicle_processing", "Постоянный доступ в ЖК", 24],
+    ["parking_access_processing", "Постоянный доступ на паркинг", 24],
+    ["entrance_pass_issue", "Постоянный доступ в подъезд", 24],
+    ["cleaning_processing", "Клининг", 8],
+  ] as const;
+  vi.mocked(apiFetch).mockResolvedValue({ items: rules.map(([key, , hours]) => ({
+    key, version: 1, params: { hours, clock: "calendar" }, kind: "operational", contract: ruleContract(key),
+  })) });
+  render(<TimeRulesPage />);
+
+  for (const [, label, hours] of rules) {
+    const row = await screen.findByRole("row", { name: new RegExp(label) });
+    expect(within(row).getByText(`${hours} календарных ч`)).toBeInTheDocument();
+  }
+  const cleaning = screen.getByRole("row", { name: /Клининг/ });
+  fireEvent.click(within(cleaning).getByRole("button", { name: "Новая версия" }));
+  expect(screen.getByLabelText("Срок обработки, календарных часов")).toHaveValue("8");
+  fireEvent.change(screen.getByLabelText("Причина изменения"), { target: { value: "Уточнение срока" } });
+  fireEvent.click(getButton("Сохранить версию"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/time-rules/cleaning_processing", {
+    method: "POST", body: { params: { hours: 8, clock: "calendar" }, reason: "Уточнение срока" },
+  }));
+});
+
+it("показывает русские названия аварийных регламентов и читабельную длительность", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [
+    { key: "emergency_primary", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "emergency_reserve", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "incident_update_escalation", version: 1, params: { hours: 2, clock: "calendar" } },
+  ] });
+  render(<TimeRulesPage />);
+
+  expect(await screen.findByRole("button", { name: "Принятие аварийного сигнала основным дежурным" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Принятие аварийного сигнала резервным дежурным" })).toBeInTheDocument();
+  const escalation = screen.getByRole("row", { name: /Уведомление председателя о просроченном обновлении по аварии/ });
+  expect(within(escalation).getByText("2 календарных ч")).toBeInTheDocument();
+  expect(screen.getAllByText("10 мин календарного времени")).toHaveLength(2);
+});

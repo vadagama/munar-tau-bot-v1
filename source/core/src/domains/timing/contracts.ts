@@ -1,5 +1,6 @@
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
+import { APPLICATION_PROCESSING_RULES } from "../access-applications/settings-catalog.ts";
 import { jsonValue } from "../registry/validation.ts";
 
 export interface RuleContract {
@@ -16,6 +17,9 @@ export interface RuleContract {
 const definitions: Record<string, [string, string, string, string]> = {
   gate_response: ["Регистрация заявки по факту или время приезда с учётом упреждения", "Явное принятие дежурным или передача резервному", "access_application.reserve", "Передать заявку резервному при истечении срока реакции"],
   entrance_pass_issue: ["Регистрация заявки на пропуск в подъезд", "Результат выдачи пропуска или прекращение заявки", "access_application.pass_due", "Показать срок выдачи в карточке заявки"],
+  [APPLICATION_PROCESSING_RULES.permanent_vehicle]: ["Регистрация заявки на постоянный доступ в ЖК", "Результат обработки или прекращение заявки", "access_application.pass_due", "Показать срок обработки в карточке заявки"],
+  [APPLICATION_PROCESSING_RULES.parking_access]: ["Регистрация заявки на постоянный доступ на паркинг", "Результат обработки или прекращение заявки", "access_application.pass_due", "Показать срок обработки в карточке заявки"],
+  [APPLICATION_PROCESSING_RULES.cleaning]: ["Регистрация заявки на клининг", "Результат обработки или прекращение заявки", "access_application.pass_due", "Показать срок обработки в карточке заявки"],
   financial_monthly_publication: ["00:00 следующего дня после конца периода месячного отчёта по времени Алматы", "Проверенный опубликованный комплект и подтверждения всех обязательных каналов", "financial.obligation_overdue", "Напомнить ответственным и председателю; не публиковать и не переносить срок автоматически"],
   financial_annual_publication: ["00:00 следующего дня после конца периода годового отчёта по времени Алматы", "Проверенный опубликованный комплект и подтверждения всех обязательных каналов", "financial.obligation_overdue", "Напомнить ответственным и председателю; не публиковать и не переносить срок автоматически"],
   document_prepare: ["Назначение обязанности подготовить документ до приёмки", "Проверка требуемой версии документа", "document.obligation_overdue", "Напомнить ответственному и эскалировать председателю; не принимать автоматически"],

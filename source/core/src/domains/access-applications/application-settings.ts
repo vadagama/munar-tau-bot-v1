@@ -36,10 +36,11 @@ export async function configureApplicationAssignment(deps: RegistryDeps, actor: 
       (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 1 || seconds > 604800)) {
     invalid("Укажите срок реакции от 1 секунды до 7 суток");
   }
-  if (kind === "cleaning" && seconds == null) invalid("Укажите срок реакции для клининга");
   const personId = parseGateId(input.person_id, "Выберите дежурного");
   const legacy = kind !== "gate_opening" && typeof input.is_test === "boolean" && input.reserve_person_id === undefined;
-  const reserveId = legacy ? null : parseGateId(input.reserve_person_id, "Выберите резервного дежурного");
+  const reserveId = legacy || kind === "cleaning" && input.reserve_person_id == null
+    ? null : parseGateId(input.reserve_person_id, "Выберите резервного дежурного");
+  if (kind === "cleaning" && seconds != null && !reserveId) invalid("Для срока реакции выберите резервного дежурного");
   if (personId === reserveId) invalid("Выберите двух разных сотрудников");
 
   return deps.db.transaction(async exec => {
@@ -59,7 +60,14 @@ export async function configureApplicationAssignment(deps: RegistryDeps, actor: 
       [kind, isTest],
     );
     const previousReserve = previous?.reserve_person_id;
-    const chosenReserve = reserveId ?? (previousReserve === personId ? null : previousReserve ?? null);
+    if (kind === "cleaning" && seconds === undefined && !reserveId) {
+      const [settings] = await exec.query<{ reaction_seconds: number | null }>(
+        "select reaction_seconds from access_application_kind_settings where kind=$1", [kind],
+      );
+      if (settings?.reaction_seconds != null) invalid("Для срока реакции выберите резервного дежурного");
+    }
+    const chosenReserve = kind === "cleaning" ? reserveId
+      : reserveId ?? (previousReserve === personId ? null : previousReserve ?? null);
     await exec.query(
       `insert into access_application_assignment(kind,is_test,person_id,reserve_person_id) values($1,$2,$3,$4)
        on conflict(kind,is_test) do update set person_id=excluded.person_id,reserve_person_id=excluded.reserve_person_id`,
