@@ -1,11 +1,11 @@
 import { createGateDraft, getGateDraft } from "../../core/src/domains/access-applications/gate-drafts.ts";
 import { submitGateDraft } from "../../core/src/domains/access-applications/gate-submission.ts";
 import { acceptGateApplication } from "../../core/src/domains/access-applications/gate-reaction.ts";
-import { createPassDraft, listPassKinds, listPassBuildings, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
+import { createPassDraft, listPassBuildings, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
 import { configureApplicationAssignment, listApplicationSettings } from "../../core/src/domains/access-applications/application-settings.ts";
 import { archiveApplicationVariant, filterVariantPremises, listResidentVariants, loadVariant } from "../../core/src/domains/access-applications/application-variants.ts";
 import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
-import { listApplicationPremises, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
+import { listApplicationPremises, listAssignedApplicationKinds, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { createGateBarrier, listAvailableBarriers, listGateSettings, setGateBarrierActive } from "../../core/src/domains/access-applications/gate-settings.ts";
 import { listApplicationFiles, listApplicationMessages, listStaffApplications, requireGateCard } from "../../core/src/domains/access-applications/gate-queries.ts";
@@ -83,12 +83,12 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
           ? await listPassRecipients(exec, actor, buildingId, kind, true)
           : premisesId && premises.some(item => item.id === premisesId)
             ? await listPassRecipients(exec, actor, premisesId, kind) : [];
-      const options = await listPassKinds(exec, actor);
+      const configuredKinds = await listAssignedApplicationKinds(exec, actor);
       const variants = await listResidentVariants(exec, actor);
       const names = await exec.query<{ kind: string; name: string }>(
         "select kind,name from access_application_kind_settings where name is not null",
       );
-      return { body: { kinds: ["gate_opening", ...options], names: Object.fromEntries(names.map(({ kind, name }) => [kind, name])),
+      return { body: { kinds: configuredKinds, names: Object.fromEntries(names.map(({ kind, name }) => [kind, name])),
         variants, barriers, premises, buildings, recipients, self_id: actor.person.id } };
 
     }),

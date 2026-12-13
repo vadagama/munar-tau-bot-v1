@@ -1,6 +1,7 @@
+import { ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label, Textarea } from "@munar/ui";
-import { Link2, MailPlus } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Copy, Link2, MailPlus } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch } from "./api";
 import { label, roleLabels } from "../../core/src/locales/registry";
 import { address, path, type Lang, type Premises } from "./premises-model";
@@ -12,13 +13,13 @@ interface Candidate { id: string; full_name: string }
 interface Accesses { rooms: Premises[]; connections: Connection[]; invitations: Invitation[]; candidates: Candidate[]; reviews: Review[] }
 type Action = { kind: "bind" } | { kind: "dispute"; link: Connection } | { kind: "revoke"; link: Connection } | { kind: "decision"; review: Review; decision: "approve" | "reject" | "dispute" };
 
-export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, openReview }: {
-  lang: Lang; reviewId?: string; embedded?: boolean; onClose: () => void; openReview: (id: string) => void;
+export function PremisesAccesses({ lang, reviewId, mode, onClose, openMode, openReview, acceptInvitation }: {
+  lang: Lang; reviewId?: string; mode?: "invite" | "bind"; onClose: () => void; openMode: (mode: string) => void; openReview: (id: string) => void; acceptInvitation?: ReactNode;
 }) {
   const kk = lang === "kk";
   const [data, setData] = useState<Accesses | null>(null);
   const [review, setReview] = useState<Review | null>(null);
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<Action | null>(() => mode === "bind" ? { kind: "bind" } : null);
   const [candidate, setCandidate] = useState("");
   const [room, setRoom] = useState("");
   const [role, setRole] = useState("tenant");
@@ -26,8 +27,7 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const key = useRef("");
-  const heading = useRef<HTMLHeadingElement>(null);
+  const key = useRef(crypto.randomUUID());
   const formHeading = useRef<HTMLHeadingElement>(null);
   const generic = kk ? "Әрекет орындалмады. Күйді жаңартып, қайта көріңіз." : "Не удалось выполнить действие. Обновите данные и попробуйте снова.";
   const reviewPath = `${path}/reviews/${reviewId ?? ""}`;
@@ -49,7 +49,6 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
 
   useEffect(() => {
     let current = true;
-    if (!embedded) heading.current?.focus();
     void load(() => current);
     return () => { current = false; };
   }, []);
@@ -67,7 +66,7 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
     setBusy(true); setNotice(""); setError("");
     try {
       await apiFetch(path + endpoint, { method: "POST", body, idempotencyKey });
-      if (reviewId) onClose();
+      if (reviewId || mode === "bind") onClose();
       else {
         setAction(null);
         await load();
@@ -106,15 +105,23 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
     }
   }
 
-  const Wrapper = embedded ? "section" : "main";
-  return <Wrapper className={embedded ? "resident-accesses" : undefined}>{embedded ?
-    <h2>{kk ? "Тұрғындардың қолжетімділігі" : "Доступы жильцов"}</h2> : <><h1 tabIndex={-1} ref={heading}>{reviewId
-    ? (kk ? "Үй-жай сауалнамасы" : "Анкета помещения")
-    : (kk ? "Қолжетімділік" : "Доступы")}</h1>
-    <div className="actions">
-      <Button variant="outline" disabled={busy} onClick={onClose}>{kk ? "Артқа" : "Назад"}</Button>
-      <Button variant="outline" disabled={busy || Boolean(action)} onClick={() => void load()}>{kk ? "Жаңарту" : "Обновить"}</Button>
-    </div></>}
+  const [createdInvite, setCreatedInvite] = useState<Invitation>();
+  async function createInvite() {
+    setBusy(true); setError("");
+    try {
+      const result = await apiFetch<Invitation>(path + "/invites", { method: "POST", body: {}, idempotencyKey: inviteKey.current });
+      setCreatedInvite(result);
+      inviteKey.current = crypto.randomUUID();
+    } catch { setError(generic); }
+    finally { setBusy(false); }
+  }
+
+  return <main>
+    <ResidentBack lang={lang} onClick={onClose} disabled={busy} />
+    <ResidentHeading title={mode === "invite" ? (kk ? "Тұрғынды шақыру" : "Пригласить жильца")
+        : mode === "bind" ? (kk ? "Тұрғынды үй-жайға байланыстыру" : "Привязать жильца к помещению")
+        : reviewId ? (kk ? "Үй-жай сауалнамасы" : "Анкета помещения")
+        : (kk ? "Қолжетімділік және шақырулар" : "Доступы и приглашения")} />
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <p role="status">{notice}</p>}
     {!data && !review && !error && <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>}
@@ -130,81 +137,69 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
         </Button>}
       </div>
     </CardContent></Card>}
-    {!action && data && <>
-      <div className="actions resident-accesses-actions">
-        {data.rooms.length > 0 && <Button disabled={busy} onClick={async () => {
-          setBusy(true); setError("");
-          try {
-            await apiFetch(path + "/invites", { method: "POST", body: {}, idempotencyKey: inviteKey.current });
-            inviteKey.current = crypto.randomUUID();
-            await load();
-          } catch { setError(generic); }
-          finally { setBusy(false); }
-        }}><MailPlus size={17} aria-hidden="true" />{kk ? "Тұрғынды шақыру" : "Пригласить жильца"}</Button>}
-        {data.candidates.length > 0 && <Button disabled={busy} onClick={() => begin({ kind: "bind" })}>
+    {error && !data && !review && <Button variant="outline" disabled={busy} onClick={() => void load()}>{kk ? "Қайталау" : "Повторить"}</Button>}
+    {mode === "invite" && data && <Card><CardContent className="resident-detail-content">
+      <h2>{kk ? "Шақыру сілтемесі" : "Ссылка-приглашение"}</h2>
+      <p>{kk ? "Шақыру қабылданғаннан кейін үй-жай мен тұрғынның рөлін таңдаңыз."
+        : "После принятия приглашения выберите помещение и роль жильца."}</p>
+      {createdInvite ? <>
+        <Label htmlFor={`invite-link-${createdInvite.id}`}>{kk ? "Сілтеме" : "Ссылка"}</Label>
+        <Input id={`invite-link-${createdInvite.id}`} value={createdInvite.link} readOnly onFocus={event => event.target.select()} />
+        <div className="actions">
+          <Button onClick={() => void copy(createdInvite)}><Copy size={17} aria-hidden="true" />{kk ? "Көшіру" : "Копировать"}</Button>
+          {createdInvite.link.startsWith("https://t.me/") && <Button asChild variant="outline">
+            <a href={createdInvite.link} target="_blank" rel="noopener noreferrer">{kk ? "Шақыруды ашу" : "Открыть приглашение"}</a>
+          </Button>}
+        </div>
+        {copied === createdInvite.id && <span role="status">{kk ? "Көшірілді." : "Скопировано."}</span>}
+      </> : <Button disabled={busy || !data.rooms.length} onClick={() => void createInvite()}>{kk ? "Шақыру жасау" : "Создать приглашение"}</Button>}
+    </CardContent></Card>}
+    {!mode && !action && data && <section className="resident-accesses" aria-labelledby="premises-accesses">
+      <h2 id="premises-accesses">{kk ? "Тұрғындардың қолжетімділігі" : "Доступы жильцов"}</h2>
+      {data.candidates.length > 0 && <div className="actions resident-accesses-actions">
+        <Button onClick={() => openMode("bind")}>
           <Link2 size={17} aria-hidden="true" />{kk ? "Үй-жайға байланыстыру" : "Привязать к помещению"}
-        </Button>}
-      </div>
+        </Button>
+      </div>}
       {!data.rooms.length && <p>{kk ? "Сізде меншік иесі ретінде расталған үй-жай жоқ." : "У вас нет помещения с подтверждённой ролью собственника."}</p>}
-      {data.invitations.length > 0 && <section><h2>{kk ? "Белсенді шақырулар" : "Действующие приглашения"}</h2>
-        <ul>{data.invitations.map(item => <li key={item.id}><Card><CardContent className="registration-panel">
-          <Label htmlFor={`invite-link-${item.id}`}>{kk ? "Шақыру сілтемесі" : "Ссылка-приглашение"}</Label>
-          <Input id={`invite-link-${item.id}`} value={item.link} readOnly onFocus={e => e.target.select()} />
-          <div>{kk ? "Жарамдылық мерзімі" : "Действует до"} <time dateTime={item.expires_at}>{date.format(new Date(item.expires_at))}</time></div>
-          <div className="actions">
-            <Button variant="outline" disabled={busy} onClick={() => void copy(item)}>{kk ? "Көшіру" : "Скопировать"}</Button>
-            <Button variant="outline" disabled={busy} onClick={() => {
-              const savedKey = revokeKeys.current.get(item.id) ?? crypto.randomUUID();
-              revokeKeys.current.set(item.id, savedKey);
-              void post(`/invites/${item.id}/revoke`, {}, savedKey);
-            }}>{kk ? "Шақыруды кері қайтару" : "Отозвать приглашение"}</Button>
-          </div>
-          {copied === item.id && <span role="status">{kk ? "Көшірілді." : "Скопировано."}</span>}
-        </CardContent></Card></li>)}</ul></section>}
-      {data.rooms.map(item => {
-        const connections = data.connections.filter(link => link.premises_id === item.premises_id);
-        const reviews = data.reviews.filter(row => row.premises_id === item.premises_id);
-        return <section key={item.premises_id}><h2>{address(item, lang)}</h2>
-          {!connections.length && !reviews.length && <p>{kk ? "Белсенді қолжетімділіктер мен сауалнамалар жоқ." : "Действующих доступов и анкет на проверке нет."}</p>}
-          <ul>
-            {connections.map(link => <li key={link.id}><Card><CardContent>
-              <p>{link.full_name} · {label(roleLabels, link.role, lang)}</p>
+      {data.rooms.length > 0 && (data.connections.length || data.reviews.length ?
+        <Card><CardContent><ul className="resident-access-list">
+          {data.connections.map(link => <li key={link.id}>
+            <div><strong>{link.full_name}</strong><p>{address(link, lang)} · {label(roleLabels, link.role, lang)}</p></div>
+            <div className="actions">
               {link.can_revoke && <Button disabled={busy} variant="outline" onClick={() => begin({ kind: "revoke", link })}>
-                {kk ? "Қолжетімділікті тоқтату" : "Отозвать доступ"}
-              </Button>}
+                {kk ? "Кері қайтару" : "Отозвать"}</Button>}
               {link.can_dispute && <Button disabled={busy} variant="outline" onClick={() => begin({ kind: "dispute", link })}>
-                {kk ? "Қолжетімділік туралы дау" : "Оспорить доступ"}
-              </Button>}
-            </CardContent></Card></li>)}
-            {reviews.map(row => <li key={row.id}><Card><CardContent>
-              <p>{row.full_name} · {label(roleLabels, row.role, lang)}</p>
-              <Button disabled={busy} variant="outline" onClick={() => openReview(row.id)}>{kk ? "Сауалнаманы ашу" : "Открыть анкету"}</Button>
-            </CardContent></Card></li>)}
-          </ul>
-        </section>;
-      })}
-    </>}
-    {action && <Card><CardContent><form className="registration-panel" onSubmit={submit} aria-busy={busy}>
-      <h2 tabIndex={-1} ref={formHeading}>{action.kind === "bind" ? (kk ? "Тұрғынды байланыстыру" : "Привязать жильца")
-        : action.kind === "revoke" ? (kk ? "Қолжетімділікті тоқтату" : "Отозвать доступ")
-        : (kk ? "Шешімді растау" : "Подтвердить решение")}</h2>
+                {kk ? "Қолжетімділік туралы дау" : "Оспорить доступ"}</Button>}
+            </div>
+          </li>)}
+          {data.reviews.map(row => <li key={row.id}>
+            <div><strong>{row.full_name}</strong><p>{address(row, lang)} · {label(roleLabels, row.role, lang)}</p></div>
+            <Button disabled={busy} variant="outline" onClick={() => openReview(row.id)}>{kk ? "Сауалнаманы ашу" : "Открыть анкету"}</Button>
+          </li>)}
+        </ul></CardContent></Card>
+        : <p>{kk ? "Белсенді қолжетімділіктер мен сауалнамалар жоқ." : "Действующих доступов и анкет на проверке нет."}</p>)}
+    </section>}
+    {action && (action.kind !== "bind" || data) && <Card><CardContent><form className="registration-panel" onSubmit={submit} aria-busy={busy}>
+      {action.kind !== "bind" && <h2 tabIndex={-1} ref={formHeading}>{action.kind === "revoke" ? (kk ? "Қолжетімділікті тоқтату" : "Отозвать доступ")
+        : (kk ? "Шешімді растау" : "Подтвердить решение")}</h2>}
       <fieldset className="registration-panel" disabled={busy}>
         {action.kind === "bind" && <>
-          <div><Label htmlFor="binding-candidate">{kk ? "Тұрғын" : "Жилец"}</Label>
-            <select id="binding-candidate" required value={candidate} onChange={e => { setCandidate(e.target.value); key.current = crypto.randomUUID(); }}>
-              <option value="">—</option>
+          <div><Label htmlFor="binding-candidate">{kk ? "Шақырылған тұрғын" : "Приглашённый жилец"}</Label>
+            <ResidentSelect id="binding-candidate" required value={candidate} onChange={e => { setCandidate(e.target.value); key.current = crypto.randomUUID(); }}>
+              <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
               {data?.candidates.map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
-            </select></div>
+            </ResidentSelect></div>
           <div><Label htmlFor="binding-room">{kk ? "Үй-жай" : "Помещение"}</Label>
-            <select id="binding-room" required value={room} onChange={e => { setRoom(e.target.value); setRole("tenant"); key.current = crypto.randomUUID(); }}>
-              <option value="">—</option>
+            <ResidentSelect id="binding-room" required value={room} onChange={e => { setRoom(e.target.value); setRole("tenant"); key.current = crypto.randomUUID(); }}>
+              <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
               {data?.rooms.map(item => <option key={item.premises_id} value={item.premises_id}>{address(item, lang)}</option>)}
-            </select></div>
+            </ResidentSelect></div>
           <div><Label htmlFor="binding-role">{kk ? "Рөл" : "Роль"}</Label>
-            <select id="binding-role" value={role} onChange={e => { setRole(e.target.value); key.current = crypto.randomUUID(); }}>
+            <ResidentSelect id="binding-role" value={role} onChange={e => { setRole(e.target.value); key.current = crypto.randomUUID(); }}>
               {(chosen?.kind === "apartment" ? ["tenant", "resident", "other"] : ["tenant", "other"]).map(value =>
                 <option key={value} value={value}>{label(roleLabels, value, lang)}</option>)}
-            </select></div>
+            </ResidentSelect></div>
         </>}
         {action.kind === "revoke" && <p>{action.link.full_name} · {address(action.link, lang)}. {kk
           ? "Осы үй-жайға қолжетімділік тоқтайды. Тұрғынға хабарлама жіберіледі."
@@ -221,9 +216,41 @@ export function PremisesAccesses({ lang, reviewId, embedded = false, onClose, op
             onChange={e => { setReason(e.target.value); key.current = crypto.randomUUID(); }} /></div>}
       </fieldset>
       <div className="actions">
-        <Button type="submit" disabled={busy || (requiresReason && !reason.trim())}>{kk ? "Растау" : "Подтвердить"}</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => setAction(null)}>{kk ? "Бас тарту" : "Отмена"}</Button>
+        <Button type="submit" disabled={busy || (requiresReason && !reason.trim()) || (action.kind === "bind" && (!room || !candidate))}>{action.kind === "bind" ? (kk ? "Тұрғынды байланыстыру" : "Привязать жильца") : (kk ? "Растау" : "Подтвердить")}</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => mode === "bind" ? onClose() : setAction(null)}>{kk ? "Бас тарту" : "Отмена"}</Button>
       </div>
     </form></CardContent></Card>}
-  </Wrapper>;
+    {!mode && !reviewId && (acceptInvitation || data?.invitations.length || data?.rooms.length) ? (
+      <section className="resident-accesses" aria-labelledby="premises-invitations">
+        <h2 id="premises-invitations">{kk ? "Шақырулар" : "Приглашения"}</h2>
+        <div className="actions resident-accesses-actions">
+          {!!data?.rooms.length && <Button disabled={busy} onClick={() => openMode("invite")}>
+            <MailPlus size={17} aria-hidden="true" />{kk ? "Тұрғынды шақыру" : "Пригласить жильца"}
+          </Button>}
+          {acceptInvitation}
+        </div>
+        {!!data?.invitations.length && <div className="resident-accesses"><h3 className="m-0 text-sm font-semibold">{kk ? "Белсенді шақырулар" : "Действующие приглашения"}</h3>
+          <ul>{data.invitations.map(item => <li key={item.id}><Card><CardContent className="registration-panel">
+            <Label htmlFor={`invite-link-${item.id}`}>{kk ? "Шақыру сілтемесі" : "Ссылка-приглашение"}</Label>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Input id={`invite-link-${item.id}`} value={item.link} readOnly onFocus={e => e.target.select()} />
+              <Button variant="outline" size="icon-lg" className="size-11" disabled={busy}
+                aria-label={kk ? "Сілтемені көшіру" : "Скопировать ссылку"}
+                title={kk ? "Сілтемені көшіру" : "Скопировать ссылку"} onClick={() => void copy(item)}>
+                <Copy size={17} aria-hidden="true" />
+              </Button>
+            </div>
+            <div>{kk ? "Жарамдылық мерзімі" : "Действует до"} <time dateTime={item.expires_at}>{date.format(new Date(item.expires_at))}</time></div>
+            <div className="actions">
+              <Button variant="outline" disabled={busy} onClick={() => {
+                const savedKey = revokeKeys.current.get(item.id) ?? crypto.randomUUID();
+                revokeKeys.current.set(item.id, savedKey);
+                void post(`/invites/${item.id}/revoke`, {}, savedKey);
+              }}>{kk ? "Шақыруды кері қайтару" : "Отозвать приглашение"}</Button>
+            </div>
+            {copied === item.id && <span role="status">{kk ? "Көшірілді." : "Скопировано."}</span>}
+          </CardContent></Card></li>)}</ul></div>}
+      </section>
+    ) : null}
+  </main>;
 }

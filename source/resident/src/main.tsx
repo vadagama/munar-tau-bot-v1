@@ -1,3 +1,4 @@
+import { ResidentArchive, ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
 import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
@@ -10,12 +11,15 @@ import { logout } from "../../admin/src/lib/logout";
 import { signInWithTelegram } from "../../admin/src/lib/telegram-auth";
 import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/auth-callback";
 import { apiFetch, endTelegramSession, linkedRoute, miniApp, startTelegramSession, telegram } from "./api";
+import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm";
+import { requestStateText } from "../../core/src/locales/requests";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
-import { Search, ListFilter } from "lucide-react";
-import { requestKinds, residentRequestKind, ResidentRequestDetail, ResidentRequestCard, ResidentRequestForm, type ResidentRequest as Item } from "./request-view";
+import { Search, ListFilter, Plus } from "lucide-react";
+import { hasRequiredRequestFields, requestKinds, residentRequestKind, ResidentRequestDetail, ResidentRequestCard, ResidentRequestForm, type ResidentRequest as Item } from "./request-view";
 import { PremisesInvite, pendingInvite } from "./premises-invite";
 import { ResidentRegistration } from "./registration";
 import { ResidentIdentity } from "./shell";
+import { submitResidentRequest, type ResidentFileTransfer } from "./file-transfer";
 import { ResidentApplications } from "./access-applications";
 import "./styles.css";
 
@@ -35,10 +39,14 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
-  const [kind, setKind] = useState("request");
+  const [files, setFiles] = useState<File[]>([]);
+  const interrupted = useRef<{ id: string; files: ResidentFileTransfer[]; error: string }>();
+  const submitting = useRef(false);
+  const [kind, setKind] = useState("");
   const [archive, setArchive] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [filterKind, setFilterKind] = useState("");
+  const [filterState, setFilterState] = useState("");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -52,7 +60,7 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
     setError("");
     try {
       const result = await readRowWindow(cursor, count,
-        start => apiFetch<Page>("/v1/resident/requests", { query: { cursor: start, archive: String(archive), search: query, kind: filterKind } }),
+        start => apiFetch<Page>("/v1/resident/requests", { query: { cursor: start, archive: String(archive), search: query, kind: filterKind, state: filterState } }),
         page => page.items, page => page.next_cursor, () => generation.current === request);
       if (generation.current === request) {
         setPage(previous => ({ items: mergeRowBatch(cursor ? previous?.items ?? [] : [], result.rows), next_cursor: result.next }));
@@ -66,51 +74,85 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
   useEffect(() => {
     if (!form && !detailId) { setPage(null); void load(); }
     return () => { generation.current++; };
-  }, [archive, query, filterKind, form, detailId]);
+  }, [archive, query, filterKind, filterState, form, detailId]);
   usePageRefresh(() => load("", page?.items.length), !form && !detailId && !busy);
-  async function submit(draft: boolean) {
-    if (busy || !description.trim() || !location.trim()) return;
+  async function submit() {
+    if (submitting.current || busy || !hasRequiredRequestFields({ kind, location, description })) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
+    const body = { text: description.trim(), location_text: location.trim(), kind, source: "web" };
+    const transfers = files.map(file => ({ file }));
+    let prepared: { id: string; version: number } | undefined;
     try {
-      const result = await apiFetch<Item>("/v1/requests", {
-        method: "POST", idempotencyKey: `${key}:${draft ? "draft" : "submit"}`, body: { text: description.trim(), location_text: location.trim(), kind, source: "web", as_draft: draft },
-      });
-      if (!draft) setSent((kk ? "Өтініш тіркелді " : "Обращение зарегистрировано ") + (result.number ?? ""));
-      setDescription(""); setLocation(""); setKey(crypto.randomUUID());
-      setKind("request");
-      window.location.hash = draft ? `#requests/${result.id}` : "#requests";
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+      let result: { id: string; number: string | null };
+      if (transfers.length) {
+        prepared = await apiFetch<{ id: string; version: number }>("/v1/requests", {
+          method: "POST", idempotencyKey: `${key}:prepare`, body: { ...body, as_draft: true },
+        });
+        result = await submitResidentRequest(prepared, transfers, `${key}:submit`);
+      } else {
+        result = await apiFetch("/v1/requests", { method: "POST", idempotencyKey: key, body });
+      }
+      setSent((kk ? "Өтініш тіркелді " : "Обращение зарегистрировано ") + (result.number ?? ""));
+      window.location.hash = `#requests/${result.id}`;
+    } catch (cause) {
+      const message = (cause as Error).message;
+      if (!prepared) {
+        setError(message);
+        return;
+      }
+      interrupted.current = { id: prepared.id, files: transfers, error: message };
+      window.location.hash = `#requests/${prepared.id}`;
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+      if (window.location.hash !== "#requests/new") {
+        setDescription(""); setLocation(""); setKey(crypto.randomUUID()); setKind(""); setFiles([]);
+      }
+    }
   }
-  if (detailId) return <ResidentRequestDetail key={detailId} id={detailId} lang={lang} />;
+  if (detailId) {
+    const recovery = interrupted.current?.id === detailId ? interrupted.current : undefined;
+    return <ResidentRequestDetail key={detailId} id={detailId} lang={lang} recovery={recovery}
+      onRecoveryClaimed={() => { if (interrupted.current?.id === detailId) interrupted.current = undefined; }} />;
+  }
   return <main>
-    <h1>{form ? (kk ? "Жаңа өтініш" : "Новое обращение") : (kk ? "Менің өтініштерім" : "Мои обращения")}</h1>
+    {form ? <>
+      <ResidentBack lang={lang} href="#requests" />
+      <ResidentHeading title={kk ? "Жаңа өтініш" : "Новое обращение"} />
+    </> : <ResidentHeading title={kk ? "Менің өтініштерім" : "Мои обращения"}
+      description={kk ? "Күйлер, хат алмасу және жұмыс нәтижелері" : "Статусы, переписка и результаты работ"}
+      action={<Button asChild><a href="#requests/new" onClick={() => { setError(""); setSent(""); }}><Plus size={17} aria-hidden="true" />{kk ? "Жаңа өтініш" : "Новое обращение"}</a></Button>} />}
     {error && <Alert variant="destructive"><AlertDescription>{error} {!form && <Button variant="outline" onClick={() => void load(retryCursor.current, retryCursor.current ? 1 : page?.items.length)}>{kk ? "Қайталау" : "Повторить"}</Button>}</AlertDescription></Alert>}
     {sent && <p role="status">{sent}</p>}
     {form ? <ResidentRequestForm kk={kk} busy={busy} location={location} description={description}
       setLocation={setLocation} setDescription={setDescription} kind={kind} setKind={setKind}
-      onDraft={() => void submit(true)} onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(false); }}
-      onChange={() => setKey(crypto.randomUUID())} onCancel={() => { window.location.hash = "#requests"; }} /> : <>
-      <Button onClick={() => { window.location.hash = "#requests/new"; setError(""); setSent(""); }}>{kk ? "Жаңа өтініш" : "Новое обращение"}</Button>
-      <div className="actions">
-        <Button variant={archive ? "outline" : "default"} onClick={() => setArchive(false)} aria-pressed={!archive}>{kk ? "Белсенді" : "Активные"}</Button>
-        <Button variant={archive ? "default" : "outline"} onClick={() => setArchive(true)} aria-pressed={archive}>{kk ? "Мұрағат" : "Архив"}</Button>
-      </div>
+      creating files={files} setFiles={setFiles} onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(); }}
+      onChange={() => { setError(""); setKey(crypto.randomUUID()); }} onCancel={() => { setFiles([]); window.location.hash = "#requests"; }} /> : <>
+      <ResidentArchive lang={lang} archive={archive} onChange={value => { if (archive !== value) { setArchive(value); setFilterState(""); } }} />
       <div className="resident-search">
         <label><Search size={18} aria-hidden="true" /><Input type="search" value={search} onChange={event => setSearch(event.target.value)} maxLength={150}
           placeholder={kk ? "Нөмір, мекенжай немесе атау" : "Номер, адрес или название"} aria-label={kk ? "Өтініштерді іздеу" : "Поиск обращений"} /></label>
         <Button variant="outline" size="icon" aria-label={kk ? "Сүзгілер" : "Фильтры"} aria-expanded={showFilters}
-          aria-controls="request-filters" onClick={() => setShowFilters(!showFilters)}><ListFilter size={19} aria-hidden="true" /></Button>
+          aria-controls={showFilters ? "request-filters" : undefined} onClick={() => setShowFilters(!showFilters)}><ListFilter size={19} aria-hidden="true" />
+          {(filterKind || filterState) && <span className="resident-filter-count" aria-hidden="true">{Number(!!filterKind) + Number(!!filterState)}</span>}
+        </Button>
       </div>
-      {showFilters && <label id="request-filters" className="resident-filter">{kk ? "Өтініш түрі" : "Вид обращения"}
-        <select value={filterKind} onChange={event => setFilterKind(event.target.value)}>
+      {showFilters && <div id="request-filters" className="resident-filter"><label>{kk ? "Өтініш түрі" : "Вид обращения"}
+        <ResidentSelect value={filterKind} onChange={event => setFilterKind(event.target.value)}>
           <option value="">{kk ? "Барлық түрлер" : "Все виды"}</option>
           {Object.keys(requestKinds).map(value => <option key={value} value={value}>{residentRequestKind(value, kk)}</option>)}
-        </select>
-      </label>}
+        </ResidentSelect>
+      </label><label>{kk ? "Күйі" : "Статус"}
+        <ResidentSelect value={filterState} onChange={event => setFilterState(event.target.value)}>
+          <option value="">{kk ? "Барлық күйлер" : "Все статусы"}</option>
+          {STATES.filter(state => state !== "draft" && CLOSED_STATES.includes(state) === archive).map(state =>
+            <option value={state} key={state}>{requestStateText(state, lang)}</option>)}
+        </ResidentSelect>
+      </label></div>}
       {!page && !error && <LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка обращений"} />}
-      {page?.items.length === 0 && <p>{query || filterKind ? (kk ? "Ештеңе табылмады." : "Ничего не найдено.") : (kk ? "Өтініштер әзірге жоқ." : "Обращений пока нет.")}</p>}
+      {page?.items.length === 0 && <p>{query || filterKind || filterState ? (kk ? "Ештеңе табылмады." : "Ничего не найдено.") : (kk ? "Өтініштер әзірге жоқ." : "Обращений пока нет.")}</p>}
       <ul>{page?.items.map(item => <li key={item.id}><ResidentRequestCard item={item} kk={kk} /></li>)}</ul>
       {busy && page && <LoadingPlaceholder label={kk ? "Жүктелуде" : "Обновление обращений"} compact />}
       {page?.next_cursor && !busy && !error && <ScrollBoundary key={page.next_cursor} onReach={() => void load(page.next_cursor!)} />}
@@ -125,7 +167,8 @@ function App() {
   const [error, setError] = useState(() => getAuthCallbackError() ? "Telegram: вход отменён / кіру тоқтатылды" : "");
   const [invite, setInvite] = useState(false);
   const [removed, setRemoved] = useState(false);
-  const [hasProfile, setHasProfile] = useState(false);
+  const [profile, setProfile] = useState<{ name?: string | null } | null>(null);
+  const hasProfile = profile !== null;
   const [route, setRoute] = useState(() => window.location.hash || linkedRoute);
   useEffect(() => {
     const update = () => setRoute(window.location.hash);
@@ -133,6 +176,7 @@ function App() {
     addEventListener("popstate", update);
     return () => { removeEventListener("hashchange", update); removeEventListener("popstate", update); };
   }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [route]);
   const kk = lang === "kk";
   const client = getSupabase();
   useEffect(() => { if (!miniApp && linkedRoute && !window.location.hash) window.location.hash = linkedRoute; }, []);
@@ -149,7 +193,7 @@ function App() {
     if (!client) { setSession(null); return; }
     const { data } = client.auth.onAuthStateChange((event, value) => {
       setSession(value);
-      if (!value) setHasProfile(false);
+      if (!value) setProfile(null);
       if (value && (event === "INITIAL_SESSION" || event === "SIGNED_IN")) {
         const target = sessionStorage.getItem("resident-return-route");
         sessionStorage.removeItem("resident-return-route");
@@ -175,21 +219,21 @@ function App() {
       if (miniApp) {
         await endTelegramSession();
         setMiniReady(false);
-        setHasProfile(false);
+        setProfile(null);
         setSession(null);
       } else if (hasProfile) await logout();
       else await client?.auth.signOut({ scope: "local" });
     } catch (cause) { setError((cause as Error).message); }
   }
-  const profileActions = <Button variant="outline" onClick={() => void leave()}>{kk ? "Шығу" : "Выйти"}</Button>;
+  const profileActions = <Button variant="outline" onClick={() => void leave()}>{kk ? "Қолданбадан шығу" : "Выйти из приложения"}</Button>;
   return <div className="resident-ui" data-signed-in={hasProfile || undefined}>
     {(session || miniReady || invite) && <header className="resident-topbar">
-      <a href="#/"><BrandLogo caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} /></a>
-      <ResidentIdentity active={hasProfile} />
+      <a href="#/"><BrandLogo size={32} caption={kk ? "Тұрғын кабинеті" : "Кабинет жителя"} /></a>
+      <ResidentIdentity active={hasProfile} name={profile?.name ?? undefined} lang={lang} />
       {!hasProfile && <div className="actions"><Button variant="outline" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>{session && profileActions}</div>}
     </header>}
     {session || miniReady ? <ResidentRegistration key={session?.user.id ?? "telegram"} lang={lang} onLanguage={setLang} profileActions={profileActions}
-      initialInvite={Boolean(pendingInvite())} onAccessChange={setHasProfile} requests={<Requests route={route} lang={lang} />}
+      initialInvite={Boolean(pendingInvite())} onAccessChange={setProfile} requests={<Requests route={route} lang={lang} />}
       applications={<ResidentApplications key={route} initialRoute={route} lang={lang} />}
       onDeleted={async () => { setRemoved(true); if (miniApp) await leave(); else await client?.auth.signOut({ scope: "local" }); }} /> : invite ? <>
       <PremisesInvite lang={lang} onClose={() => setInvite(false)} onLogin={login} />

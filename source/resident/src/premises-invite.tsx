@@ -1,3 +1,4 @@
+import { ResidentBack, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
@@ -82,7 +83,7 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
   }
 
   const complete = preview?.state === "accepted" || preview?.state === "review_required";
-  return <main><h1 ref={heading} tabIndex={-1}>{kk ? "Шақыруды қабылдау" : "Принять приглашение"}</h1>
+  return <main><ResidentBack lang={lang} onClick={onClose} disabled={busy} /><h1 ref={heading} tabIndex={-1}>{kk ? "Шақыруды қабылдау" : "Принять приглашение"}</h1>
     <Card><CardContent><form className="registration-panel" onSubmit={submit} aria-busy={busy}>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {preview?.state === "review_required" && <p role="status">{kk
@@ -101,9 +102,9 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
         <div><Label htmlFor="invite-phone">Телефон</Label>
           <Input id="invite-phone" type="tel" required autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} /></div>
         <div><Label htmlFor="invite-language">{kk ? "Тіл" : "Язык"}</Label>
-          <select id="invite-language" value={formLang} onChange={e => {
+          <ResidentSelect id="invite-language" value={formLang} onChange={e => {
             setFormLang(e.target.value === "kk" ? "kk" : "ru"); setAgreed(false);
-          }}><option value="ru" lang="ru">Русский</option><option value="kk" lang="kk">Қазақша</option></select></div>
+          }}><option value="ru" lang="ru">Русский</option><option value="kk" lang="kk">Қазақша</option></ResidentSelect></div>
         <ConsentField terms={preview.terms ?? null} lang={formLang} checked={agreed} onChange={setAgreed} />
       </fieldset>}
       <div className="actions">

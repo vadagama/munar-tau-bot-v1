@@ -356,7 +356,7 @@ export async function createRequest(
           id,
           authorId,
           actor.person.id,
-          content(input.text),
+          content(input.text, "описание"),
           kind,
           // Экстренная ситуация: срочность «Высокая» по умолчанию (25.10.2026);
           // явно переданная клиентом срочность сохраняется.
@@ -416,10 +416,10 @@ export async function createRequest(
       );
       return next;
     };
-    return input.as_draft === true
-      ? operation()
-      : idempotent(exec, actor, "requests", key, input, operation, (response) =>
-        requireRequest(exec, actor, String(response.id)));
+    const preparing = input.as_draft === true;
+    if (preparing && (input.source !== "web" || !key)) return operation();
+    return idempotent(exec, actor, preparing ? "requests.prepare" : "requests", key, input, operation, (response) =>
+      requireRequest(exec, actor, String(response.id)));
   });
 }
 export async function listRequests(
@@ -615,7 +615,7 @@ export async function editRequest(
         "update request set description=$2,premises_id=$3,building_id=$4,location_text=$5,kind=$6,urgency=$7,version=version+1,updated_at=now() where id=$1 returning *",
         [
           id,
-          content(input.text),
+          content(input.text, "описание"),
           loc.premisesId,
           loc.buildingId,
           input.location_text ?? null,
@@ -843,6 +843,7 @@ export async function transitionRequestInTransaction(
         !actor.assignments.some((a) => a.role === "chairman")
       ) throw new ApiError("FORBIDDEN");
       if (action === "submit") {
+        content(row.description, "описание");
         await validateLocation(exec, actor, row.author_person_id, row);
         const next = await register(exec, row);
         await log(deps, exec, actor, next, "submitted", row.state);

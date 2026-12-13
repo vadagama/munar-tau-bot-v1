@@ -64,7 +64,7 @@ export async function submitGateDraft(
         validateVariantObjects(variant, draft.premises_id, buildingId, draft.barrier_id);
       }
       const settings = variant ? undefined : await getApplicationKindSettings(exec, "gate_opening");
-      const comment = variant ? variantField(draft.applicant_comment, variant.comment_mode, "Комментарий") : null;
+      const comment = variantField(draft.applicant_comment, variant?.comment_mode ?? "optional", "Комментарий");
       const track = variant ? variantField(draft.track_url, variant.track_mode, "Ссылка на трек") : draft.track_url ?? null;
       let assignment: GateAssignment | undefined;
       if (variant) {

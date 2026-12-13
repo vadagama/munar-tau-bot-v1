@@ -1,9 +1,12 @@
+import { ResidentBack, ResidentSelect } from "./presentation";
 import { residentDate } from "./record-date";
 import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { ArrowLeft, ChevronRight, Clock } from "lucide-react";
+import { ChevronRight, ClipboardList, Clock } from "lucide-react";
 import { apiFetch } from "./api";
-import { Alert, AlertDescription, LoadingPlaceholder } from "@munar/ui";
+import { address, path as premisesPath, type Overview, type Premises } from "./premises-model";
+import { Alert, AlertDescription, LoadingPlaceholder, LocalMediaGallery, MediaPicker, requestKindIcons, SavedMediaGallery } from "@munar/ui";
 import { Badge, Button, Card, CardContent, Input, Label, Textarea } from "@munar/ui";
+import { getResidentMediaUrl, submitResidentRequest, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
 import { RequestAccess, RequestVisits } from "./request-access";
 import { requestStateText } from "../../core/src/locales/requests";
 
@@ -34,15 +37,15 @@ export function residentRequestKind(kind: string | undefined, kk: boolean) {
 
 export function ResidentRequestCard({ item, kk }: { item: ResidentRequest; kk: boolean }) {
   return <a className="resident-record" href={`#requests/${item.id}`}>
-    <p>{item.number ?? (kk ? "Жоба" : "Черновик")} · {residentRequestKind(item.kind, kk)}</p>
-    <h2>{item.description}</h2>
+    <p>{item.number ?? (kk ? "Жіберілмеген" : "Не отправлено")} · {residentRequestKind(item.kind, kk)}</p>
+    <h2>{item.description || (kk ? "Сипаттамасыз" : "Без описания")}</h2>
     <p className="resident-record-time"><Clock size={16} aria-hidden="true" /><time dateTime={item.created_at}>{residentDate(item.created_at, kk)}</time></p>
-    <Badge variant={statusVariants.get(item.state) ?? "secondary"}>{requestStateText(item.state, kk ? "kk" : "ru")}</Badge>
+    {item.state !== "draft" && <Badge variant={statusVariants.get(item.state) ?? "secondary"}>{requestStateText(item.state, kk ? "kk" : "ru")}</Badge>}
     <ChevronRight className="resident-record-arrow" size={19} aria-hidden="true" />
   </a>;
 }
 
-interface Attachment { id: string; owner_id: string; owner_type: string; filename: string; status: string }
+interface Attachment { id: string; owner_id: string; owner_type: string; filename: string; status: string; mime?: string }
 interface RequestDetail extends ResidentRequest {
   place_label: string;
   version: number;
@@ -60,17 +63,21 @@ interface RequestDetail extends ResidentRequest {
   messages: { id: string; text: string; channel: string; author_name?: string; created_at: string }[];
   attachments: Attachment[];
 }
-interface PendingFile { file: File; id?: string; uploaded?: boolean; completed?: boolean }
-
-export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "kk" }) {
+export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }: {
+  id: string;
+  lang: "ru" | "kk";
+  recovery?: { files: ResidentFileTransfer[]; error: string };
+  onRecoveryClaimed?: () => void;
+}) {
   const kk = lang === "kk";
   const [detail, setDetail] = useState<RequestDetail>();
   const [revision, refresh] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(recovery?.error ?? "");
   const [loadingError, setLoadingError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [files, setFiles] = useState<ResidentFileTransfer[]>(() => recovery?.files ?? []);
+  useEffect(() => { if (recovery) onRecoveryClaimed?.(); }, [recovery, onRecoveryClaimed]);
   const pending = useRef(false);
   const messageKey = useRef(crypto.randomUUID());
   const root = `/v1/requests/${id}`;
@@ -96,7 +103,10 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
         window.location.hash = "#requests";
         return;
       }
-      if (operation === "rate") {
+      if (operation === "submit") {
+        await submitResidentRequest(detail, files, actionKey.current.key);
+        setFiles([]);
+      } else if (operation === "rate") {
         await apiFetch(`${root}/rating`, { method: "POST", body: { value: Number(score), comment: reason.trim() } });
         setScore("");
       } else {
@@ -111,13 +121,19 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
 
   async function updateDraft(event: FormEvent) {
     event.preventDefault();
-    if (!detail || pending.current) return;
+    if (!detail || pending.current || !hasRequiredRequestFields({ kind: draftKind, location: draftLocation, description: draftDescription })) return;
     pending.current = true; setBusy(true); setError("");
     try {
-      await apiFetch(root, { method: "PATCH", body: { expected_version: detail.version, kind: draftKind,
+      const edited = await apiFetch<RequestDetail>(root, { method: "PATCH", body: { expected_version: detail.version, kind: draftKind,
         text: draftDescription.trim(), location_text: draftLocation.trim(),
         premises_id: detail.premises_id, building_id: detail.building_id } });
-      setEditing(false); refresh(value => value + 1);
+      setDetail({ ...detail, ...edited });
+      setEditing(false);
+      const submitKey = crypto.randomUUID();
+      actionKey.current = { operation: JSON.stringify(["submit", edited.version, reason, score]), key: submitKey };
+      await submitResidentRequest(edited, files, submitKey);
+      setFiles([]);
+      refresh(value => value + 1);
     } catch (cause) { setError((cause as Error).message); }
     finally { pending.current = false; setBusy(false); }
   }
@@ -131,96 +147,93 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
     return () => { active = false; };
   }, [id, revision]);
 
-  function attach(selected: FileList | null) {
-    if (!selected?.length) return;
+  function attach(selected: File[]) {
     messageKey.current = crypto.randomUUID();
-    setFiles(previous => [...previous, ...Array.from(selected, file => ({ file }))]);
+    setFiles(previous => [...previous, ...selected.map(file => ({ file }))]);
   }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (pending.current || (!text.trim() && !files.length)) return;
     pending.current = true; setBusy(true); setError("");
-    const ids: string[] = [];
     try {
-      for (const [index, item] of files.entries()) {
-        const prepared = item.id ?? (await apiFetch<{ attachment_id: string }>("/v1/files/upload-url", {
-          method: "POST", body: { owner_type: "request", owner_id: id, channel: "resident", filename: item.file.name, size: item.file.size, mime: item.file.type },
-        })).attachment_id;
-        setFiles(previous => previous.map((value, i) => i === index ? { ...value, id: prepared } : value));
-        if (!item.uploaded) {
-          if (item.id) await apiFetch(`/v1/files/${prepared}/retry`, { method: "POST" });
-          await apiFetch(`/v1/files/${prepared}/upload`, { method: "POST", file: item.file });
-          setFiles(previous => previous.map((value, i) => i === index ? { ...value, id: prepared, uploaded: true } : value));
-        }
-        if (!item.completed) {
-          await apiFetch(`/v1/files/${prepared}/complete`, { method: "POST" });
-          setFiles(previous => previous.map((value, i) => i === index ? { ...value, completed: true } : value));
-        }
-        ids.push(prepared);
-      }
-      if (detail?.state !== "draft") await apiFetch(`${root}/messages`, { method: "POST", idempotencyKey: messageKey.current,
+      const ids: string[] = [];
+      for (const item of files) ids.push(await uploadResidentFile("request", id, item));
+      await apiFetch(`${root}/messages`, { method: "POST", idempotencyKey: messageKey.current,
         body: { text: text.trim(), channel: "resident", attachments: ids, source: "web" } });
       setText(""); setFiles([]); messageKey.current = crypto.randomUUID(); refresh(value => value + 1);
     } catch (reason) { setError((reason as Error).message); }
     finally { pending.current = false; setBusy(false); }
   }
 
-  async function download(attachment: Attachment) {
-    setError("");
-    try {
-      const result = await apiFetch<{ url: string }>(`/v1/files/${attachment.id}/url`);
-      if (!/^https?:\/\//i.test(result.url)) throw new Error(kk ? "Файл қолжетімсіз" : "Файл недоступен");
-      const link = document.createElement("a");
-      link.href = result.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.click();
-    } catch (reason) { setError((reason as Error).message); }
-  }
-
   function attachments(owner: string, type: string) {
-    return detail?.attachments.filter(item => item.owner_id === owner && item.owner_type === type && item.status === "complete")
-      .map(item => <Button key={item.id} variant="outline" onClick={() => void download(item)}>{item.filename}</Button>);
+    const files = detail?.attachments.filter(item => item.owner_id === owner && item.owner_type === type && item.status === "complete") ?? [];
+    return <SavedMediaGallery files={files} kk={kk} resolveUrl={getResidentMediaUrl} />;
   }
+  const canCancel = detail?.can_act_as_author && !detail.cancel_request &&
+    ["new", "reviewing", "need_clarification", "in_work", "on_hold", "rework"].includes(detail.state);
   const operations: { id: string; label: string }[] = [];
   if (detail?.can_act_as_author) {
-    if (!detail.cancel_request && ["new", "reviewing", "need_clarification", "in_work", "on_hold", "rework"].includes(detail.state)) {
-      operations.push({ id: "cancel_request", label: kk ? "Өтініштен бас тарту" : "Отменить обращение" });
-    }
     if (!detail.appeal_pending && detail.state === "rejected") operations.push({ id: "appeal_reject", label: kk ? "Шешімге шағымдану" : "Обжаловать отказ" });
     if (detail.state === "closed" && detail.reopen_until && Date.parse(detail.reopen_until) >= Date.now()) {
       operations.push({ id: "reopen", label: kk ? "Қайта ашу" : "Открыть повторно" });
     }
   }
 
-  return <main className="resident-detail"><a className="resident-back" href="#requests"><ArrowLeft size={18} aria-hidden="true" />{kk ? "Артқа" : "Назад"}</a>
-    <h1>{detail?.number ?? (kk ? "Өтініш" : "Обращение")}</h1>
+  const cancelSelected = decision === "cancel_request";
+  const decisionForm = decision && <form className="resident-detail-content" onSubmit={event => { event.preventDefault(); if (decisionReason.trim()) void perform(decision); }}>
+    {cancelSelected && <p>{kk
+      ? "Бас тартуды сұрау үшін себебін көрсетіңіз. Өтініш тарихта сақталады."
+      : "Укажите причину отмены. Обращение сохранится в истории."}</p>}
+    <label className="grid gap-2">{kk ? "Себеп" : "Причина"}<Textarea required maxLength={3000} disabled={busy}
+      value={decisionReason} onChange={event => setDecisionReason(event.target.value)} /></label>
+    <div className="actions">
+      <Button variant={cancelSelected ? "destructive" : "default"} disabled={busy || !decisionReason.trim()}>
+        {cancelSelected ? (kk ? "Бас тартуды растау" : "Подтвердить отмену") : (kk ? "Растау" : "Подтвердить")}
+      </Button>
+      <Button variant="outline" type="button" disabled={busy} onClick={() => setDecision("")}>{kk ? "Артқа" : "Назад"}</Button>
+    </div>
+  </form>;
+
+  const KindIcon = requestKindIcons.get(detail?.kind ?? "") ?? ClipboardList;
+
+  return <main className="resident-detail"><ResidentBack lang={lang} href="#requests" />
+    <header className="resident-page-heading resident-request-heading">
+      <h1>{detail?.number ?? (kk ? "Өтініш" : "Обращение")}</h1>
+      {detail && detail.state !== "draft" && <Badge variant={statusVariants.get(detail.state) ?? "secondary"}>
+        {requestStateText(detail.state, lang)}
+      </Badge>}
+      {detail && <p className="resident-record-time">
+        <KindIcon size={14} aria-hidden="true" />
+        <span>{[residentRequestKind(detail.kind, kk), detail.place_label].filter(Boolean).join(" · ")}</span>
+      </p>}
+      {detail && detail.state !== "draft" && <time className="resident-record-time" dateTime={detail.created_at}>
+        <Clock size={14} aria-hidden="true" />{residentDate(detail.created_at, kk)}
+      </time>}
+    </header>
     {error && <Alert variant="destructive"><AlertDescription>{error}
       {loadingError && <Button variant="outline" onClick={() => { setError(""); setLoadingError(false); refresh(value => value + 1); }}>{kk ? "Қайталау" : "Повторить"}</Button>}
     </AlertDescription></Alert>}
     {!detail && !loadingError && <LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка обращения"} />}
     {detail && <>
       <Card><CardContent className="resident-detail-content">
-        <Badge variant={statusVariants.get(detail.state) ?? "secondary"}>{requestStateText(detail.state, lang)}</Badge>
-        <p className="resident-pre-wrap">{detail.description}</p>
-        <p>{detail.place_label}</p>
-        <time dateTime={detail.created_at}>{residentDate(detail.created_at, kk)}</time>
-        <div className="actions">{attachments(detail.id, "request")}</div>
+        <h2>{kk ? "Сипаттама" : "Описание"}</h2>
+        <p className="resident-pre-wrap">{detail.description || (kk ? "Сипаттама қосылмаған." : "Описание не добавлено.")}</p>
+        {attachments(detail.id, "request")}
       </CardContent></Card>
       {detail.can_act_as_author && detail.state === "draft" && (editing ?
         <ResidentRequestForm kk={kk} busy={busy} location={draftLocation} description={draftDescription} kind={draftKind}
           setLocation={setDraftLocation} setDescription={setDraftDescription} setKind={setDraftKind}
-          onSubmit={updateDraft} onChange={() => undefined} onCancel={() => setEditing(false)} />
+          sendOnSubmit onSubmit={updateDraft} onChange={() => undefined} onCancel={() => setEditing(false)} />
         : <div className="actions">
-          <Button disabled={busy || files.length > 0} onClick={() => void perform("submit")}>{kk ? "Өтініш жіберу" : "Отправить обращение"}</Button>
+          <Button disabled={busy || !detail.description.trim()} onClick={() => void perform("submit")}>{kk ? "Өтініш жіберу" : "Отправить обращение"}</Button>
           <Button variant="outline" disabled={busy} onClick={() => {
             setDraftLocation(detail.location_text ?? detail.place_label); setDraftDescription(detail.description);
             setDraftKind(detail.kind ?? "request"); setEditing(true);
-          }}>{kk ? "Өзгерту" : "Изменить черновик"}</Button>
+          }}>{kk ? "Өзгерту" : "Изменить"}</Button>
           <Button variant="outline" disabled={busy} onClick={() => {
-            if (window.confirm(kk ? "Нобайды жою керек пе?" : "Удалить черновик?")) void perform("delete_draft");
-          }}>{kk ? "Жою" : "Удалить черновик"}</Button>
+            if (window.confirm(kk ? "Жіберілмеген өтінішті жою керек пе?" : "Удалить неотправленное обращение?")) void perform("delete_draft");
+          }}>{kk ? "Жою" : "Удалить обращение"}</Button>
         </div>)}
       {detail.confirmation && <Card><CardContent className="resident-detail-content">
         <h2>{kk ? "Жұмыс нәтижесі" : "Результат работ"}</h2>
@@ -239,10 +252,10 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
         {detail.rating && !detail.rating.withdrawn_at ? <p>{detail.rating.value} / 5</p> : <form className="resident-detail-content"
           onSubmit={event => { event.preventDefault(); if (score) void perform("rate"); }}>
           <label className="grid gap-2">{kk ? "Жұмысты бағалаңыз" : "Оцените работу"}
-            <select value={score} disabled={busy} required onChange={event => setScore(event.target.value)}>
+            <ResidentSelect value={score} disabled={busy} required onChange={event => setScore(event.target.value)}>
               <option value="">{kk ? "Бағаны таңдаңыз" : "Выберите оценку"}</option>
               {[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value}</option>)}
-            </select>
+            </ResidentSelect>
           </label>
           <Label htmlFor="request-rating-comment">{kk ? "Пікір" : "Комментарий"}</Label>
           <Textarea id="request-rating-comment" disabled={busy} maxLength={3000} value={reason} onChange={event => setReason(event.target.value)} />
@@ -253,14 +266,7 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
         <div className="actions">{operations.map(item => <Button key={item.id} variant="outline" disabled={busy} onClick={() => {
           setDecision(item.id); setDecisionReason("");
         }}>{item.label}</Button>)}</div>
-        {decision && <form className="resident-detail-content" onSubmit={event => { event.preventDefault(); if (decisionReason.trim()) void perform(decision); }}>
-          <label className="grid gap-2">{kk ? "Себеп" : "Причина"}<Textarea required maxLength={3000} disabled={busy}
-            value={decisionReason} onChange={event => setDecisionReason(event.target.value)} /></label>
-          <div className="actions">
-            <Button disabled={busy || !decisionReason.trim()}>{kk ? "Растау" : "Подтвердить"}</Button>
-            <Button variant="outline" type="button" disabled={busy} onClick={() => setDecision("")}>{kk ? "Артқа" : "Назад"}</Button>
-          </div>
-        </form>}
+        {!cancelSelected && decisionForm}
       </CardContent></Card>}
       {detail.state !== "draft" && <RequestVisits id={id} lang={lang}
         actionable={detail.can_comment && !["closed", "canceled", "rejected"].includes(detail.state)} />}
@@ -268,35 +274,41 @@ export function ResidentRequestDetail({ id, lang }: { id: string; lang: "ru" | "
       <Card><CardContent className="resident-detail-content">
         <h2>{detail.state === "draft" ? (kk ? "Тіркемелер" : "Вложения") : (kk ? "Хат алмасу" : "Переписка")}</h2>
         {detail.messages.filter(message => message.channel === "resident").map(message => <article key={message.id} className="resident-message">
-          <strong>{message.author_name ?? (kk ? "Қатысушы" : "Участник")}</strong>
-          <time dateTime={message.created_at}>{residentDate(message.created_at, kk)}</time>
-          <p className="resident-pre-wrap">{message.text}</p><div className="actions">{attachments(message.id, "message")}</div>
+          <div className="resident-message-author"><strong>{message.author_name ?? (kk ? "Қатысушы" : "Участник")}</strong>
+            <time dateTime={message.created_at}>{residentDate(message.created_at, kk)}</time></div>
+          <p className="resident-pre-wrap">{message.text}</p>{attachments(message.id, "message")}
         </article>)}
-        {((detail.can_comment && !["closed", "canceled", "rejected"].includes(detail.state)) || (detail.state === "draft" && detail.can_act_as_author)) && <form className="resident-detail-content" onSubmit={send}>
+        {((detail.can_comment && !["closed", "canceled", "rejected"].includes(detail.state)) || (detail.state === "draft" && detail.can_act_as_author)) && <form className="resident-detail-content" onSubmit={detail.state === "draft" ? event => event.preventDefault() : send}>
           {detail.state !== "draft" && <><Label htmlFor="resident-message">{kk ? "Хабарлама" : "Сообщение"}</Label>
           <Textarea id="resident-message" value={text} disabled={busy} maxLength={3000} onChange={event => {
             messageKey.current = crypto.randomUUID(); setText(event.target.value);
           }} /></>}
-          <div className="actions">
-            {[
-              { label: kk ? "Фото түсіру" : "Снять фото", accept: "image/*", capture: "environment" as const },
-              { label: kk ? "Галереядан таңдау" : "Выбрать из галереи", accept: "image/*,video/*" },
-              { label: kk ? "Файл тіркеу" : "Прикрепить файлы" },
-            ].map(item => <label className="resident-attachment-picker" key={item.label}>{item.label}
-              <input type="file" accept={item.accept} capture={item.capture} multiple={!item.capture} disabled={busy}
-                onChange={event => { attach(event.currentTarget.files); event.currentTarget.value = ""; }} />
-            </label>)}
-          </div>
-          {files.map((item, index) => <div key={index} className="actions">
-            <span>{item.file.name}</span><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
-              messageKey.current = crypto.randomUUID(); setFiles(previous => previous.filter((_, i) => i !== index));
-            }}>{kk ? "Алып тастау" : "Убрать"}</Button>
-          </div>)}
-          <Button disabled={busy || (!text.trim() && !files.length)}>{detail.state === "draft" ? (kk ? "Файлдарды сақтау" : "Сохранить файлы") : (kk ? "Жіберу" : "Отправить")}</Button>
+          <MediaPicker kk={kk} busy={busy} onPick={attach} />
+          <LocalMediaGallery files={files.map(item => item.file)} kk={kk} busy={busy} onRemove={index => {
+            messageKey.current = crypto.randomUUID();
+            setFiles(previous => previous.filter((_, i) => i !== index));
+          }} />
+          {detail.state !== "draft" && <Button disabled={busy || (!text.trim() && !files.length)}>{kk ? "Жіберу" : "Отправить"}</Button>}
         </form>}
       </CardContent></Card>
+      {canCancel && <Card><CardContent className="resident-detail-content">
+        <div className="actions justify-end">
+          <Button variant="destructive" type="button" aria-expanded={cancelSelected} disabled={busy} onClick={() => {
+            setDecision(cancelSelected ? "" : "cancel_request"); setDecisionReason("");
+          }}>{kk ? "Жою" : "Удалить"}</Button>
+        </div>
+        {cancelSelected && decisionForm}
+      </CardContent></Card>}
     </>}
   </main>;
+}
+
+export function hasRequiredRequestFields({ kind, location, description }: {
+  kind: string;
+  location: string;
+  description: string;
+}) {
+  return Boolean(kind.trim() && location.trim() && description.trim() && description.trim().length <= 10000);
 }
 
 interface FormProps {
@@ -306,7 +318,10 @@ interface FormProps {
   description: string;
   kind: string;
   setKind: (value: string) => void;
-  onDraft?: () => void;
+  creating?: boolean;
+  sendOnSubmit?: boolean;
+  files?: File[];
+  setFiles?: (files: File[]) => void;
   setLocation: (value: string) => void;
   setDescription: (value: string) => void;
   onChange: () => void;
@@ -317,26 +332,60 @@ interface FormProps {
 export function ResidentRequestForm(props: FormProps) {
   const id = useId();
   const { kk, busy, location, description } = props;
+  const creating = props.creating ?? false;
+  const hasRequiredFields = hasRequiredRequestFields(props);
+  const [premises, setPremises] = useState<Premises[]>([]);
+  const [place, setPlace] = useState(location ? "other" : "");
+  useEffect(() => {
+    if (!creating) return;
+    let active = true;
+    void apiFetch<Overview>(premisesPath).then(value => { if (active) setPremises(value.premises); })
+      .catch(() => { /* A resident can always enter another location. */ });
+    return () => { active = false; };
+  }, [creating]);
   return <Card><CardContent>
-    <form onSubmit={props.onSubmit} onChange={props.onChange} className="flex flex-col gap-5">
-      <label className="grid gap-2">{kk ? "Өтініш түрі" : "Вид обращения"}
-        <select value={props.kind} disabled={busy} onChange={event => props.setKind(event.target.value)}>
+    <form onSubmit={props.onSubmit} onChange={props.onChange} className="resident-app-stack">
+      <label>{kk ? "Өтініш түрі" : "Вид обращения"}
+        <ResidentSelect value={props.kind} required disabled={busy} onChange={event => props.setKind(event.target.value)}>
+          <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
           {Object.keys(requestKinds).map(kind => <option value={kind} key={kind}>{residentRequestKind(kind, kk)}</option>)}
-        </select>
+        </ResidentSelect>
       </label>
       {props.kind === "emergency" && <Alert><AlertDescription>{kk ? "Өмірге тікелей қауіп төнсе, қоңырау шалыңыз" : "При непосредственной угрозе жизни звоните"} <a href="tel:112">112</a>.</AlertDescription></Alert>}
-      <div className="grid gap-2">
+      {creating && <label>{kk ? "Мәселе қай жерде туындады" : "Где возникла проблема"}
+        <ResidentSelect value={place} required disabled={busy} onChange={event => {
+          const value = event.target.value;
+          const selected = premises.find(item => item.premises_id === value);
+          setPlace(value);
+          props.setLocation(selected ? address(selected, kk ? "kk" : "ru") : "");
+        }}>
+          <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
+          {premises.map(item => <option key={item.premises_id} value={item.premises_id}>{address(item, kk ? "kk" : "ru")}</option>)}
+          <option value="other">{kk ? "Басқа орын" : "Другое место"}</option>
+        </ResidentSelect>
+      </label>}
+      {(!creating || place === "other") && <div className="grid gap-2">
         <Label htmlFor={id + "-location"}>{kk ? "Мекенжай немесе орын" : "Адрес или место"}</Label>
-        <Input id={id + "-location"} required disabled={busy} value={location} onChange={e => props.setLocation(e.target.value)} />
-      </div>
+        <Input id={id + "-location"} required disabled={busy} value={location} onChange={event => props.setLocation(event.target.value)} />
+      </div>}
       <div className="grid gap-2">
-        <Label htmlFor={id + "-description"}>{kk ? "Не болды?" : "Что произошло?"}</Label>
-        <Textarea id={id + "-description"} required disabled={busy} rows={5} value={description} onChange={e => props.setDescription(e.target.value)} />
+        <Label htmlFor={id + "-description"}>{kk ? "Сипаттама" : "Описание"}</Label>
+        <Textarea id={id + "-description"} required disabled={busy} rows={5} maxLength={10000}
+          aria-describedby={!description.trim() ? id + "-description-hint" : undefined}
+          value={description} onChange={event => props.setDescription(event.target.value)} />
+        {!description.trim() && <p id={id + "-description-hint"} className="text-sm text-muted-foreground">
+          {kk ? "Жіберу үшін сипаттама жазыңыз." : "Чтобы отправить обращение, добавьте описание."}
+        </p>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !location.trim() || !description.trim()} aria-busy={busy}>{props.onDraft ? (kk ? "Жіберу" : "Отправить") : (kk ? "Сақтау" : "Сохранить")}</Button>
-        {props.onDraft && <Button variant="outline" type="button" disabled={busy || !location.trim() || !description.trim()} onClick={props.onDraft}>{kk ? "Нобайды сақтау" : "Сохранить черновик"}</Button>}
-        <Button variant="outline" type="button" disabled={busy} onClick={props.onCancel}>{kk ? "Артқа" : "Назад"}</Button>
+      {props.setFiles && <div className="resident-detail-content">
+        <MediaPicker kk={kk} busy={busy} onPick={selected => props.setFiles?.([...(props.files ?? []), ...selected])} />
+        <LocalMediaGallery files={props.files ?? []} kk={kk} busy={busy}
+          onRemove={index => props.setFiles?.(props.files?.filter((_, i) => i !== index) ?? [])} />
+      </div>}
+      <div className="actions">
+        <Button type="submit" disabled={busy || !hasRequiredFields}
+          aria-busy={busy}>{creating || props.sendOnSubmit ? (kk ? "Жіберу" : "Отправить") : (kk ? "Сақтау" : "Сохранить")}</Button>
+        <Button variant="outline" type="button" disabled={busy} onClick={props.onCancel}>{kk ? "Бас тарту" : "Отменить"}</Button>
       </div>
     </form>
   </CardContent></Card>;

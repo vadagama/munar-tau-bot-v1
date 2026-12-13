@@ -1,3 +1,4 @@
+import { ResidentBack, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
@@ -9,7 +10,6 @@ export interface Terms { version: string; ru: string; kk: string }
 interface Building { id: string; code: string; name: string | null; construction_phase: number | null }
 interface Options {
   buildings: Building[];
-  matches: string[];
   suggestions: Premises[];
   terms: Terms | null;
 }
@@ -38,9 +38,8 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   const [options, setOptions] = useState<Options | null>(null);
   const [row, setRow] = useState<Editable | null>(null);
   const [suggestion, setSuggestion] = useState("");
-  const [houseSearch, setHouseSearch] = useState("");
   const [house, setHouse] = useState("");
-  const [kind, setKind] = useState("apartment");
+  const [kind, setKind] = useState("");
   const [number, setNumber] = useState("");
   const [numbers, setNumbers] = useState<string[]>([]);
   const [numberError, setNumberError] = useState(false);
@@ -89,7 +88,7 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   }
 
   useEffect(() => {
-    if (!house || editing || picked) return;
+    if (!house || !kind || editing || picked) { setNumberLoading(false); return; }
     let current = true;
     setNumberError(false);
     setNumberLoading(true);
@@ -103,19 +102,6 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   const building = options?.buildings.find(item => item.id === house);
   const phases = [...new Set(options?.buildings.map(item => item.construction_phase))];
   const shownTerms = options?.terms ?? null;
-
-  async function findHouse() {
-    setBusy(true); setError("");
-    try {
-      const result = await apiFetch<Options>(path + "/options", { query: { building: houseSearch } });
-      if (result.matches.length === 1 && result.matches[0]) chooseHouse(result.matches[0]);
-      else {
-        chooseHouse("");
-        setError(kk ? "Тізімнен үйді таңдаңыз." : "Выберите дом из списка ниже.");
-      }
-    } catch { setError(generic); }
-    finally { setBusy(false); }
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,7 +131,7 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
     } finally { setBusy(false); }
   }
 
-  return <main><h1 ref={heading} tabIndex={-1}>
+  return <main><ResidentBack lang={lang} onClick={onClose} disabled={busy} /><h1 ref={heading} tabIndex={-1}>
     {editing ? (kk ? "Сауалнаманы түзету" : "Исправить анкету") : (kk ? "Үй-жай қосу" : "Добавить помещение")}
   </h1>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -161,46 +147,45 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
             <div><Label htmlFor="premises-phone">{kk ? "Телефон" : "Телефон"}</Label>
               <Input id="premises-phone" autoComplete="tel" type="tel" required value={phone} onChange={e => setPhone(e.target.value)} /></div>
             <div><Label htmlFor="premises-language">{kk ? "Тіл" : "Язык"}</Label>
-              <select id="premises-language" value={formLang} onChange={e => setFormLang(e.target.value === "kk" ? "kk" : "ru")}>
+              <ResidentSelect id="premises-language" value={formLang} onChange={e => setFormLang(e.target.value === "kk" ? "kk" : "ru")}>
                 <option value="ru" lang="ru">Русский</option><option value="kk" lang="kk">Қазақша</option>
-              </select></div>
+              </ResidentSelect></div>
           </>}
           {confirm && <p>{fullName} · {phone}</p>}
         </>}
         {!editing && !confirm && <>
           {options.suggestions.length > 0 && <div><Label htmlFor="premises-suggestion">{kk ? "Тізілімдегі үй-жай" : "Помещение из реестра"}</Label>
-            <select id="premises-suggestion" value={suggestion} onChange={e => setSuggestion(e.target.value)}>
-              <option value="">{kk ? "Қолмен енгізу" : "Указать вручную"}</option>
+            <ResidentSelect id="premises-suggestion" value={suggestion} onChange={e => setSuggestion(e.target.value)}>
+              <option value="">{kk ? "Тізімнен таңдау" : "Выбрать из списка"}</option>
               {options.suggestions.map(item => <option key={item.id} value={item.id}>{address(item, lang)} · {label(roleLabels, item.role, lang)}</option>)}
-            </select></div>}
+            </ResidentSelect></div>}
           {!picked && <>
-            <div><Label htmlFor="premises-search">{kk ? "Үйдің нөмірі" : "Номер дома"}</Label>
-              <div className="actions"><Input id="premises-search" maxLength={100} value={houseSearch} onChange={e => setHouseSearch(e.target.value)} />
-                <Button type="button" variant="outline" disabled={!houseSearch.trim()} onClick={() => void findHouse()}>{kk ? "Табу" : "Найти"}</Button></div></div>
+            <div><Label htmlFor="premises-kind">{kk ? "Үй-жай түрі" : "Тип помещения"}</Label>
+              <ResidentSelect id="premises-kind" required value={kind} onChange={e => {
+                setKind(e.target.value); setNumber(""); setNumbers([]); if (e.target.value !== "apartment" && role === "resident") setRole("owner");
+              }}>
+                <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
+                {PREMISES_KINDS.map(value => <option key={value} value={value}>{label(premiseLabels, value, lang)}</option>)}</ResidentSelect></div>
             <div><Label htmlFor="premises-house">{kk ? "Үй" : "Дом"}</Label>
-              <select id="premises-house" value={house} required onChange={e => chooseHouse(e.target.value)}>
+              <ResidentSelect id="premises-house" value={house} required onChange={e => chooseHouse(e.target.value)}>
                 <option value="">{kk ? "Үйді таңдаңыз" : "Выберите дом"}</option>
                 {phases.map(phase => <optgroup key={phase ?? "other"} label={phase === null ? (kk ? "Басқа үйлер" : "Другие дома") : (kk ? `${phase}-кезек` : `Очередь ${phase}`)}>
                   {options.buildings.filter(b => b.construction_phase === phase).map(b => <option key={b.id} value={b.id}>{b.name ? `${b.code} · ${b.name}` : b.code}</option>)}
                 </optgroup>)}
-              </select></div>
-            <div><Label htmlFor="premises-kind">{kk ? "Үй-жай түрі" : "Тип помещения"}</Label>
-              <select id="premises-kind" value={kind} onChange={e => {
-                setKind(e.target.value); setNumber(""); setNumbers([]); if (e.target.value !== "apartment" && role === "resident") setRole("owner");
-              }}>{PREMISES_KINDS.map(value => <option key={value} value={value}>{label(premiseLabels, value, lang)}</option>)}</select></div>
+              </ResidentSelect></div>
             <div><Label htmlFor="premises-number">{kk ? "Үй-жай нөмірі" : "Номер помещения"}</Label>
-              <select id="premises-number" required value={number} disabled={!house || numberLoading || numberError} onChange={e => setNumber(e.target.value)}>
-                <option value="">{numberLoading ? (kk ? "Жүктелуде" : "Загрузка") : (kk ? "Нөмірді таңдаңыз" : "Выберите номер")}</option>
+              <ResidentSelect id="premises-number" required value={number} disabled={!house || !kind || numberLoading || numberError} onChange={e => setNumber(e.target.value)}>
+                <option value="">{numberLoading ? (kk ? "Жүктелуде" : "Загрузка") : !house ? (kk ? "Алдымен үйді таңдаңыз" : "Сначала выберите дом или паркинг") : (kk ? "Нөмірді таңдаңыз" : "Выберите номер")}</option>
                 {numbers.map(value => <option key={value} value={value}>{value}</option>)}
-              </select>
-              {house && !numberLoading && (numberError || numbers.length === 0) && <p role="status">{numberError
+              </ResidentSelect>
+              {house && kind && !numberLoading && (numberError || numbers.length === 0) && <p role="status">{numberError
                 ? (kk ? "Нөмірлерді жүктеу мүмкін болмады." : "Не удалось загрузить номера помещений.")
                 : (kk ? "Қолжетімді нөмірлер жоқ." : "Нет доступных номеров.")}</p>}
             </div>
-            <div><Label htmlFor="premises-role">{kk ? "Рөл" : "Роль"}</Label>
-              <select id="premises-role" value={role} onChange={e => setRole(e.target.value)}>
+            <div><Label htmlFor="premises-role">{kk ? "Үй-жаймен байланыс" : "Связь с помещением"}</Label>
+              <ResidentSelect id="premises-role" value={role} onChange={e => setRole(e.target.value)}>
                 {CONNECTION_ROLES.filter(r => kind === "apartment" || r !== "resident").map(value => <option key={value} value={value}>{label(roleLabels, value, lang)}</option>)}
-              </select></div>
+              </ResidentSelect></div>
           </>}
         </>}
         {!editing && confirm && <strong>{picked
