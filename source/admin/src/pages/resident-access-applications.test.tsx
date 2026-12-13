@@ -178,8 +178,7 @@ it("ZAY-02: клиент загружает фотографию при отпр
   fireEvent.click(await screen.findByRole("link", { name: /Не отправлено/ }));
   expect(await screen.findByRole("button", { name: "Отправить заявку" })).toBeDisabled();
   const file = new File(["mock"], "photo.png", { type: "image/png" });
-  fireEvent.click(screen.getByRole("button", { name: "Прикрепить файлы" }));
-  fireEvent.change(screen.getByLabelText("Выбрать файлы"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Прикрепить файлы", { selector: "input" }), { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: "Отправить заявку" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/submit`,
     expect.objectContaining({ method: "POST", body: { expected_version: 1 } })));
@@ -247,8 +246,7 @@ it("подаёт новый пропуск с фотографией и повт
   const submit = screen.getByRole("button", { name: "Отправить заявку" });
   expect(submit).toBeDisabled();
   const file = new File(["mock"], "photo.png", { type: "image/png" });
-  fireEvent.click(screen.getByRole("button", { name: "Прикрепить файлы" }));
-  fireEvent.change(screen.getByLabelText("Выбрать файлы"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Прикрепить файлы", { selector: "input" }), { target: { files: [file] } });
   expect(submit).toBeEnabled();
   fireEvent.click(submit);
   await screen.findByText("Временный сбой");
