@@ -1,12 +1,12 @@
 import { compareBuildingAddresses, formatBuildingAddress } from "../../../core/src/locales/registry";
 import { ApiClientError, apiFetch } from "./api";
 
-export interface AudienceBuilding {
+export type AudienceBuilding = {
   id: string;
   code: string;
   name?: string | null;
   construction_phase?: number | null;
-}
+};
 
 export async function loadAudienceBuildings() {
   try {
