@@ -1,4 +1,6 @@
-import { ResidentArchive, ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
+import { FavoriteForm, FavoriteList, FavoriteStar, FavoriteTabs } from "./favorites";
+import type { ApplicationTemplate } from "../../core/src/domains/resident-favorites/model";
+import { ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, LoadingPlaceholder, LocalMediaGallery, MediaPicker, SavedMediaGallery } from "@munar/ui";
 import { CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles } from "lucide-react";
@@ -11,6 +13,7 @@ import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 type Lang = "ru" | "kk";
 type Kind = "gate_opening" | "permanent_vehicle" | "parking_access" | "entrance_pass" | "cleaning";
 type Display = readonly [string, string];
+const applicationFavorites = "#applications/favorites";
 const base = "/v1/resident/access-applications";
 const kinds: Record<Kind, Display> = {
   gate_opening: ["Открыть шлагбаум", "Шлагбаумды ашу"],
@@ -117,7 +120,9 @@ function localDateTime(value: string) {
 
 export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; initialRoute?: string }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
-  const [archive, setArchive] = useState(false);
+  const [archive, setArchive] = useState(initialRoute === "#applications/archive");
+  const favorites = initialRoute === applicationFavorites;
+  const favoriteId = initialRoute.match(/^#applications\/favorites\/([a-f0-9-]{36})$/i)?.[1];
   const [queue, setQueue] = useState<{ items: Item[]; has_more: boolean }>();
   const [id, setId] = useState(() => initialRoute.match(/^#applications\/([a-f0-9-]{36})$/i)?.[1]);
   const [card, setCard] = useState<Detail>();
@@ -139,14 +144,14 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
     return value;
   }
   useEffect(() => {
-    if (id || editor || choosing || selectedKind) return;
+    if (id || editor || choosing || selectedKind || favorites || favoriteId) return;
     let current = true;
     setQueue(undefined);
     void apiFetch<{ items: Item[]; has_more: boolean }>(base, { query: { archive: String(archive) } })
       .then(data => { if (current) setQueue(data); })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
-  }, [archive, id, editor, version, choosing, selectedKind]);
+  }, [archive, id, editor, version, choosing, selectedKind, favorites, favoriteId]);
   useEffect(() => {
     if (!id || editor) return;
     let current = true;
@@ -155,7 +160,7 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
     }).catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
   }, [id, editor, version]);
-  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action && !choosing && !selectedKind);
+  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action && !choosing && !selectedKind && !favorites && !favoriteId);
 
   function open(itemId?: string) {
     window.location.hash = itemId ? `#applications/${itemId}` : "#applications";
@@ -197,6 +202,11 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
     });
   }
   if (choosing) return <ApplicationKinds lang={lang} />;
+  if (favoriteId) return <FavoriteForm key={favoriteId} lang={lang} type="application" id={favoriteId} back={applicationFavorites}>
+    {template => template.type === "application" && <ApplicationEditor lang={lang} template={template} favoriteId={favoriteId}
+      onBack={preparedId => { if (preparedId) open(preparedId); else window.location.hash = applicationFavorites; }}
+      onSave={itemId => open(itemId)} />}
+  </FavoriteForm>;
   if (editor || selectedKind) return <ApplicationEditor lang={lang} draft={editor} initialKind={selectedKind} initialVariant={selection?.[2]}
     onBack={preparedId => {
       if (preparedId) { open(preparedId); refresh(v => v + 1); }
@@ -205,7 +215,8 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
   return <main>
     {id ? <>
       <ResidentBack lang={lang} onClick={() => open()} />
-      <ResidentHeading title={card?.number ?? say("Заявка", "Кіру өтінімі")} />
+      <ResidentHeading title={card?.number ?? say("Заявка", "Кіру өтінімі")}
+        action={card && card.state !== "draft" && <FavoriteStar key={card.id} lang={lang} type="application" id={card.id} />} />
     </> : <ResidentHeading title={say("Заявки", "Өтінімдер")}
       description={say("Проезд, постоянные пропуска и клининг", "Кіру, тұрақты рұқсаттар және тазалау")}
       action={<Button onClick={() => { setError(""); window.location.hash = "#applications/new"; }}><Plus size={17} aria-hidden="true" />{say("Новая заявка", "Жаңа өтінім")}</Button>} />}
@@ -274,7 +285,21 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
         </>}
       </CardContent></Card>}
     </> : <>
-      <ResidentArchive lang={lang} archive={archive} onChange={value => { setError(""); setArchive(value); }} />
+      <FavoriteTabs lang={lang} value={favorites ? "favorites" : archive ? "archive" : "active"} onChange={value => {
+        setError("");
+        if (value === "favorites") window.location.hash = applicationFavorites;
+        else {
+          setArchive(value === "archive");
+          if (favorites || initialRoute === "#applications/archive") window.location.hash = value === "archive" ? "#applications/archive" : "#applications";
+        }
+      }} />
+      {favorites ? <FavoriteList lang={lang} type="application" href={applicationFavorites}
+        kindLabel={kind => display(lang, kinds[kind as Kind] ?? ["Заявка", "Өтінім"])}
+        renderSummary={(item, label) => <>
+          <h2>{item.title ?? label}</h2>
+          {item.object_name && <p className="resident-record-time"><MapPin size={16} aria-hidden="true" />{item.object_name}</p>}
+          {item.detail && <p>{item.detail}</p>}
+        </>} /> : <>
       {!queue && !error && <LoadingPlaceholder label={say("Загрузка заявок", "Өтінімдер жүктелуде")} />}
       {queue?.items.length === 0 && <p>{say("Заявок пока нет.", "Әзірге кіру өтінімдері жоқ.")}</p>}
       {error && <Button variant="outline" onClick={() => { setError(""); refresh(v => v + 1); }}>{say("Повторить", "Қайталау")}</Button>}
@@ -293,6 +318,7 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
         const result = await apiFetch<typeof queue>(base, { query: { archive: String(archive), offset: String(queue.items.length) } });
         if (result) setQueue({ ...result, items: [...queue.items, ...result.items] });
       }, false)}>{say("Показать ещё", "Тағы көрсету")}</Button>}
+      </>}
     </>}
   </main>;
 }
@@ -351,23 +377,26 @@ function ApplicationKinds({ lang }: { lang: Lang }) {
   </main>;
 }
 
-function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, onSave }: {
-  lang: Lang; draft?: Detail; initialKind?: Kind; initialVariant?: string; onBack: (preparedId?: string) => void; onSave: (id: string) => void;
+function ApplicationEditor({ lang, draft, initialKind, initialVariant, template, favoriteId, onBack, onSave }: {
+  lang: Lang; draft?: Detail; initialKind?: Kind; initialVariant?: string; template?: ApplicationTemplate; favoriteId?: string; onBack: (preparedId?: string) => void; onSave: (id: string) => void;
 }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
-  const kind = draft?.kind ?? initialKind ?? "gate_opening";
-  const variantId = draft?.variant_id ?? initialVariant ?? "";
-  const [comment, setComment] = useState(draft?.applicant_comment ?? "");
-  const [premises, setPremises] = useState(draft?.premises_id ?? "");
-  const [building, setBuilding] = useState(draft?.target_building_id ?? "");
-  const [recipient, setRecipient] = useState(draft?.recipient_person_id ?? "");
-  const [barrier, setBarrier] = useState(draft?.barrier_id ?? "");
-  const [entrance, setEntrance] = useState(draft?.entrance ?? "");
-  const [plate, setPlate] = useState(draft?.plate_number ?? "");
-  const [scheduled, setScheduled] = useState(draft?.arrival_mode === "scheduled");
-  const [arrival, setArrival] = useState(draft?.expected_arrival_at ? localDateTime(draft.expected_arrival_at) : "");
+  const initial = draft ?? template;
+  const kind = initial?.kind ?? initialKind ?? "gate_opening";
+  const variantId = initial?.variant_id ?? initialVariant ?? "";
+  const [comment, setComment] = useState(initial?.applicant_comment ?? "");
+  const [premises, setPremises] = useState(initial?.premises_id ?? "");
+  const [building, setBuilding] = useState(initial?.target_building_id ?? "");
+  const [recipient, setRecipient] = useState(initial?.recipient_person_id ?? "");
+  const [barrier, setBarrier] = useState(initial?.barrier_id ?? "");
+  const [entrance, setEntrance] = useState(initial?.entrance ?? "");
+  const [plate, setPlate] = useState(initial?.plate_number ?? "");
+  const [scheduled, setScheduled] = useState(initial?.arrival_mode === "scheduled");
+  const [arrival, setArrival] = useState(initial?.expected_arrival_at ? localDateTime(initial.expected_arrival_at) : "");
   const [track, setTrack] = useState(draft?.track_url ?? "");
   const [context, setContext] = useState<Context>();
+  const [templateChanged, setTemplateChanged] = useState(Boolean(template?.arrival_mode === "scheduled" && !template.expected_arrival_at));
+  const [contextFailed, setContextFailed] = useState(false);
   const [plateOwner, setPlateOwner] = useState<string>();
   const usesPlate = kind !== "entrance_pass" && kind !== "cleaning";
   const recentPlates = useRecentPlates(usesPlate ? plateOwner : undefined);
@@ -382,6 +411,7 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
   useEffect(() => {
     let current = true;
     setContext(undefined);
+    setContextFailed(false);
     void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, target_building_id: building, ...(variantId ? { variant_id: variantId } : {}) } })
       .then(value => {
         if (current) {
@@ -389,7 +419,7 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
           setPlateOwner(value.self_id);
         }
       })
-      .catch(e => { if (current) setError((e as Error).message); });
+      .catch(e => { if (current) { setError((e as Error).message); setContextFailed(true); } });
     return () => { current = false; };
   }, [kind, premises, building, variantId]);
   const [variants, setVariants] = useState<NonNullable<Context["variants"]>>([]);
@@ -400,9 +430,28 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
   const fieldsReady = (!variantId || !!variant) && (!usesBuilding || !!building);
   const usesPremises = !usesBuilding && (kind !== "gate_opening" || !!variantId);
   const usesBarrier = kind === "gate_opening" || kind === "permanent_vehicle" && !variantId;
+  const usesRecipient = kind !== "gate_opening" && kind !== "cleaning";
+  const invalidPremises = usesPremises && !!premises && !context?.premises.some(item => item.id === premises);
+  const invalidBuilding = usesBuilding && !!building && !context?.buildings?.some(item => item.id === building);
+  const invalidBarrier = usesBarrier && !!barrier && !context?.barriers.some(item => item.id === barrier);
+  const invalidRecipient = usesRecipient && !!recipient && !context?.recipients.some(item => item.id === recipient);
+  const invalidTemplate = Boolean(template && context && (invalidPremises || invalidBuilding || invalidBarrier || invalidRecipient));
+  useEffect(() => {
+    if (!invalidTemplate) return;
+    if (invalidPremises) setPremises("");
+    if (invalidBuilding) setBuilding("");
+    if (invalidBarrier) setBarrier("");
+    if (invalidRecipient) setRecipient("");
+    setTemplateChanged(true);
+  }, [invalidTemplate, invalidPremises, invalidBuilding, invalidBarrier, invalidRecipient]);
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!context || inFlight.current || !fieldsReady || needsAssignment || (photoNeeded && !photo)) return;
+    if (!context || inFlight.current || !fieldsReady || needsAssignment || invalidTemplate || (photoNeeded && !photo)) return;
+    if (template && kind === "gate_opening" && scheduled && !(Date.parse(`${arrival}:00+05:00`) > Date.now())) {
+      setArrival("");
+      setTemplateChanged(true);
+      return;
+    }
     inFlight.current = true;
     setBusy(true); setError("");
     const fields = {
@@ -454,6 +503,9 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
     <ResidentHeading title={say("Параметры заявки", "Өтінім параметрлері")}
       description={variant?.name ?? context?.names?.[kind] ?? display(lang, kinds[kind])} />
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {templateChanged && <Alert><AlertDescription>{say("Уточните поля, которые больше нельзя использовать.", "Енді қолданылмайтын өрістерді нақтылаңыз.")}</AlertDescription></Alert>}
+    {!!favoriteId && (needsAssignment || contextFailed || (!!context && !fieldsReady)) &&
+      <FavoriteStar lang={lang} type="application" id={favoriteId} />}
     {needsAssignment && <Alert><AlertDescription>{say("Для этого вида заявки ещё не назначен дежурный.", "Бұл өтінім түріне кезекші әлі тағайындалмаған.")}</AlertDescription></Alert>}
     <Card><CardContent><form className="resident-app-stack" onSubmit={event => void save(event)}>
       {usesPremises && <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
@@ -500,7 +552,7 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
         </label>}
       </>}
       {(kind !== "gate_opening" && kind !== "cleaning") && <label>{say("Получатель", "Алушы")}
-        <ResidentSelect value={recipient || context?.self_id || ""} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
+        <ResidentSelect value={recipient || (template ? "" : context?.self_id ?? "")} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.recipients.map(item => <option key={item.id} value={item.id}>
             {item.id === context.self_id ? say("Для себя", "Өзім үшін") : item.full_name}</option>)}
@@ -531,7 +583,7 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
             : say("Изображение с треком (необязательно)", "Бағыт суреті (міндетті емес)")}
           onChange={file => setPhoto(file ? { file } : undefined)} />}
       <div className="actions">
-        <Button type="submit" disabled={busy || !context || !fieldsReady || needsAssignment || (photoNeeded && !photo)}>{say("Отправить заявку", "Өтінімді жіберу")}</Button>
+        <Button type="submit" disabled={busy || !context || !fieldsReady || needsAssignment || invalidTemplate || (photoNeeded && !photo)}>{say("Отправить заявку", "Өтінімді жіберу")}</Button>
         <Button variant="outline" type="button" disabled={busy} onClick={() => onBack(prepared.current?.id)}>{say("Отменить", "Бас тарту")}</Button>
       </div>
     </form></CardContent></Card>

@@ -12,6 +12,10 @@ import type { ResidentIdentity } from "../api/resident-registration-auth.ts";
 import { digest, hex, verifyLaunch } from "./launch.ts";
 
 const SHARED_ROUTES = new Set([
+  "GET /v1/resident/favorites",
+  "GET /v1/resident/favorites/:type/:source_id",
+  "PUT /v1/resident/favorites/:type/:source_id",
+  "DELETE /v1/resident/favorites/:type/:source_id",
   "POST /v1/requests",
   "GET /v1/requests/context",
   "GET /v1/requests/:id/visits",
