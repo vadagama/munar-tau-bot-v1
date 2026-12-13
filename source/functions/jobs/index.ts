@@ -205,6 +205,11 @@ export async function handle(
           requireEnv(env, botTokenEnv(bot)),
           chatId, text, replyMarkup,
         ));
+    const launchUrl = env("RESIDENT_TELEGRAM_LAUNCH_URL");
+    const miniAppUrl = launchUrl && (
+      /^https:\/\/t\.me\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/i.test(launchUrl) ||
+      launchUrl === "https://osi-resident.pages.dev"
+    ) ? launchUrl : undefined;
     try {
       if (url.searchParams.get("lane") === "access-applications") {
         const result = await actual.db.transaction(async guard => {
@@ -215,7 +220,7 @@ export async function handle(
           const deadline = Date.now() + 10000;
           const processed = await sweepGateReactions(actual, deadline - 5000) +
             await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, miniAppUrl);
           return { status: "ok", processed, sent };
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
@@ -297,6 +302,8 @@ export async function handle(
             storage: new SupabaseFileStorage(storageUrl, storageKey),
             send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
           },
+          false,
+          miniAppUrl,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

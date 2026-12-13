@@ -34,6 +34,21 @@ export interface TelegramSender {
     replyMarkup?: unknown,
   ): Promise<void>;
 }
+function residentMiniAppMarkup(row: Row, ref: NoticeOptions, language: "ru" | "kk", launchUrl?: string): unknown {
+  const original = row.reply_markup ?? REMOVE_KEYBOARD;
+  if (!launchUrl || row.bot !== "resident" || !["personal", "resident"].includes(String(row.audience))) return original;
+  const id = ref.accessApplicationId ?? row.request_id;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return original;
+  const parsed = jsonValue<{ inline_keyboard?: unknown[][] }>(original);
+  const url = new URL(launchUrl);
+  const directLink = url.hostname === "t.me";
+  url.searchParams.set(directLink ? "startapp" : "open", `${ref.accessApplicationId ? "application" : "request"}_${id}`);
+  return { inline_keyboard: [...(parsed.inline_keyboard ?? []), [{
+    text: language === "kk" ? "Қолданбада ашу" : "Открыть в приложении",
+    ...(directLink ? { url: url.toString() } : { web_app: { url: url.toString() } }),
+  }]] };
+}
+
 /** At-least-once: Telegram не поддерживает ключ идемпотентности отправки. */
 export async function sendNotifications(
   deps: RegistryDeps,
@@ -42,6 +57,7 @@ export async function sendNotifications(
   syncCommands?: ChatMenuSync,
   publicationFiles?: { storage: FileStorage; send: (chatId: string, bot: BotKind, file: PublicationDeliveryFile) => Promise<void> },
   accessApplicationsOnly = false,
+  residentMiniAppUrl?: string,
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -171,7 +187,7 @@ export async function sendNotifications(
             continue;
           }
           await publicationFiles.send(chatId, bot, file);
-        } else await send(chatId, String(row.text), bot, row.reply_markup ?? REMOVE_KEYBOARD);
+        } else await send(chatId, String(row.text), bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", residentMiniAppUrl));
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
         await new Promise((resolve) => setTimeout(resolve, 50));
       }

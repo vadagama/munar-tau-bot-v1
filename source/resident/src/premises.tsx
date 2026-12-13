@@ -1,20 +1,22 @@
-import { Alert, AlertDescription, Button, Card, CardContent } from "@munar/ui";
+import { ResidentBack, ResidentHeading, ResidentLink } from "./presentation";
+import { Alert, AlertDescription, Badge, Button, Card, CardContent } from "@munar/ui";
+import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, ApiClientError } from "../../admin/src/lib/api";
+import { apiFetch, ApiClientError } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
-import { PremisesAccesses } from "./premises-accesses";
 import { PremisesApplication } from "./premises-application";
-import { label, roleLabels, stateLabels } from "../../core/src/locales/registry";
+import { label, premiseLabels, roleLabels, stateLabels } from "../../core/src/locales/registry";
 
-import { address, path, premisesCards, type Lang, type Overview } from "./premises-model";
+import { address, path, premisesAccessRoute, premisesCards, type Lang, type Overview } from "./premises-model";
 
-export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAcceptInvite: () => void }) {
+export function ResidentPremises({ lang }: { lang: Lang }) {
   const kk = lang === "kk";
   const [route, setRoute] = useState(() => window.location.hash);
   useEffect(() => {
     const update = () => setRoute(window.location.hash);
     window.addEventListener("popstate", update);
-    return () => window.removeEventListener("popstate", update);
+    window.addEventListener("hashchange", update);
+    return () => { window.removeEventListener("popstate", update); window.removeEventListener("hashchange", update); };
   }, []);
   function open(segment: string) {
     const hash = `#premises/${segment}`;
@@ -50,50 +52,52 @@ export function ResidentPremises({ lang, onAcceptInvite }: { lang: Lang; onAccep
     return () => { revision.current++; };
   }, []);
   usePageRefresh(refresh, route === "#premises");
-  const reviewId = route.match(/^#premises\/reviews\/([a-f0-9-]+)$/i)?.[1];
-  if (route === "#premises/accesses" || reviewId) {
-    return <PremisesAccesses key={route} lang={lang} onClose={close} reviewId={reviewId}
-      openReview={id => open(`reviews/${id}`)} />;
-  }
   const editId = route.match(/^#premises\/applications\/([a-f0-9-]+)$/i)?.[1];
   if (route === "#premises/add" || editId) {
     return <PremisesApplication key={route} lang={lang} id={editId} onClose={close} />;
   }
   const cards = overview ? premisesCards(overview) : [];
+  const roomId = route.match(/^#premises\/rooms\/([a-f0-9-]+)$/i)?.[1];
+  const selected = cards.find(({ item }) => item.premises_id === roomId);
+  const confirmed = kk ? "Расталды" : "Подтверждено";
   const date = new Intl.DateTimeFormat(kk ? "kk-KZ" : "ru-KZ", {
     dateStyle: "medium", timeZone: "Asia/Almaty",
   });
   return <main>
-    <h1 ref={heading} tabIndex={-1}>{kk ? "Менің үй-жайларым" : "Мои помещения"}</h1>
-    <div className="actions">
-      <Button onClick={() => open("add")}>{kk ? "Үй-жай қосу" : "Добавить помещение"}</Button>
-      {overview?.premises.some(room => room.role === "owner") && <Button variant="outline" onClick={() => open("accesses")}>
-        {kk ? "Қолжетімділік" : "Доступы"}
-      </Button>}
-      <Button variant="outline" onClick={onAcceptInvite}>{kk ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
-      <Button variant="outline" onClick={() => void refresh()}>{kk ? "Жаңарту" : "Обновить"}</Button>
-    </div>
+    {roomId ? <ResidentBack lang={lang} onClick={close} /> : <ResidentBack lang={lang} href="#profile" />}
+    {roomId ? <ResidentHeading title={selected ? address(selected.item, lang) : (kk ? "Үй-жай" : "Помещение")} />
+      : <div className="resident-page-heading">
+        <div><h1 ref={heading} tabIndex={-1}>{kk ? "Менің үй-жайларым" : "Мои помещения"}</h1>
+          <p>{kk ? "Расталған үй-жайлар және тексерістегі өтінімдер" : "Подтверждённые помещения и анкеты на проверке"}</p></div>
+        <Button onClick={() => open("add")}><Plus size={17} aria-hidden="true" />{kk ? "Үй-жай қосу" : "Добавить помещение"}</Button>
+      </div>}
     {error && <Alert variant="destructive"><AlertDescription>
       {kk ? "Деректерді жүктеу мүмкін болмады. Қайта көріңіз." : "Не удалось загрузить данные. Повторите попытку."}
     </AlertDescription></Alert>}
     {!error && !overview && <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>}
-    {overview && cards.length === 0 && <p>{kk ? "Үй-жайлар әзірге жоқ." : "У вас пока нет помещений."}</p>}
-    {cards.length > 0 && <ul>{cards.map(({ item, application }) => <li key={item.premises_id}>
-      <Card><CardContent>
-        <strong>{address(item, lang)}</strong>
-        <div>
-          {label(roleLabels, item.role, lang)}
-          {application && <> · {label(stateLabels, application.state, lang)}</>}
-        </div>
-        {application && <>
-          {application.role !== item.role && <p>{kk ? "Сауалнамадағы рөл" : "Роль в анкете"} · {label(roleLabels, application.role, lang)}</p>}
-          <time dateTime={application.updated_at}>{date.format(new Date(application.updated_at))}</time>
-          {application.decided_reason && <p>{application.decided_reason}</p>}
-          {application.can_edit && <div><Button variant="outline" onClick={() => open(`applications/${application.id}`)}>
-            {kk ? "Сауалнаманы түзету" : "Исправить анкету"}
-          </Button></div>}
-        </>}
-      </CardContent></Card>
-    </li>)}</ul>}
+    {roomId ? (selected ? <Card><CardContent className="resident-detail-content">
+      <h2>{label(premiseLabels, selected.item.kind, lang)}</h2>
+      <p>{label(roleLabels, selected.item.role, lang)} · {selected.application ? label(stateLabels, selected.application.state, lang) : confirmed}</p>
+      {selected.application && <>
+        {selected.application.role !== selected.item.role && <p>{kk ? "Сауалнамадағы рөл" : "Роль в анкете"} · {label(roleLabels, selected.application.role, lang)}</p>}
+        <time dateTime={selected.application.updated_at}>{date.format(new Date(selected.application.updated_at))}</time>
+        {selected.application.decided_reason && <p>{selected.application.decided_reason}</p>}
+        {selected.application.can_edit && <Button variant="outline" onClick={() => open(`applications/${selected.application!.id}`)}>
+          {kk ? "Сауалнаманы түзету" : "Исправить анкету"}</Button>}
+      </>}
+      {overview?.premises.some(item => item.premises_id === roomId && item.role === "owner") &&
+        <Button asChild variant="outline"><a href={premisesAccessRoute}>{kk ? "Қолжетімділік және шақырулар" : "Доступы и приглашения"}</a></Button>}
+    </CardContent></Card> : overview && <p>{kk ? "Үй-жай қолжетімсіз." : "Помещение недоступно."}</p>) : <>
+      {overview && cards.length === 0 && <p>{kk ? "Үй-жайлар әзірге жоқ." : "У вас пока нет помещений."}</p>}
+      {cards.length > 0 && <ul>{cards.map(({ item, application }) => <li key={item.premises_id}>
+        <ResidentLink href={`#premises/rooms/${item.premises_id}`} icon={Building2} title={address(item, lang)}
+          detail={`${label(premiseLabels, item.kind, lang)} · ${label(roleLabels, item.role, lang)}`}
+          badge={<Badge variant={application && application.state !== "approved" ? "secondary" : "success-light"}>
+            {application ? label(stateLabels, application.state, lang) : confirmed}
+          </Badge>} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault(); open(`rooms/${item.premises_id}`);
+          } }} />
+      </li>)}</ul>}
+    </>}
   </main>;
 }

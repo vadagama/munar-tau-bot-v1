@@ -29,6 +29,7 @@ import {
 } from "./http.ts";
 import { matchRoute, type RouteContext } from "./handlers.ts";
 
+import { oidcResidentIdentity } from "./resident-registration-auth.ts";
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "./resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "./resident-registration.ts";
 
@@ -43,7 +44,7 @@ function health(): Response {
 }
 
 /** Bearer-токен из заголовка; отсутствие — UNAUTHENTICATED. */
-function bearerToken(request: Request): string {
+export function bearerToken(request: Request): string {
   const header = request.headers.get("authorization");
   if (header === null || !header.startsWith("Bearer ")) {
     throw new ApiError("UNAUTHENTICATED");
@@ -54,9 +55,10 @@ function bearerToken(request: Request): string {
 }
 
 /** Путь внутри функции: /functions/v1/api/v1/... → /v1/... */
-function normalizePath(pathname: string): string {
-  const index = pathname.indexOf("/v1/");
-  return index === -1 ? "/" : pathname.slice(index);
+export function normalizePath(pathname: string): string {
+  const stripped = pathname.replace(/^\/functions\/v1\/[^/]+/, "");
+  const index = stripped.indexOf("/v1/");
+  return index === -1 ? "/" : stripped.slice(index);
 }
 
 interface RequestContext {
@@ -112,11 +114,11 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
     }
 
     if (path === RESIDENT_REGISTRATION && RESIDENT_REGISTRATION_METHODS.includes(request.method)) {
-      return await handleResidentRegistration(request, cabinetOrigin, deps, claims.sub, claims.sessionId);
+      return await handleResidentRegistration(request, cabinetOrigin, deps, oidcResidentIdentity(deps, claims.sub, claims.sessionId));
     }
 
     if (request.method === "POST" && (path === INVITE_ACCEPT || path === INVITE_PREVIEW)) {
-      return await handleResidentInvite(request, cabinetOrigin, deps, claims.sub, claims.sessionId, path === INVITE_PREVIEW);
+      return await handleResidentInvite(request, cabinetOrigin, deps, oidcResidentIdentity(deps, claims.sub, claims.sessionId), path === INVITE_PREVIEW);
     }
 
     // ── Профиль (вход не выдаёт роль) и сеанс (AUTH-06) ─────────────────────
@@ -155,43 +157,56 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
       );
     }
 
-    const routeCtx: RouteContext = {
-      request,
-      url,
-      deps,
-      actor,
-      realActor,
-      session,
-      params: matched.params,
-      body: await readBodyFor(request.method, request),
-    };
-
-    // ── PDP (LLD-01 §3.1): оценка эффективным или реальным актором ─────────
-    const resource: ResourceRef = matched.route.resource
-      ? await matched.route.resource(routeCtx)
-      : {};
-    const evaluateActor: Actor = matched.route.evaluateAs === "real" ? realActor : actor;
-    const decision = can(evaluateActor, matched.route.action, resource);
-    if (!decision.allow) {
-      // Отказ — событие журнала (AUD-01); сбой журнала не превращает 403 в 500.
-      try {
-        await deps.audit.append(deps.db, buildAuditInput(evaluateActor, {
-          action: matched.route.action,
-          entityType: "access",
-          reason: decision.reason,
-          meta: { method: request.method, path: url.pathname },
-        }));
-      } catch {
-        // журнал недоступен — отказ всё равно возвращается
-      }
-      throw new ApiError("FORBIDDEN", decision.reason);
-    }
-
-    const result = await matched.route.handler(routeCtx);
-    return jsonResponse(request, cabinetOrigin, result.status ?? 200, result.body);
+    return await dispatchAuthenticatedRoute(request, url, deps, actor, realActor, session, matched, cabinetOrigin);
   } catch (error) {
     return errorResponse(request, cabinetOrigin, error);
   }
+}
+
+export async function dispatchAuthenticatedRoute(
+  request: Request,
+  url: URL,
+  deps: ApiDeps,
+  actor: Actor,
+  realActor: Actor,
+  session: RouteContext["session"],
+  matched: NonNullable<ReturnType<typeof matchRoute>>,
+  cabinetOrigin: string | undefined,
+): Promise<Response> {
+  const routeCtx: RouteContext = {
+    request,
+    url,
+    deps,
+    actor,
+    realActor,
+    session,
+    params: matched.params,
+    body: await readBodyFor(request.method, request),
+  };
+
+  // ── PDP (LLD-01 §3.1): оценка эффективным или реальным актором ─────────
+  const resource: ResourceRef = matched.route.resource
+    ? await matched.route.resource(routeCtx)
+    : {};
+  const evaluateActor: Actor = matched.route.evaluateAs === "real" ? realActor : actor;
+  const decision = can(evaluateActor, matched.route.action, resource);
+  if (!decision.allow) {
+    // Отказ — событие журнала (AUD-01); сбой журнала не превращает 403 в 500.
+    try {
+      await deps.audit.append(deps.db, buildAuditInput(evaluateActor, {
+        action: matched.route.action,
+        entityType: "access",
+        reason: decision.reason,
+        meta: { method: request.method, path: url.pathname },
+      }));
+    } catch {
+      // журнал недоступен — отказ всё равно возвращается
+    }
+    throw new ApiError("FORBIDDEN", decision.reason);
+  }
+
+  const result = await matched.route.handler(routeCtx);
+  return jsonResponse(request, cabinetOrigin, result.status ?? 200, result.body);
 }
 
 /** Тело читается только у методов с содержимым (LLD-03 §1). */
@@ -207,12 +222,20 @@ function readBodyFor(method: string, request: Request): Promise<Record<string, u
  * резолвятся до зависимостей — preflight и smoke-запросы без токена не требуют
  * конфигурации.
  */
+function originList(request: Request, env: EnvSource): string | undefined {
+  const resident = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? "https://osi-resident.pages.dev";
+  const origin = request.headers.get("origin");
+  return origin && resident.split(",").some(value => value.trim() === origin)
+    ? origin
+    : optionalEnv(env, "CABINET_ORIGIN");
+}
+
 export function handle(request: Request, env: EnvSource): Promise<Response> {
   return processRequest({
     request,
     url: new URL(request.url),
     path: normalizePath(new URL(request.url).pathname),
-    cabinetOrigin: optionalEnv(env, "CABINET_ORIGIN"),
+    cabinetOrigin: originList(request, env),
     getDeps: () => defaultDeps(env),
   });
 }
