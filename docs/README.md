@@ -47,6 +47,8 @@
 
 ## Принятые архитектурные решения
 
+- [ADR-028. Cloudflare R2 для файлов демонстрационного стенда](decisions/028-r2-attachments.md).
+
 - [ADR-001: вход сотрудников через Telegram и Supabase Auth](decisions/001-telegram-auth.md).
 - [ADR-002: React + Refine Core + Ant Design, Vite и Cloudflare Pages](decisions/002-admin-cloudflare-pages.md).
 

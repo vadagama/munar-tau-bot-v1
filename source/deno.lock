@@ -17,6 +17,7 @@
     "npm:@types/react@^18.3.12": "18.3.31",
     "npm:@vitejs/plugin-react@^4.3.4": "4.7.0_vite@7.3.7_@types+node@22.20.5",
     "npm:agents@0.30.1": "0.30.1_@earendil-works+pi-ai@1.4.0_@earendil-works+pi-durable@1.4.0_@modelcontextprotocol+client@2.3.1_@modelcontextprotocol+sdk@1.32.1_@modelcontextprotocol+server@2.3.1_react@18.3.1_vite@7.3.7_zod@4.6.7_@babel+core@8.0.7_rolldown@1.2.15",
+    "npm:aws4fetch@1.0.20": "1.0.20",
     "npm:eslint@^9.17.0": "9.39.5",
     "npm:eszip@*": "0.0.9",
     "npm:exceljs@4.4.0": "4.4.0",
@@ -2491,6 +2492,9 @@
       "dependencies": [
         "possible-typed-array-names"
       ]
+    },
+    "aws4fetch@1.0.20": {
+      "integrity": "sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g=="
     },
     "bail@1.0.5": {
       "integrity": "sha512-xFbRxM1tahm08yHBP16MMjVUAvDaBMD38zsM9EMAUN61omwLmKlOpB/Zku5QkjZ8TZ4vn53pj+t518cH0S03RQ=="
@@ -6242,6 +6246,7 @@
   "workspace": {
     "dependencies": [
       "jsr:@std/assert@1",
+      "npm:aws4fetch@1.0.20",
       "npm:exceljs@4.4.0",
       "npm:postgres@^3.4.7"
     ],

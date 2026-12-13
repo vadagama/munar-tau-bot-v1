@@ -1,5 +1,6 @@
 import { consumeRateLimit } from "../../core/src/domains/requests/rate-limit.ts";
-import { SupabaseFileStorage, type FileStorage } from "../../core/src/domains/requests/files.ts";
+import { createFileStorage } from "../_shared/file-storage.ts";
+import type { FileStorage } from "../../core/src/domains/requests/files.ts";
 import { botScenarios } from "../../core/src/bot/scenarios.ts";
 // Зависимости функции api (ADR-003: env передаётся источником значений,
 // ядро не знает о рантайме). В тестах подставляются in-memory фейки ядра и
@@ -73,7 +74,7 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
     jwtKeys: await buildJwtKeys(requireEnv(env, "SUPABASE_JWKS")),
     cabinetOrigin: optionalEnv(env, "CABINET_ORIGIN"),
     rateLimit: profileId=>consumeRateLimit(sharedDbClient(requireEnv(env,"SUPABASE_DB_URL")),profileId),
-    storage: optionalEnv(env,"SUPABASE_URL") && optionalEnv(env,"SUPABASE_SERVICE_ROLE_KEY") ? new SupabaseFileStorage(requireEnv(env,"SUPABASE_URL"),requireEnv(env,"SUPABASE_SERVICE_ROLE_KEY")) : undefined,
+    storage: createFileStorage(env),
     db: sharedDbClient(requireEnv(env, "SUPABASE_DB_URL")),
     admin: new SqlAdminRepo(),
     audit: new SqlAuditRepo(),
