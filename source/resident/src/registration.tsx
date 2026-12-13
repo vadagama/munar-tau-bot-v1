@@ -1,4 +1,4 @@
-import { ResidentBack, ResidentLink, ResidentSelect } from "./presentation";
+import { ResidentBack, ResidentLink, ResidentSelect, ResidentStartup } from "./presentation";
 import { ResidentCommunityCard } from "./community";
 import { PremisesInvite } from "./premises-invite";
 import { premisesLinks, ResidentHelp, ResidentHome, ResidentNav } from "./shell";
@@ -9,7 +9,7 @@ import { PremisesAccesses } from "./premises-accesses";
 import { premisesAccessRoute } from "./premises-model";
 import { CircleHelp, SlidersHorizontal } from "lucide-react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label } from "@munar/ui";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiClientError, apiFetch } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
@@ -54,7 +54,7 @@ async function loadRegistration(): Promise<RegistrationStatus> {
 const copy = {
   ru: {
     profile: "Профиль и регистрация", requests: "Мои обращения", refresh: "Обновить статус",
-    updated: "Обновлено", loading: "Загрузка…", missing: "Анкета ещё не подана.", registered: "Профиль подтверждён.",
+    updated: "Обновлено", missing: "Анкета ещё не подана.", registered: "Профиль подтверждён.",
     submit: "Подать анкету", edit: "Исправить данные", remove: "Удалить анкету",
     pending_review: "Анкета на проверке", need_clarification: "Нужно уточнить данные",
     rejected: "Анкета отклонена", disputed: "Анкета на рассмотрении спора", approved: "Анкета подтверждена", withdrawn: "Анкета отозвана",
@@ -79,7 +79,7 @@ const copy = {
   },
   kk: {
     profile: "Профиль және тіркелу", requests: "Менің өтініштерім", refresh: "Күйді жаңарту",
-    updated: "Жаңартылды", loading: "Жүктелуде…", missing: "Сауалнама әлі жіберілмеген.", registered: "Профиль расталды.",
+    updated: "Жаңартылды", missing: "Сауалнама әлі жіберілмеген.", registered: "Профиль расталды.",
     submit: "Сауалнама жіберу", edit: "Деректерді түзету", remove: "Сауалнаманы жою",
     pending_review: "Сауалнама тексеріліп жатыр", need_clarification: "Деректерді нақтылау қажет",
     rejected: "Сауалнама қабылданбады", disputed: "Сауалнама бойынша дау қаралуда", approved: "Сауалнама расталды", withdrawn: "Сауалнама кері қайтарылды",
@@ -119,10 +119,11 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, profileActions, onLanguage }: {
+export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, header, profileActions, onLanguage }: {
   lang: Lang;
   requests: ReactNode;
   applications: ReactNode;
+  header: ReactNode;
   profileActions: ReactNode;
   onLanguage: (lang: Lang) => void;
   initialInvite: boolean;
@@ -169,7 +170,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const hasAccess = status?.access ?? false;
   const notices = useResidentNotices(hasAccess);
   const fullName = status?.registration?.full_name;
-  useEffect(() => { onAccessChange(hasAccess ? { name: fullName } : null); }, [hasAccess, fullName, onAccessChange]);
+  useLayoutEffect(() => { onAccessChange(hasAccess ? { name: fullName } : null); }, [hasAccess, fullName, onAccessChange]);
   usePageRefresh(refresh, !busy && operation === null && (viewProfile || !status?.access));
 
   function open(next: "submit" | "edit" | "delete") {
@@ -245,14 +246,15 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     window.history.pushState({ residentInvite: true }, "", "#accept-invite");
     setViewInvite(true);
   }
-  if (viewInvite) return <PremisesInvite lang={lang} onAccepted={() => void refresh()} onClose={() => {
+  if (viewInvite) return <>{header}<PremisesInvite lang={lang} onAccepted={() => void refresh()} onClose={() => {
     if (window.history.state?.residentInvite) window.history.back();
     else {
       window.history.replaceState(null, "", status?.access ? "#requests" : "#profile");
       setRoute(window.location.hash);
       setViewInvite(false);
     }
-  }} />;
+  }} /></>;
+  if (!status && error == null) return <ResidentStartup lang={lang} />;
   const accessRoute = route.replace(/^#settings\/accesses(?=\/|$)/, premisesAccessRoute);
   const accessPage = accessRoute === premisesAccessRoute || route === "#premises/accesses";
   const accessMode = accessRoute === `${premisesAccessRoute}/invite` || route === "#premises/invite" ? "invite"
@@ -289,6 +291,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     }).format(new Date(registration.updated_at))
     : null;
   return <>
+    {header}
     {status?.access && <ResidentNav lang={lang} disabled={busy} noticeCount={notices.unread} active={section === "community" ? "notices" : section === "help" && route === "#help" ? "" : ["premises", "settings", "registration-form", "help"].includes(section) ? "profile" : section} />}
     {showHome && <ResidentHome lang={lang} name={registration?.full_name} />}
     {showRequests && requests}
@@ -309,7 +312,6 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
       </h1>
       {error != null && <Alert variant="destructive"><AlertDescription>{localizedError(error, words)}</AlertDescription></Alert>}
       {notice && <p role="status">{words[notice]}</p>}
-      {!status && error == null && <p role="status">{words.loading}</p>}
       {(!operation || operation === "delete") && <Card><CardContent className="registration-panel">
         {registration?.full_name && registration.state !== "withdrawn" && <h2>{registration.full_name}</h2>}
         {registration?.phone_e164 && registration.state !== "withdrawn" && <p>{registration.phone_e164}</p>}
