@@ -62,7 +62,12 @@ export const REQUEST_ROUTES: Route[] = [
     const cursor = ctx.url.searchParams.get("cursor");
     const query = ctx.url.searchParams;
     const archive = query.get("archive");
-    const states = archive === "true" ? CLOSED_STATES : archive === "false" ? STATES.filter(state => !CLOSED_STATES.includes(state)) : undefined;
+    const state = query.get("state");
+    if (state && !STATES.some(value => value === state)) throw new ApiError("VALIDATION_FAILED");
+    const sectionStates = archive === "true" ? CLOSED_STATES
+      : archive === "false" ? STATES.filter(value => !CLOSED_STATES.includes(value)) : undefined;
+    if (state && sectionStates && !sectionStates.includes(state)) return { body: { items: [], next_cursor: null } };
+    const states = state ? [state] : sectionStates;
     const kind = query.get("kind");
     if (kind && !["request", "question", "complaint", "emergency"].includes(kind)) throw new ApiError("VALIDATION_FAILED");
     const search = query.get("search")?.trim().slice(0, 150) || null;

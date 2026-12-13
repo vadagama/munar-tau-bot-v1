@@ -1,3 +1,4 @@
+import { ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Textarea } from "@munar/ui";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
@@ -47,10 +48,10 @@ export function RequestAccess({ id, lang, participants, onChanged }: {
     </div>)}
     {available.length > 0 ? <form className="resident-detail-content" onSubmit={event => { event.preventDefault(); void change(selected); }}>
       <label className="grid gap-2">{kk ? "Тұрғын" : "Жилец"}
-        <select value={selected} onChange={event => setSelected(event.target.value)} disabled={busy} required>
+        <ResidentSelect value={selected} onChange={event => setSelected(event.target.value)} disabled={busy} required>
           <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
           {available.map(person => <option value={person.person_id} key={person.person_id}>{person.full_name}</option>)}
-        </select>
+        </ResidentSelect>
       </label>
       <Button disabled={busy || !selected}>{kk ? "Қолжетімділік беру" : "Поделиться"}</Button>
     </form> : candidates.length === 0 && !error && <p>{kk ? "Таңдауға болатын тұрғындар жоқ." : "Нет жильцов, которым доступно это обращение."}</p>}

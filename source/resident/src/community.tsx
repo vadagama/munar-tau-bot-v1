@@ -1,3 +1,4 @@
+import { ResidentBack } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
@@ -81,7 +82,7 @@ export function ResidentCommunityCard({ route, lang }: { route: string; lang: La
   const version = card?.versions?.find(item => item.id === card.published_version_id) ?? card?.versions?.[0];
   const documentFile = version?.signed_attachment_id ?? version?.attachment_id;
   return <main>
-    <a className="resident-back" href="#notices">{kk ? "Артқа" : "Назад"}</a>
+    <ResidentBack lang={lang} href="#notices" />
     <h1>{card?.title ?? card?.question ?? heading}</h1>
     {(!endpoint || error) && <Alert variant="destructive"><AlertDescription>{error || (kk ? "Карточка қолжетімсіз." : "Карточка недоступна.")}</AlertDescription></Alert>}
     {endpoint && !error && !card && <LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка карточки"} />}

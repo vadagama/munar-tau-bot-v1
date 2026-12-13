@@ -1,10 +1,14 @@
+import { ResidentBack, ResidentLink, ResidentSelect } from "./presentation";
 import { ResidentCommunityCard } from "./community";
 import { PremisesInvite } from "./premises-invite";
-import { ResidentHelp, ResidentHome, ResidentNav } from "./shell";
-import { ResidentNotices } from "./notices";
+import { premisesLinks, ResidentHelp, ResidentHome, ResidentNav } from "./shell";
+import { ResidentNotices, useResidentNotices } from "./notices";
 import { ResidentSettings } from "./settings";
 import { ResidentPremises } from "./premises";
-import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
+import { PremisesAccesses } from "./premises-accesses";
+import { premisesAccessRoute } from "./premises-model";
+import { CircleHelp, SlidersHorizontal } from "lucide-react";
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiClientError, apiFetch } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
@@ -123,7 +127,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   onLanguage: (lang: Lang) => void;
   initialInvite: boolean;
   onDeleted: () => Promise<void>;
-  onAccessChange: (hasAccess: boolean) => void;
+  onAccessChange: (profile: { name?: string | null } | null) => void;
 }) {
   const words = copy[lang];
   const [status, setStatus] = useState<RegistrationStatus | null>(null);
@@ -162,7 +166,10 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     void refresh();
     return () => { requestNumber.current++; };
   }, []);
-  useEffect(() => { onAccessChange(status?.access ?? false); }, [status?.access, onAccessChange]);
+  const hasAccess = status?.access ?? false;
+  const notices = useResidentNotices(hasAccess);
+  const fullName = status?.registration?.full_name;
+  useEffect(() => { onAccessChange(hasAccess ? { name: fullName } : null); }, [hasAccess, fullName, onAccessChange]);
   usePageRefresh(refresh, !busy && operation === null && (viewProfile || !status?.access));
 
   function open(next: "submit" | "edit" | "delete") {
@@ -246,16 +253,35 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
       setViewInvite(false);
     }
   }} />;
+  const accessRoute = route.replace(/^#settings\/accesses(?=\/|$)/, premisesAccessRoute);
+  const accessPage = accessRoute === premisesAccessRoute || route === "#premises/accesses";
+  const accessMode = accessRoute === `${premisesAccessRoute}/invite` || route === "#premises/invite" ? "invite"
+    : accessRoute === `${premisesAccessRoute}/bind` || route === "#premises/bind" ? "bind" : undefined;
+  const accessReview = accessRoute.match(/^#(?:profile\/accesses|premises)\/reviews\/([a-f0-9-]+)$/i)?.[1];
+  const showAccesses = status?.access && (accessPage || accessMode || accessReview);
+  function openAccessPage(segment: string) {
+    const target = `${premisesAccessRoute}/${segment}`;
+    window.history.pushState({ residentAccesses: true }, "", target);
+    setRoute(target);
+  }
+  function closeAccessPage() {
+    if (!accessPage && window.history.state?.residentAccesses) window.history.back();
+    else {
+      const target = accessPage ? "#profile" : premisesAccessRoute;
+      window.history.replaceState(null, "", target);
+      setRoute(target);
+    }
+  }
   const section = route.replace(/^#/, "").split("/")[0] ?? "";
-  const showPremises = status?.access && section === "premises";
+  const showPremises = status?.access && section === "premises" && !showAccesses;
   const showApplications = status?.access && section === "applications";
   const showRequests = status?.access && section === "requests";
   const showNotices = status?.access && section === "notices";
   const showCommunity = status?.access && section === "community";
-  const showSettings = status?.access && section === "settings";
+  const showSettings = status?.access && section === "settings" && !showAccesses;
   const showHelp = status?.access && section === "help";
   const showHome = status?.access && section === "";
-  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showCommunity && !showSettings && !showHelp;
+  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showCommunity && !showSettings && !showHelp && !showAccesses;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -263,59 +289,77 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     }).format(new Date(registration.updated_at))
     : null;
   return <>
-    {status?.access && <ResidentNav lang={lang} disabled={busy} active={section === "community" ? "notices" : ["premises", "settings", "registration-form"].includes(section) ? "profile" : section} />}
+    {status?.access && <ResidentNav lang={lang} disabled={busy} noticeCount={notices.unread} active={section === "community" ? "notices" : section === "help" && route === "#help" ? "" : ["premises", "settings", "registration-form", "help"].includes(section) ? "profile" : section} />}
     {showHome && <ResidentHome lang={lang} name={registration?.full_name} />}
     {showRequests && requests}
     {showApplications && applications}
-    {showPremises && <ResidentPremises lang={lang} onAcceptInvite={openInvite} />}
-    {showNotices && <ResidentNotices lang={lang} />}
+    {showPremises && <ResidentPremises lang={lang} />}
+    {showNotices && <ResidentNotices lang={lang} feed={notices} />}
     {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
     {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
-    {showHelp && <ResidentHelp lang={lang} />}
+    {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
+      onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}
+      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>} />}
+    {showHelp && <ResidentHelp lang={lang} fromProfile={route === "#help/profile"} />}
     {showRegistration && <main>
-      <h1>{words.profile}</h1>
+      {operation && operation !== "delete" && <ResidentBack lang={lang} disabled={busy} onClick={() => window.history.back()} />}
+      <h1 ref={operation && operation !== "delete" ? heading : undefined} tabIndex={operation && operation !== "delete" ? -1 : undefined}>
+        {operation === "edit" ? (lang === "kk" ? "Сауалнама деректерін түзету" : "Исправить данные анкеты")
+          : operation === "submit" ? words.submit : status?.access ? "Профиль" : words.profile}
+      </h1>
       {error != null && <Alert variant="destructive"><AlertDescription>{localizedError(error, words)}</AlertDescription></Alert>}
       {notice && <p role="status">{words[notice]}</p>}
       {!status && error == null && <p role="status">{words.loading}</p>}
-      {!operation && <Card><CardContent className="registration-panel">
-        {status && <p>{status.profileUnavailable ? words.profileUnavailable : registration ? words[registration.state] : status.access ? words.registered : words.missing}</p>}
-        {registration?.full_name && registration.state !== "withdrawn" && <p>{registration.full_name}</p>}
-        {registration && updatedAt && <p>{words.updated} · <time dateTime={registration.updated_at}>{updatedAt}</time></p>}
+      {(!operation || operation === "delete") && <Card><CardContent className="registration-panel">
+        {registration?.full_name && registration.state !== "withdrawn" && <h2>{registration.full_name}</h2>}
+        {registration?.phone_e164 && registration.state !== "withdrawn" && <p>{registration.phone_e164}</p>}
+        {status && (registration ? <Badge className="resident-profile-state" variant={registration.state === "approved" ? "success-light" : "secondary"}>
+          {registration.state === "approved" ? (lang === "kk" ? "Расталды" : "Подтверждена") : words[registration.state]}
+        </Badge> : <p>{status.profileUnavailable ? words.profileUnavailable : status.access ? words.registered : words.missing}</p>)}
+        {!status?.access && registration && updatedAt && <p>{words.updated} · <time dateTime={registration.updated_at}>{updatedAt}</time></p>}
         {registration?.decided_reason && <p>{registration.decided_reason}</p>}
         {registration?.correction_pending && <p>{words.correction}</p>}
-        {status && !status.terms && (status.actions.submit || status.actions.edit) && <p>{words.missingTerms}</p>}
+        {status && !status.access && !status.terms && (status.actions.submit || status.actions.edit) && <p>{words.missingTerms}</p>}
         <div className="actions">
           {status?.actions.submit && status.terms && <Button onClick={() => open("submit")}>{words.submit}</Button>}
-          {status?.actions.edit && status.terms && <Button onClick={() => open("edit")}>{words.edit}</Button>}
-          {status?.actions.delete && <Button variant="outline" onClick={() => open("delete")}>{words.remove}</Button>}
-          <Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
-          <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button>
+          {status?.actions.edit && status.terms && <Button variant="outline" disabled={busy || operation === "delete"} onClick={() => open("edit")}>{words.edit}</Button>}
+          {status?.actions.delete && <Button variant="destructive" aria-expanded={operation === "delete"} disabled={busy || operation === "delete"} onClick={() => open("delete")}>{words.remove}</Button>}
+          {!status?.access && <><Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
+          <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button></>}
         </div>
+        {operation === "delete" && <form className="registration-panel" onSubmit={submit} aria-busy={busy}>
+          <h2 className="resident-delete-note" tabIndex={-1} ref={heading}>{status?.access ? words.consequences : words.pendingConsequences}</h2>
+          <div className="actions">
+            <Button type="submit" variant="destructive" disabled={busy || !status?.actions.delete}>{words.remove}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => { setError(null); window.history.back(); }}>{words.cancel}</Button>
+          </div>
+        </form>}
       </CardContent></Card>}
-      {status?.access && !operation && <div className="resident-profile-links">
-        <Button asChild variant="outline"><a href="#premises">{lang === "kk" ? "Менің үй-жайларым және рұқсаттар" : "Мои помещения и доступы"}</a></Button>
-        <Button asChild variant="outline"><a href="#settings">{lang === "kk" ? "Баптаулар" : "Настройки"}</a></Button>
-        <Button asChild variant="outline"><a href="#help">{lang === "kk" ? "Анықтама" : "Справка"}</a></Button>
-        {profileActions}
-      </div>}
-      {operation && <Card><CardContent>
+      {status?.access && (!operation || operation === "delete") && <>
+        <div className="resident-profile-links">
+          {premisesLinks.map(({ href, Icon, detail, ...titles }) => <ResidentLink key={href} href={href} icon={Icon}
+            title={titles[lang]} detail={detail[lang]} />)}
+          <ResidentLink href="#settings" icon={SlidersHorizontal} title={lang === "kk" ? "Баптаулар" : "Настройки"}
+            detail={lang === "kk" ? "Тіл және хабарламаларды жеткізу" : "Язык и доставка уведомлений"} />
+          <ResidentLink href="#help/profile" icon={CircleHelp} title={lang === "kk" ? "Анықтама" : "Справка"}
+            detail={lang === "kk" ? "Өтініш беру және рұқсат алу" : "Как подать обращение и оформить пропуск"} />
+        </div>
+        <div className="actions">{profileActions}</div>
+      </>}
+      {operation && operation !== "delete" && <Card><CardContent>
         <form className="registration-panel" onSubmit={submit} aria-busy={busy}>
-          <h2 tabIndex={-1} ref={heading}>
-            {operation === "delete" ? words.confirmHeading : operation === "edit" ? words.edit : words.submit}
-          </h2>
-          {operation === "delete" ? <p>{status?.access ? words.consequences : words.pendingConsequences}</p> : <>
+            <div><Label htmlFor="registration-language">{lang === "kk" ? "Тіл" : "Язык"}</Label>
+              <ResidentSelect id="registration-language" value={formLang} disabled={busy} onChange={event => {
+                setFormLang(event.target.value === "kk" ? "kk" : "ru"); setConsent(false);
+              }}>
+                <option value="ru" lang="ru">Русский</option><option value="kk" lang="kk">Қазақша</option>
+              </ResidentSelect></div>
             <div><Label htmlFor="registration-name">{words.name}</Label>
               <Input id="registration-name" autoComplete="name" required maxLength={250} disabled={busy}
                 value={name} onChange={event => setName(event.target.value)} /></div>
             <div><Label htmlFor="registration-phone">{words.phone}</Label>
               <Input id="registration-phone" type="tel" autoComplete="tel" required disabled={busy}
                 value={phone} onChange={event => setPhone(event.target.value)} /></div>
-            <div><Label htmlFor="registration-language">{words.language}</Label>
-              <select id="registration-language" value={formLang} disabled={busy} onChange={event => {
-                setFormLang(event.target.value === "kk" ? "kk" : "ru"); setConsent(false);
-              }}>
-                <option value="ru" lang="ru">Русский</option><option value="kk" lang="kk">Қазақша</option>
-              </select></div>
             {status?.terms ? <>
               <details key={status.terms.version} open>
                 <summary>{words.terms}</summary>
@@ -326,11 +370,8 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
                 {words.agree}
               </label>
             </> : <p>{words.missingTerms}</p>}
-          </>}
           <div className="actions">
-            <Button type="submit" variant={operation === "delete" ? "destructive" : "default"}
-              disabled={busy || !status?.actions[operation] || (operation !== "delete" && (!status?.terms || !consent))}>
-              {operation === "delete" ? words.confirm : operation === "edit" ? words.save : words.send}
+            <Button type="submit" disabled={busy || !status?.actions[operation] || !status?.terms || !consent}>{words.send}
             </Button>
             <Button type="button" variant="outline" disabled={busy}
               onClick={() => { setError(null); window.history.back(); }}>{words.cancel}</Button>

@@ -1,4 +1,4 @@
-import { label, premiseLabels } from "../../core/src/locales/registry";
+import { formatBuildingAddress, label, premiseLabels } from "../../core/src/locales/registry";
 
 export type Lang = "ru" | "kk";
 export interface Premises {
@@ -37,6 +37,10 @@ export function premisesCards({ premises, applications }: Overview) {
 export const path = "/v1/resident/premises";
 
 export function address(item: Premises, lang: Lang) {
-  const building = item.building_name && item.building_name !== item.code ? `${item.code} · ${item.building_name}` : item.code;
-  return `${building} · ${label(premiseLabels, item.kind, lang)} ${item.number}`;
+  const building = formatBuildingAddress(item.building_name?.trim() || item.code);
+  const kind = label(premiseLabels, item.kind === "parking" ? "parking_slot" : item.kind, lang,
+    lang === "kk" ? "үй-жай" : "помещение").toLowerCase();
+  return `${building} ${kind} ${item.number}`;
 }
+
+export const premisesAccessRoute = "#profile/accesses";

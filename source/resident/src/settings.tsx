@@ -1,3 +1,4 @@
+import { ResidentBack, ResidentHeading, ResidentSegments, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
@@ -39,23 +40,25 @@ export function ResidentSettings({ lang, onLanguage }: { lang: Lang; onLanguage:
 
   const languageItem = preferences?.items.find(item => item.event_type === "publication");
   return <main>
-    <a href="#profile">{kk ? "Артқа" : "Назад"}</a><h1>{kk ? "Баптаулар" : "Настройки"}</h1>
+    <ResidentBack lang={lang} href="#profile" /><ResidentHeading title={kk ? "Баптаулар" : "Настройки"} />
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {!preferences && (error ? <Button variant="outline" onClick={() => { setError(""); retry(value => value + 1); }}>{kk ? "Қайталау" : "Повторить"}</Button>
       : <LoadingPlaceholder label={kk ? "Жүктелуде" : "Загрузка настроек"} />)}
-    {preferences && <Card><CardContent className="resident-app-stack">
-      <div className="actions" aria-label={kk ? "Тіл" : "Язык"}>
-        {(["ru", "kk"] as const).map(language => <Button key={language} variant={preferences.language === language ? "default" : "outline"}
-          aria-pressed={preferences.language === language} disabled={busy || !languageItem} onClick={() => languageItem && void save(languageItem, language)}>
-          {language === "ru" ? "Русский" : "Қазақша"}
-        </Button>)}
-      </div>
+    {preferences && <>
+      <Card><CardContent className="resident-detail-content">
+        <h2>{kk ? "Тіл" : "Язык"}</h2>
+        <ResidentSegments label={kk ? "Тіл" : "Язык"} options={[["ru", "Русский"], ["kk", "Қазақша"]]}
+          value={preferences.language} disabled={busy || !languageItem}
+          onChange={language => { if (languageItem && language !== preferences.language) void save(languageItem, language); }} />
+      </CardContent></Card>
+      <Card><CardContent className="resident-app-stack">
+        <h2>{kk ? "Хабарламаларды жеткізу" : "Доставка уведомлений"}</h2>
       {preferences.items.map(item => <label key={item.event_type}>{labels[lang][item.event_type]}
-        <select value={item.mode} disabled={busy} onChange={event => void save({ ...item, mode: event.target.value as Mode })}>
+        <ResidentSelect value={item.mode} disabled={busy} onChange={event => void save({ ...item, mode: event.target.value as Mode })}>
           {(["immediate", "digest", "off"] as const).filter(mode => mode !== "digest" || item.event_type !== "request.status")
             .map(mode => <option key={mode} value={mode}>{labels[lang][mode]}</option>)}
-        </select>
+        </ResidentSelect>
       </label>)}
-    </CardContent></Card>}
+    </CardContent></Card></>}
   </main>;
 }

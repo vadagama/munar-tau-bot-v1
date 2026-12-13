@@ -14,7 +14,7 @@ import { requireGatePremises, type DraftEdit } from "./gate-drafts.ts";
 import { parseGateId } from "./gate-input.ts";
 import { loadVariant, validateVariantObjects, variantField } from "./application-variants.ts";
 import { fixedReactionDeadline, getApplicationKindSettings } from "./fixed-kind-settings.ts";
-import { requireGateCard } from "./gate-queries.ts";
+import { listAssignedApplicationKinds, requireGateCard } from "./gate-queries.ts";
 
 export type PassKind = "permanent_vehicle" | "parking_access" | "entrance_pass" | "cleaning";
 export function passKind(value: unknown): PassKind {
@@ -23,10 +23,8 @@ export function passKind(value: unknown): PassKind {
 }
 
 export async function listPassKinds(exec: DbExecutor, actor: Actor) {
-  const rows = await exec.query<{ kind: PassKind }>(
-    "select kind from access_application_assignment where is_test=$1 and kind<>'gate_opening' order by kind", [actor.person.isTest],
-  );
-  return [...new Set<PassKind>([...rows.map(row => row.kind), "cleaning"])];
+  const kinds = await listAssignedApplicationKinds(exec, actor);
+  return [...new Set<PassKind>([...kinds.filter(kind => kind !== "gate_opening"), "cleaning"])];
 }
 
 export async function listPassPremises(exec: DbExecutor, actor: Actor, kind: PassKind) {

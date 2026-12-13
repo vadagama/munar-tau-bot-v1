@@ -1,8 +1,9 @@
-import { Button } from "@munar/ui";
-import { Bell, Building2, ChevronRight, CircleHelp, ClipboardList, House, Plus, TicketCheck, TriangleAlert, UserRound } from "lucide-react";
+import { ResidentBack, ResidentHeading, ResidentLink } from "./presentation";
+import { Button, Card, CardContent } from "@munar/ui";
+import { Bell, Building2, CircleHelp, ClipboardList, House, Link2, Plus, TicketCheck, TriangleAlert, UserRound } from "lucide-react";
 import { apiFetch } from "./api";
 import { useEffect, useState } from "react";
-import type { Lang } from "./premises-model";
+import { premisesAccessRoute, type Lang } from "./premises-model";
 
 export const residentNavigation = [
   { route: "", ru: "Главная", kk: "Басты бет", Icon: House },
@@ -22,10 +23,20 @@ export function ResidentNav({ lang, active, disabled, noticeCount = 0 }: { lang:
   </nav>;
 }
 
+export const premisesLinks = [
+  { href: "#premises", ru: "Мои помещения", kk: "Менің үй-жайларым",
+    detail: { ru: "Квартиры, парковки и кладовки", kk: "Пәтерлер, тұрақтар және қоймалар" }, Icon: Building2 },
+  { href: premisesAccessRoute, ru: "Доступы и приглашения", kk: "Қолжетімділік және шақырулар",
+    detail: { ru: "Управление доступом к помещениям и приглашениями жильцов",
+      kk: "Үй-жайларға қолжетімділік пен тұрғындардың шақыруларын басқару" }, Icon: Link2 },
+] as const;
+
 const overviewLinks = [
-  { route: "applications", ru: "Мои заявки", kk: "Менің өтінімдерім", detail: ["Проезд, постоянные пропуска и клининг", "Кіру, тұрақты рұқсаттар және тазалау"], Icon: TicketCheck },
-  { route: "requests", ru: "Мои обращения", kk: "Менің өтініштерім", detail: ["Статусы, переписка и результаты", "Күйлер, хабарлар, нәтижелер"], Icon: ClipboardList },
-  { route: "premises", ru: "Мои помещения и доступы", kk: "Менің үй-жайларым және рұқсаттар", detail: ["Квартиры, парковки и кладовки", "Пәтерлер, тұрақтар және қоймалар"], Icon: Building2 },
+  { href: "#applications", ru: "Мои заявки", kk: "Менің өтінімдерім",
+    detail: { ru: "Проезд, постоянные пропуска и клининг", kk: "Кіру, тұрақты рұқсаттар және тазалау" }, Icon: TicketCheck },
+  { href: "#requests", ru: "Мои обращения", kk: "Менің өтініштерім",
+    detail: { ru: "Статусы, переписка и результаты", kk: "Күйлер, хабарлар, нәтижелер" }, Icon: ClipboardList },
+  ...premisesLinks,
 ] as const;
 
 export function ResidentHome({ lang, name }: { lang: Lang; name?: string | null }) {
@@ -58,31 +69,48 @@ export function ResidentHome({ lang, name }: { lang: Lang; name?: string | null 
     </section>
     <section className="resident-home-sections">
       <h2>{kk ? "Бөлімдер" : "Разделы"}</h2>
-      {overviewLinks.map(({ route, Icon, detail, ...labels }) => <a className="resident-shortcut" key={route} href={`#${route}`}>
-        <span className="resident-shortcut-icon"><Icon size={20} aria-hidden="true" /></span>
-        <span><strong>{labels[lang]}</strong><small>{detail[kk ? 1 : 0]}</small></span>
-        <ChevronRight aria-hidden="true" size={17} />
-      </a>)}
-      <a className="resident-shortcut" href="#help"><span className="resident-shortcut-icon"><CircleHelp size={20} aria-hidden="true" /></span>
-        <strong>{kk ? "Анықтама" : "Справка"}</strong><ChevronRight aria-hidden="true" size={17} /></a>
+      {overviewLinks.map(({ href, Icon, detail, ...labels }) => <ResidentLink key={href} href={href} icon={Icon}
+        title={labels[lang]} detail={detail[lang]} />)}
+      <ResidentLink href="#help" icon={CircleHelp} title={kk ? "Анықтама" : "Справка"} />
     </section>
     <aside className="resident-emergency"><TriangleAlert size={20} aria-hidden="true" /><div><strong>{kk ? "Шұғыл жағдай" : "Экстренная ситуация"}</strong>
       <p>{kk ? "Өмірге тікелей қауіп төнсе, " : "При непосредственной угрозе жизни звоните "}<a href="tel:112">112</a>.</p></div></aside>
   </main>;
 }
 
-export function ResidentHelp({ lang }: { lang: Lang }) {
+const helpSections = {
+  ru: [
+    ["Как обратиться в ОСИ", "Выберите вид обращения, укажите место и опишите ситуацию. После отправки откройте карточку в разделе «Мои обращения», чтобы следить за статусом, перепиской и результатом."],
+    ["Помещения и доступы", "Подайте анкету через «Добавить помещение». Собственник подтверждённого помещения может пригласить жильца и предоставить доступ."],
+    ["Заявки", "В разделе «Заявки» можно заказать уборку, запросить открытие шлагбаума или постоянный доступ. Для пропуска в подъезд нужна фотография получателя."],
+    ["Уведомления", "Откройте уведомление, чтобы перейти к обращению, документу, опросу или другой карточке. Язык и способ доставки выбираются в настройках."],
+  ],
+  kk: [
+    ["ОСИ-ге қалай өтініш беруге болады", "Өтініш түрін таңдаңыз, орнын көрсетіңіз және жағдайды сипаттаңыз. Жібергеннен кейін күйін, хат алмасуды және нәтижесін «Менің өтініштерім» бөлімінде бақылаңыз."],
+    ["Үй-жайлар және рұқсаттар", "«Үй-жай қосу» арқылы сауалнама жіберіңіз. Расталған үй-жайдың иесі тұрғынды шақырып, оған рұқсат бере алады."],
+    ["Өтінімдер", "«Өтінімдер» бөлімінде тазалауға тапсырыс беруге, шлагбаум ашуды немесе тұрақты рұқсат сұрауға болады. Кіреберіс рұқсаты үшін алушының фотосуреті қажет."],
+    ["Хабарламалар", "Өтінішке, құжатқа, сауалнамаға немесе басқа карточкаға өту үшін хабарламаны ашыңыз. Тілді және жеткізу тәсілін баптаулардан таңдаңыз."],
+  ],
+};
+
+export function ResidentHelp({ lang, fromProfile }: { lang: Lang; fromProfile: boolean }) {
   const kk = lang === "kk";
-  return <main><a href="#/">{kk ? "Артқа" : "Назад"}</a><h1>{kk ? "Анықтама" : "Справка"}</h1>
-    <p>{kk ? "Өтініштер бөлімінде мәселені сипаттаңыз. Қызметтер бөлімінде кіруге немесе тазалауға өтінім беріңіз." :
-      "В «Обращениях» можно сообщить о проблеме и следить за ответом ОСИ. В «Заявках» доступны проезд, постоянные пропуска и клининг."}</p>
-    <p>{kk ? "Өмірге тікелей қауіп төнсе, " : "При непосредственной угрозе жизни звоните "}<a href="tel:112">112</a>.</p></main>;
+  return <main>
+    <ResidentBack lang={lang} href={fromProfile ? "#profile" : "#/"} />
+    <ResidentHeading title={kk ? "Анықтама" : "Справка"} />
+    {helpSections[lang].map(([title, detail]) => <Card key={title}><CardContent className="resident-detail-content">
+      <h2>{title}</h2><p>{detail}</p>
+    </CardContent></Card>)}
+    <aside className="resident-emergency"><TriangleAlert size={20} aria-hidden="true" /><div>
+      <p>{kk ? "Өмірге тікелей қауіп төнсе, " : "При непосредственной угрозе жизни звоните "}<a href="tel:112">112</a>.</p>
+    </div></aside>
+  </main>;
 }
 
-export function ResidentIdentity({ name, active }: { name?: string; active: boolean }) {
+export function ResidentIdentity({ name, active, lang }: { name?: string; active: boolean; lang: Lang }) {
   const initials = name?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("") ?? "";
   if (!active) return null;
-  return <a className="resident-account" href="#profile" aria-label="Профиль">
+  return <a className="resident-account" href="#profile" aria-label={lang === "kk" ? "Профильді ашу" : "Открыть профиль"}>
     {name && <span>{name}</span>}<span className="resident-avatar">{initials || <UserRound size={19} aria-hidden="true" />}</span>
   </a>;
 }
