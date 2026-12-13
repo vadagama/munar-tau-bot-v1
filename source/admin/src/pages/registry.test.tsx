@@ -2,9 +2,12 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistryPage } from "./registry";
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("../lib/api", async importOriginal => ({
+  ...await importOriginal<typeof import("../lib/api")>(),
+  apiFetch: vi.fn(),
+}));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -74,6 +77,19 @@ it("жители не включают пользователей с дейст�
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage users="residents" /></MemoryRouter>);
   expect(await screen.findByText("Житель", { selector: "td" })).toBeInTheDocument();
   expect(screen.queryByText("Председатель-житель")).toBeNull();
+});
+
+it("загружает жителей, если сервер ещё не поддерживает краткий список зданий", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/registry/building-options") {
+      throw new ApiClientError("NOT_FOUND", "Маршрут не найден", 404);
+    }
+    return { items: path === "/v1/registry/persons" ? [{ id: "resident", full_name: "Иван Петров" }] : [] };
+  });
+  render(<MemoryRouter><RegistryPage users="residents" /></MemoryRouter>);
+  expect(await screen.findByText("Иван Петров", { selector: "td" })).toBeInTheDocument();
+  expect(apiFetch).toHaveBeenCalledWith("/v1/registry/buildings");
+  expect(screen.queryByText("Маршрут не найден")).toBeNull();
 });
 
 it("сотрудники загружаются отдельно, включая сотрудников без помещения", async () => {

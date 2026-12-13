@@ -1,4 +1,4 @@
-import { sortBuildingOptions } from "../lib/building-options";
+import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import type { ConstructionPhase } from "../../../core/src/domains/registry/construction-phases";
 import { formatBuildingAddress, formatPremisesAddress } from "../../../core/src/locales/registry";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
@@ -336,7 +336,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
     try {
       const [data, b, p, n, connections, phaseList] = await Promise.all([
         apiFetch<{ items: Row[] }>(`/v1/registry/${users === "staff" ? "staff" : entity}`),
-        apiFetch<{ items: Row[] }>(users ? "/v1/registry/building-options" : "/v1/registry/buildings"),
+        users ? loadAudienceBuildings() : apiFetch<{ items: Row[] }>("/v1/registry/buildings"),
         apiFetch<{ items: Row[] }>("/v1/registry/premises"),
         users === "residents" ? undefined : apiFetch<{ items: Row[] }>("/v1/registry/persons"),
         users === "residents" ? apiFetch<{ items: Row[] }>("/v1/registry/connections") : undefined,
@@ -622,7 +622,8 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         dataSource={visibleRows}
         columns={columns}
         mobileRender={row => <div className="mobile-summary">
-          <Typography.Text strong>{entity === "connections" ? connectionResident(row) : String(row.full_name ?? row.name ?? formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number))}</Typography.Text>
+          <Typography.Text strong>{entity === "connections" ? connectionResident(row)
+            : String(row.full_name ?? row.name ?? formatPremisesAddress(row.building_name ?? row.building_code, row.kind, row.number))}</Typography.Text>
           {users === "residents" && <Tag>{REGISTRATION_STATES[String(row.registration_state ?? "none")] ?? String(row.registration_state)}</Tag>}
           {row.phone_e164 != null && <div>{String(row.phone_e164)}</div>}
           {row.telegram_username != null && <TelegramHandle username={row.telegram_username} />}
