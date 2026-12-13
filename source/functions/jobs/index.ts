@@ -21,7 +21,7 @@ import { sweepConfirmationTimers } from "../../core/src/domains/timing/request-t
 import { sweepRequests } from "../../core/src/domains/requests/jobs.ts";
 import { processRequestUploads } from "../../core/src/bot/request-files.ts";
 import { botTokenEnv, type BotKind } from "../../core/src/bot/bots.ts";
-import { SupabaseFileStorage } from "../../core/src/domains/requests/files.ts";
+import { createFileStorage } from "../_shared/file-storage.ts";
 import { processImportBatches } from "../../core/src/domains/registry/import.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
@@ -237,18 +237,16 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
+        const storage = deps ? undefined : createFileStorage(env);
         const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
         const files =
-          !deps && env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY") &&
+          storage &&
             // Загрузка файлов требует оба токена: file_id привязан к боту,
             // принявшему файл, — без worker-токена его задания не обработать.
             env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_WORKER_BOT_TOKEN")
             ? await processRequestUploads(
               actual,
-              new SupabaseFileStorage(
-                requireEnv(env, "SUPABASE_URL"),
-                requireEnv(env, "SUPABASE_SERVICE_ROLE_KEY"),
-              ),
+              storage,
               {
                 resident: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
                 worker: requireEnv(env, "TELEGRAM_WORKER_BOT_TOKEN"),
@@ -262,8 +260,7 @@ export async function handle(
           (await reconcileOpenPolls(actual,backgroundDeadline)) +
           (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
           (await captureReportKpi(actual.db,backgroundDeadline)) +
-          (!deps && env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY")
-            ? await processReportExports(actual,new SupabaseFileStorage(requireEnv(env,"SUPABASE_URL"),requireEnv(env,"SUPABASE_SERVICE_ROLE_KEY")),backgroundDeadline) : 0) +
+          (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
           (await sweepDocumentObligations(actual,backgroundDeadline)) +
           (await reopenFinancialObligations(actual,backgroundDeadline)) +
           (await sweepFinancialObligations(actual,backgroundDeadline)) +
@@ -283,8 +280,6 @@ export async function handle(
           (await fanoutBroadcasts(actual, backgroundDeadline)) +
           (await dispatchNotices(actual, deadline - 10000)) +
           (await sweepDigests(actual, new Date(), deadline - 10000));
-        const storageUrl = env("SUPABASE_URL");
-        const storageKey = env("SUPABASE_SERVICE_ROLE_KEY");
         const sent = await sendNotifications(
           actual,
           send,
@@ -298,10 +293,10 @@ export async function handle(
                 const token = env(botTokenEnv("resident"));
                 return token ? residentMenuSync(token) : undefined;
               })()),
-          deps || !storageUrl || !storageKey ? undefined : {
-            storage: new SupabaseFileStorage(storageUrl, storageKey),
+          storage ? {
+            storage,
             send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
-          },
+          } : undefined,
           false,
           miniAppUrl,
         );

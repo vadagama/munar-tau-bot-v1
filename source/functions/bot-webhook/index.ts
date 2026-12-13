@@ -1,4 +1,4 @@
-import { SupabaseFileStorage } from "../../core/src/domains/requests/files.ts";
+import { createFileStorage } from "../_shared/file-storage.ts";
 // Функция bot-webhook — приём обновлений Telegram Bot API (LLD-01 §2, LLD-03 §6).
 // VS-2: анкета и приглашения через общий сценарий бота/эмуляции.
 //
@@ -135,7 +135,7 @@ export async function handle(
       audit: new SqlAuditRepo(),
       residentBotUsername: env("TELEGRAM_BOT_USERNAME"),
       workerBotUsername: env("TELEGRAM_WORKER_BOT_USERNAME"),
-      fileStorage: env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY") ? new SupabaseFileStorage(env("SUPABASE_URL")!,env("SUPABASE_SERVICE_ROLE_KEY")!) : undefined,
+      fileStorage: createFileStorage(env),
     };
     try {
       const handled = await processInbound(actual, update, bot);

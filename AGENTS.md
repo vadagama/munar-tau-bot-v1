@@ -403,6 +403,7 @@ CI (`.github/workflows/ci.yml`) на каждый PR (кроме правок т
 - `ohpjqsudibkcymjjuedy` (Munar Tau Prod) — облачный демонстрационный стенд во Frankfurt (`eu-central-1`): кабинет, Telegram OIDC, webhook и jobs раз в минуту; для ответов бота — `notifications-fast-tick` каждые 2 секунды (вызывает jobs только при готовых Telegram-уведомлениях), оба вызова закреплены за `eu-central-1`. Название Prod не разрешает реальные данные жителей: рабочая среда по ADR-003 остаётся self-hosted в Казахстане
 - `fuwsmewtmxmzttwkbdex` (Munar Tau Dev, Sydney) — отдельная БД интеграционных тестов. Только она используется в `TEST_DATABASE_URL` для разрешённых локальных прогонов; в GitHub CI интеграционные тесты не запускаются. Её данные очищаются тестами; расписание доставки выключено, webhook бота на неё не направлен
 - `SUPABASE_PROJECT_ID` и `SUPABASE_DB_PASSWORD` локально относятся к демонстрационному стенду. Никогда не подставлять его URI в `TEST_DATABASE_URL`
+- Для файлов демонстрационного стенда предусмотрен переход на два закрытых бакета Cloudflare R2 по [ADR-028](docs/decisions/028-r2-attachments.md). `api`, `bot-webhook` и `jobs` используют общий серверный выбор хранилища. При переносе сохраняйте `bucket`, `storage_path` и проверку PDP перед выдачей ссылки на пять минут.
 - OIDC callback стенда: `https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback`
 
 
