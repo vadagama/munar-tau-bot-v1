@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button } from "../components/cabinet-button";
+import { DateTimePresets, type DateTimePreset } from "../components/deadline-input";
 import { DetailSection } from "../components/detail-section";
 import { ProcessActions, ProcessOverview } from "../components/process-card";
 import { Alert, Descriptions, List, Typography } from "../display-ui";
@@ -36,6 +37,17 @@ const actionIcons: Record<string, LucideIcon> = {
   result: ClipboardCheck, confirm: CircleCheck, admin_close: CircleCheck, return: RotateCcw,
 };
 const terminalStates = new Set(["closed", "canceled", "rejected"]);
+
+const openingTimePresets = [
+  { label: "Сейчас", amount: 0, unit: "minute" },
+  { label: "5 мин", amount: -5, unit: "minute" },
+  { label: "10 мин", amount: -10, unit: "minute" },
+  { label: "15 мин", amount: -15, unit: "minute" },
+  { label: "30 мин", amount: -30, unit: "minute" },
+  { label: "Час", amount: -1, unit: "hour" },
+  { label: "2 часа", amount: -2, unit: "hour" },
+  { label: "3 часа", amount: -3, unit: "hour" },
+] satisfies readonly DateTimePreset[];
 
 const processSteps: Record<string, { title: string; description: string; primary?: string }> = {
   draft: { title: "Заявка ещё не подана", description: "Автор заполняет форму заявки." },
@@ -271,8 +283,13 @@ function ApplicationActionPanel({ card, action, busy, error, onSave, onCancel }:
       </div>}
       {opened && <div className="flex flex-col gap-2">
         <label htmlFor={`${fieldId}-opened`}>Время открытия (Алматы)</label>
-        <CalendarInput id={`${fieldId}-opened`} showTime aria-label="Время открытия по Алматы"
-          value={gateOpenedAt} onChange={setGateOpenedAt} />
+        <div>
+          <CalendarInput id={`${fieldId}-opened`} showTime aria-label="Время открытия по Алматы"
+            value={gateOpenedAt} onChange={setGateOpenedAt} />
+          <DateTimePresets timeZone="Asia/Almaty" presets={openingTimePresets}
+            label="Быстрый выбор времени открытия"
+            onSelect={date => setGateOpenedAt(date.format("YYYY-MM-DDTHH:mm"))} />
+        </div>
       </div>}
       <div className="flex flex-col gap-2">
         <label htmlFor={`${fieldId}-text`}>

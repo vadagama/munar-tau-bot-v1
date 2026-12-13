@@ -5,7 +5,7 @@ import { apiFetch } from "../lib/api";
 import { AccessApplicationsPage } from "./access-applications";
 
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers(); });
 
 it("показывает дату подачи по Алматы, текущее назначение и действия из карточки", async () => {
   const application = {
@@ -65,4 +65,45 @@ it("показывает дату подачи по Алматы, текущее
   fireEvent.click(send);
   const messages = await within(drawer).findByRole("list", { name: "Сообщения заявки" });
   expect(within(messages).getByText("Машина у въезда")).toBeInTheDocument();
+});
+
+it("подставляет время открытия в Алматы за выбранное число минут или часов", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-12T19:09:54Z"));
+  const card = {
+    id: "gate-1", number: "ЗА-1", kind: "gate_opening", state: "in_work",
+    version: 4, files: [], messages: [], actions: ["result"],
+  };
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path.endsWith("/actions")) return {};
+    return path.endsWith(card.id) ? card : { items: [], has_more: false };
+  });
+
+  render(<MemoryRouter initialEntries={["/access-applications/gate-1"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <Routes><Route path="/access-applications/:id?" element={<AccessApplicationsPage />} /></Routes>
+  </MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Передать результат" }));
+  const editor = screen.getByRole("region", { name: "Передать результат" });
+  fireEvent.mouseDown(within(editor).getByRole("combobox", { name: "Результат открытия" }));
+  fireEvent.click(screen.getByText("Открыт", { selector: ".field-select-item-option-content" }));
+
+  const input = within(editor).getByRole("textbox", { name: "Время открытия по Алматы" });
+  const presets = within(editor).getByRole("group", { name: "Быстрый выбор времени открытия" });
+  const cases = [
+    ["Сейчас", "13.12.2026 00:09"], ["5 мин", "13.12.2026 00:04"],
+    ["10 мин", "12.12.2026 23:59"], ["15 мин", "12.12.2026 23:54"],
+    ["30 мин", "12.12.2026 23:39"], ["Час", "12.12.2026 23:09"],
+    ["2 часа", "12.12.2026 22:09"], ["3 часа", "12.12.2026 21:09"],
+  ];
+  for (const [label, value] of cases) {
+    fireEvent.click(within(presets).getByRole("button", { name: label }));
+    expect(input).toHaveValue(value);
+  }
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.anything());
+  fireEvent.click(within(editor).getByRole("button", { name: "Передать результат" }));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.objectContaining({
+    body: { action: "result", text: "", gate_outcome: "opened", gate_opened_at: "2026-12-12T21:09:00+05:00", expected_version: 4 },
+  }));
+  await screen.findByRole("region", { name: "Сейчас по процессу" });
 });
