@@ -3,7 +3,7 @@ import type { ApplicationTemplate } from "../../core/src/domains/resident-favori
 import { ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, LoadingPlaceholder, LocalMediaGallery, MediaPicker, SavedMediaGallery } from "@munar/ui";
-import { CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles, Ticket } from "lucide-react";
+import { CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles } from "lucide-react";
 import { residentDate } from "./record-date";
 import { apiFetch } from "./api";
 import { getResidentMediaUrl, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
@@ -285,17 +285,11 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
       }} />
       {favorites ? <FavoriteList lang={lang} type="application" href={applicationFavorites}
         kindLabel={kind => display(lang, kinds[kind as Kind] ?? ["Заявка", "Өтінім"])}
-        renderSummary={(item, label) => {
-          const Icon = Object.hasOwn(kindIcons, item.kind) ? kindIcons[item.kind as Kind] : Ticket;
-          return <>
-            <div className="resident-record-time">
-              <Icon size={16} aria-hidden="true" />
-              <h2>{item.title ?? label}</h2>
-            </div>
-            {item.object_name && <p className="resident-record-time"><MapPin size={16} aria-hidden="true" />{item.object_name}</p>}
-            {item.detail && <p>{item.detail}</p>}
-          </>;
-        }} /> : <>
+        renderSummary={(item, label) => <>
+          <h2>{item.title ?? label}</h2>
+          {item.object_name && <p className="resident-record-time"><MapPin size={16} aria-hidden="true" />{item.object_name}</p>}
+          {item.detail && <p>{item.detail}</p>}
+        </>} /> : <>
       {!queue && !error && <LoadingPlaceholder label={say("Загрузка заявок", "Өтінімдер жүктелуде")} />}
       {queue?.items.length === 0 && <p>{say("Заявок пока нет.", "Әзірге кіру өтінімдері жоқ.")}</p>}
       {error && <Button variant="outline" onClick={() => { setError(""); refresh(v => v + 1); }}>{say("Повторить", "Қайталау")}</Button>}
