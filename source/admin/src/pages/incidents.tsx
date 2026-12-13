@@ -57,7 +57,7 @@ export function IncidentsPage() {
 function IncidentPanel() {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const [activeTab, setActiveTab] = useState("incidents");
-  const { roles } = useCabinetIdentity(),
+  const { identity, roles } = useCabinetIdentity(),
     [view, setView] = useBoardView("view.incidents"),
     manager = roles.some((r) =>
       ["chairman", "administrator", "deputy"].includes(r)
@@ -92,6 +92,7 @@ function IncidentPanel() {
       if (g === generation.current) {
         setRows(r.items);
         setSignals(s.items);
+        return s.items;
       }
     } catch (e) {
       if (g === generation.current) fail(e);
@@ -209,13 +210,22 @@ function IncidentPanel() {
         setDistribution((result.items as Row[]) ?? []);
       }
       await refresh();
+      if (action === "assign") setCard(null);
       if (!["shift", "assign"].includes(action ?? "")) {
         await open(String(result.id ?? card?.id));
       }
       setAction(null);
     } catch (e) {
       if (e instanceof Error) fail(e);
-      if (isVersionConflict(e) && card) {
+      if (isVersionConflict(e) && card && action === "assign") {
+        const latestSignals = await refresh();
+        if (latestSignals) {
+          const current = latestSignals.find(signal => signal.id === card.id && !signal.accepted_at);
+          setCard(current ?? null);
+          if (!current) setAction(null);
+          setError(VERSION_CONFLICT_MESSAGE);
+        }
+      } else if (isVersionConflict(e) && card) {
         try {
           setCard(await apiFetch<Row>(`/v1/incidents/${card.id}`));
           setError(VERSION_CONFLICT_MESSAGE);
@@ -225,6 +235,7 @@ function IncidentPanel() {
       setBusy(false);
     }
   }
+  const pendingSignals = signals.filter(signal => !signal.accepted_at);
   const scope = (card?.scope as Row[] | undefined) ?? [];
   const buildingOptions = sortBuildingOptions(buildings.map(b => ({
       value: String(b.id),
@@ -268,7 +279,35 @@ function IncidentPanel() {
             label: "Инциденты",
             children: (
               <>
-
+                {pendingSignals.length > 0 && (
+                  <section aria-labelledby="pending-signals-heading" className="mb-4">
+                    <h2 id="pending-signals-heading" className="mb-2 text-base font-semibold">Непринятые срочные сигналы</h2>
+                    <ConfigurableTable mobileSortPlacement="none"
+                      rowKey="id"
+                      dataSource={pendingSignals}
+                      columns={[{ title: "Описание", dataIndex: "description" }, {
+                        key: "actions",
+                        title: "Действия",
+                        rowActions: true,
+                        render: (_, signal) => (
+                          <div className="ui-row-actions">
+                            {manager && <RowActionButton label="Назначить ответственного" icon={UserRoundPen} disabled={busy}
+                              onClick={() => { setCard(signal); void begin("assign"); }} />}
+                            {identity && identity.id === signal.responsible_person_id && <RowActionButton label="Принять ответственность" icon={Hand} loading={busy}
+                              onClick={() => {
+                                setBusy(true);
+                                void apiFetch(`/v1/emergency-signals/${signal.id}/accept`, {
+                                  method: "POST",
+                                  body: { expected_version: signal.version },
+                                  idempotencyKey: crypto.randomUUID(),
+                                }).then(refresh).catch(fail).finally(() => setBusy(false));
+                              }} />}
+                          </div>
+                        ),
+                      }]}
+                    />
+                  </section>
+                )}
                 {view === "board" ? (
                   <BoardView
                     columns={BOARD_COLUMNS}
@@ -315,41 +354,6 @@ function IncidentPanel() {
                   />
                 )}
               </>
-            ),
-          },
-          {
-            key: "signals",
-            label: "Срочные сигналы",
-            children: (
-              <ConfigurableTable mobileSortPlacement={activeTab === "signals" ? "page" : "none"}
-                rowKey="id"
-                dataSource={signals}
-                scroll={{ x: 650 }}
-                columns={[{ title: "Описание", dataIndex: "description" }, {
-                  title: "Принятие",
-                  dataIndex: "accepted_at",
-                  render: (_, row) => row.accepted_at ? "Принято" : "Не принято",
-                }, {
-                  key: "actions",
-                  title: "Действия",
-                  rowActions: true,
-                  render: (_, r) => (
-                    <div className="ui-row-actions">
-                      {manager && <RowActionButton label="Назначить ответственного" icon={UserRoundPen}
-                        onClick={() => { setCard(r); void begin("assign"); }} />}
-                      {!r.accepted_at && <RowActionButton label="Принять ответственность" icon={Hand} loading={busy}
-                        onClick={() => {
-                          setBusy(true);
-                          void apiFetch(`/v1/emergency-signals/${r.id}/accept`, {
-                            method: "POST",
-                            body: { expected_version: r.version },
-                            idempotencyKey: crypto.randomUUID(),
-                          }).then(refresh).catch(fail).finally(() => setBusy(false));
-                        }} />}
-                    </div>
-                  ),
-                }]}
-              />
             ),
           },
           ...(manager
@@ -473,7 +477,7 @@ function IncidentPanel() {
           : action === "distribute"
           ? "Передать итог обращениям"
           : names[action ?? ""]}
-        onCancel={() => setAction(null)}
+        onCancel={() => { if (action === "assign") setCard(null); setAction(null); }}
         onOk={() => void submit()}
         busy={busy}
       >
