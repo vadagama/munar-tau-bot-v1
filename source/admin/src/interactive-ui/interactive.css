@@ -62,10 +62,12 @@
 .ui-sort { text-align:inherit; white-space:normal; color:inherit; background:transparent; border:0; padding:0; font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
 .ui-sort span { font-size:.8em; }
 .ui-empty-cell { color:var(--muted-foreground); padding:18px; text-align:center; }
-.ui-segment,.ui-tablist { display:inline-flex; align-items:center; max-width:100%; gap:3px; padding:3px; border-radius:var(--radius); background:var(--muted); }
+.ui-segment,.ui-tablist { display:inline-flex; align-items:center; max-width:100%; gap:3px; padding:3px; border:1px solid var(--control-border); border-radius:var(--radius); background:var(--card); box-shadow:var(--control-shadow); }
 .ui-segment[data-block] { display:flex; }
-.ui-segment label,.ui-tablist button { position:relative; flex:1; cursor:pointer; font:inherit; font-weight:500; color:var(--muted-foreground); background:transparent; border:0; padding:6px 12px; text-align:center; border-radius:6px; }
-.ui-segment label[data-selected],.ui-tablist [data-state=active] { color:var(--primary); background:var(--card); box-shadow:0 1px 3px rgb(0 0 0 / 12%); }
+.ui-segment label,.ui-tablist button { position:relative; flex:1; cursor:pointer; font:inherit; font-weight:500; color:var(--muted-foreground); background:transparent; border:1px solid transparent; padding:5px 11px; text-align:center; border-radius:6px; }
+.ui-segment label[data-selected],.ui-tablist [data-state=active] { color:var(--primary); background:var(--accent); border-color:var(--control-border); box-shadow:var(--control-shadow); }
+.ui-segment label:hover,.ui-tablist button:hover { color:var(--primary); background:var(--accent); }
+.ui-segment[data-borderless],.ui-segment[data-borderless] label[data-selected] { border-color:transparent; }
 .ui-segment input { position:absolute; width:1px; height:1px; opacity:0; }
 .ui-segment label:has(:focus-visible),.ui-tablist button:focus-visible,.ui-accordion button:focus-visible,.ui-sort:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
 .ui-tablist { display:flex; width:fit-content; overflow-x:auto; margin-block-end:12px; }

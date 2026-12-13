@@ -76,7 +76,7 @@ function Check({ children, id, onChange, disabled, ...props }: CheckboxProps) {
   const fieldId = id ?? generatedId;
   return <span className="field-check">
     <CheckboxPrimitive.Root {...props} id={fieldId} data-slot="checkbox" disabled={disabled || componentDisabled}
-      className="relative size-4 shrink-0 rounded-sm border border-input bg-card p-0 shadow-xs focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+      className="relative size-4 shrink-0 rounded-sm border border-control-border bg-card p-0 shadow-xs focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
       onCheckedChange={value => onChange?.(value === true)}>
       <CheckboxPrimitive.Indicator className="absolute inset-0 grid place-content-center"><CheckIcon aria-hidden /></CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

@@ -71,7 +71,7 @@ function Dashboard({ storageKey }: { storageKey: string }) {
     return id && id !== source && visible.includes(id) ? id : null;
   }
   return <PageLayout title="Главная" extra={<div className="home-header-controls">
-    {result.data?.analytics && <Segmented aria-label="Период графиков" value={period}
+    {result.data?.analytics && <Segmented borderless aria-label="Период графиков" value={period}
       options={dashboardPeriodOptions} onChange={nextPeriod => save({ ...preferences, period: nextPeriod })} />}
     <Button icon={<Settings />} aria-label="Настроить виджеты" onClick={() => setSettings(true)} disabled={!result.data} />
   </div>}>
@@ -93,8 +93,8 @@ function Dashboard({ storageKey }: { storageKey: string }) {
           data-drop-preview={draggingSource && !!drag?.target || undefined}>
           <Card title={<Space wrap><span>{title}</span>{widget && <Badge count={widget.total} showZero overflowCount={99999} color={token.colorTextSecondary} />}</Space>}
             extra={<Space size={0}>
-              <Button type="text" size="small" icon={<ArrowUp />} aria-label={`Переместить выше: ${title}`} disabled={dragging || index === 0} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index - 1]!))} />
-              <Button type="text" size="small" icon={<ArrowDown />} aria-label={`Переместить ниже: ${title}`} disabled={dragging || index === visible.length - 1} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index + 1]!))} />
+              <Button type="text" size="small" className="border-0 bg-transparent shadow-none hover:bg-transparent" icon={<ArrowUp />} aria-label={`Переместить выше: ${title}`} disabled={dragging || index === 0} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index - 1]!))} />
+              <Button type="text" size="small" className="border-0 bg-transparent shadow-none hover:bg-transparent" icon={<ArrowDown />} aria-label={`Переместить ниже: ${title}`} disabled={dragging || index === visible.length - 1} onClick={() => saveOrder(id, moveWidget(preferences.order, id, visible[index + 1]!))} />
               <span className="home-drag" title="Перетащить виджет" aria-hidden="true"
                 onPointerDown={e => {
                   if (e.button !== 0 || drag || !grid.current) return;

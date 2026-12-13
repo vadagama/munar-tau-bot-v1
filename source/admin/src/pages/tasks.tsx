@@ -93,6 +93,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     [error, setError] = useState<string | null>(null);
   const [requests, setRequests] = useState<Row[]>([]),
     [people, setPeople] = useState<Row[]>([]);
+  const [createAssignees, setCreateAssignees] = useState<{ path: string; items: Row[]; error?: string }>();
   const [preparingCreation, setPreparingCreation] = useState(false);
   const [creating, setCreating] = useState(false),
     [action, setAction] = useState<string | null>(null),
@@ -135,6 +136,11 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
   const generation = useRef(0), key = useRef(crypto.randomUUID());
   const requestId = Form.useWatch("request_id", createForm);
   const commonId = Form.useWatch("common_work_id", createForm);
+  const createAssigneesPath = !creating ? undefined : commonId
+    ? `/v1/common-works/${commonId}/task-assignees`
+    : requestId ? `/v1/requests/${requestId}/task-assignees` : undefined;
+  const createAssigneeResult = createAssignees?.path === createAssigneesPath ? createAssignees : undefined;
+  const createAssigneesLoading = !!createAssigneesPath && !createAssigneeResult;
   async function refresh(preserveCard = false) {
     const current = ++generation.current;
     setLoading(true);
@@ -188,24 +194,19 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
     return () => { active = false; generation.current++; };
   }, [identity?.me.person.id, entityQuery.get("task"), entityQuery.get("common_work")]);
   useEffect(() => {
-    let active = true;
-    setPeople([]);
+    setCreateAssignees(undefined);
+    if (!creating) return;
     createForm.setFieldValue("assignee_person_id", undefined);
-    if (requestId || commonId) {
-      void apiFetch<{ items: Row[] }>(
-        commonId
-          ? `/v1/common-works/${commonId}/task-assignees`
-          : `/v1/requests/${requestId}/task-assignees`,
-      ).then((r) => {
-        if (active) setPeople(r.items);
-      }).catch((e) => {
-        if (active) setError(message(e));
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [requestId, commonId, createForm]);
+    if (!createAssigneesPath) return;
+
+    let active = true;
+    void apiFetch<{ items: Row[] }>(createAssigneesPath).then(({ items }) => {
+      if (active) setCreateAssignees({ path: createAssigneesPath, items });
+    }).catch((e) => {
+      if (active) setCreateAssignees({ path: createAssigneesPath, items: [], error: message(e) });
+    });
+    return () => { active = false; };
+  }, [creating, createAssigneesPath, createForm, personId]);
   async function open(id: string, preserveCard = false) {
     const current = ++generation.current;
     if (!preserveCard) setCard(null);
@@ -307,6 +308,11 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
         return;
       }
       const body: Row = { ...values };
+      if (creating) {
+        const [firstLine = ""] = String(values.instruction).trim().split(/\r\n?|\n/u, 1);
+        body.title = firstLine.slice(0, 300).replace(/\p{Surrogate}$/u, "").trimEnd();
+        body.is_required = true;
+      }
       if (action === "return") {
         body.reason = values.expected_result;
         if (card?.state === "accepted_admin") body.dependency_review = values.expected_result;
@@ -653,7 +659,6 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           onValuesChange={() => {
             key.current = crypto.randomUUID();
           }}
-          initialValues={{ is_required: true }}
         >
           <Form.Item
             name="request_id"
@@ -686,10 +691,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               }))}
             />
           </Form.Item>
-          <Form.Item name="title" label="Объём работы" rules={required}>
-            <Input maxLength={300} />
-          </Form.Item>
-          <Form.Item name="instruction" label="Инструкция" rules={required}>
+          <Form.Item name="instruction" label="Инструкция" rules={[{ required: true, whitespace: true }]}>
             <Input.TextArea rows={3} />
           </Form.Item>
           <Form.Item
@@ -699,62 +701,18 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
           >
             <DeadlineInput />
           </Form.Item>
-          <Form.Item name="assignee_person_id" label="Исполнитель">
+          <Form.Item name="assignee_person_id" label="Исполнитель"
+            extra={!createAssigneesPath ? "Сначала выберите обращение или общую работу"
+              : createAssigneeResult?.error && <span role="alert">{createAssigneeResult.error}</span>}>
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              notFoundContent="Нет действующих сотрудников ОСИ"
-              options={taskAssigneeOptions(people)}
+              disabled={!createAssigneesPath || createAssigneesLoading || !!createAssigneeResult?.error}
+              loading={createAssigneesLoading}
+              notFoundContent="Нет подходящих действующих сотрудников"
+              options={taskAssigneeOptions(createAssigneeResult?.items ?? [])}
             />
-          </Form.Item>
-          <Form.List name="required_evidence">
-            {(fields, { add, remove }) => (
-              <div className="cabinet-field">
-                <Typography.Text>Доказательства по чек-листу</Typography.Text>
-                {fields.map((field) => (
-                  <Space key={field.key} align="baseline" wrap>
-                    <Form.Item name={[field.name, "id"]} rules={required}>
-                      <Input
-                        placeholder="Например, фото результата"
-                        aria-label="Пункт чек-листа"
-                      />
-                    </Form.Item>
-                    <Form.Item name={[field.name, "kind"]}>
-                      <Select
-                        aria-label="Вид доказательства"
-                        options={[{ value: "file", label: "Файл" }, {
-                          value: "photo",
-                          label: "Фото",
-                        }]}
-                        style={{ width: 100 }}
-                      />
-                    </Form.Item>
-                    <Form.Item
-                      name={[field.name, "required"]}
-                      valuePropName="checked"
-                    >
-                      <Checkbox>Обязательно</Checkbox>
-                    </Form.Item>
-                    <Button icon={TASK_ACTION_ICONS.remove} onClick={() => remove(field.name)}>Убрать</Button>
-                  </Space>
-                ))}
-                <Button className="justify-self-start" icon={TASK_ACTION_ICONS.create} onClick={() => add({ required: true })}>
-                  Добавить доказательство
-                </Button>
-              </div>
-            )}
-          </Form.List>
-          <Form.Item name="access_required" valuePropName="checked">
-            <Checkbox disabled={!!commonId}>
-              Перед началом согласовать доступ
-            </Checkbox>
-          </Form.Item>
-          <Form.Item name="document_required" valuePropName="checked">
-            <Checkbox>Для результата требуется акт</Checkbox>
-          </Form.Item>
-          <Form.Item name="is_required" valuePropName="checked">
-            <Checkbox>Обязательно для результата обращения</Checkbox>
           </Form.Item>
           <Button style={{ position: "sticky", bottom: 0, zIndex: 1, marginBlock: token.marginSM }} htmlType="submit" type="primary" icon={TASK_ACTION_ICONS.create} loading={saving}>
             Создать

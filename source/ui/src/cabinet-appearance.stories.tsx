@@ -109,7 +109,7 @@ export const Workspace: StoryObj<CabinetAppearance> = {
   name: "Меню и обращения",
   args: DEFAULT_CABINET_APPEARANCE,
   render: args => <AppearanceDemo key={args.theme + args.artwork} initial={args} openSettings={false} />,
-  parameters: { docs: { description: { story: "Иконка «Обращения» повторяется в меню и заголовке. В таблице и мобильных карточках вид различим по иконке и подписи. Срочность обозначается цветом, пиктограммой и полным названием. Голубой означает обычную, серо-зелёный — низкую, янтарный — высокую, красный — критическую." } } },
+  parameters: { docs: { description: { story: "Иконка «Обращения» повторяется в меню и заголовке. В таблице и мобильных карточках вид различим по иконке и подписи. Срочность обозначается цветом, пиктограммой и короткой подписью. Голубой означает обычную, серо-зелёный — низкую, янтарный — высокую, красный — критичную." } } },
 };
 
 export const Settings: StoryObj<CabinetAppearance> = {

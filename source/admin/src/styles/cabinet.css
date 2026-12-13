@@ -55,17 +55,13 @@
   display: none;
 }
 
-.cabinet-header .cabinet-profile-trigger[data-slot=button] {
+.cabinet-profile-trigger[data-slot=button] {
   inline-size: 44px;
   block-size: 44px;
-  flex: none;
-  border-radius: var(--radius-lg);
-  background: var(--accent);
-  color: var(--accent-foreground);
   font-weight: 700;
 }
 
-.cabinet-header .cabinet-profile-trigger[data-slot=button]:is(:hover, [data-state=open]) {
+.cabinet-profile-trigger[data-slot=button][data-state=open] {
   background: var(--primary);
   color: var(--primary-foreground);
 }

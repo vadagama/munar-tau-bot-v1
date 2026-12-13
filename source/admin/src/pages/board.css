@@ -5,7 +5,8 @@
   position: relative;
   background: var(--board-card-bg);
   border: 1px solid var(--board-card-border);
-  border-radius: var(--board-card-radius);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--surface-shadow);
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease,
@@ -19,7 +20,6 @@
 
 .board-card--clickable:hover {
   border-color: var(--board-card-border-hover);
-  box-shadow: var(--board-card-shadow);
   transform: translateY(-1px);
 }
 
@@ -36,7 +36,7 @@
 .board-card--selected:hover {
   border-color: var(--board-card-border);
   background: var(--board-card-bg);
-  box-shadow: var(--board-card-shadow);
+  box-shadow: var(--surface-shadow), 0 0 0 1px var(--board-card-selection-ring);
   transform: none;
 }
 

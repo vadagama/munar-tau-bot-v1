@@ -33,8 +33,9 @@
 [data-slot=calendar] [data-slot=button] { min-height: 0; }
 
 .field-check label { cursor: pointer; }
-.field-switch { display: inline-flex; align-items: center; width: 2.35rem; height: 1.4rem; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 68%, var(--card)); cursor: pointer; }
+.field-switch { display: inline-flex; align-items: center; width: 2.35rem; height: 1.4rem; padding: 2px; border: 1px solid var(--control-border); border-radius: 999px; background: color-mix(in srgb, var(--muted-foreground) 68%, var(--card)); cursor: pointer; }
 .field-switch span { width: 1rem; height: 1rem; border-radius: 50%; background: var(--card); transition: transform .15s; }
+.field-switch, .field-switch span { box-shadow: var(--control-shadow); }
 .field-switch[aria-checked=true] { background: var(--primary); }
 .field-switch[aria-checked=true] span { transform: translateX(.85rem); }
 .field-switch:disabled { opacity: .5; cursor: default; }
@@ -42,7 +43,7 @@
 
 .field-number {
   display: inline-flex; position: relative; width: 8rem; max-width: 100%; min-height: 2.25rem;
-  border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card);
+  border: 1px solid var(--control-border); border-radius: var(--radius-md); background: var(--card); box-shadow: var(--control-shadow);
 }
 .field-number:focus-within { outline: 3px solid color-mix(in srgb, var(--ring) 30%, transparent); }
 .field-number-input-wrap { width: 100%; }

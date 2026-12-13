@@ -10,10 +10,10 @@ const requestKinds = {
 };
 
 const requestUrgencies = {
-  low: { label: "Низкая срочность", icon: Clock3 },
-  normal: { label: "Обычная срочность", icon: CircleDot },
-  high: { label: "Высокая срочность", icon: ChevronsUp },
-  critical: { label: "Критическая срочность", icon: TriangleAlert },
+  low: { label: "Низкая", icon: Clock3 },
+  normal: { label: "Обычная", icon: CircleDot },
+  high: { label: "Высокая", icon: ChevronsUp },
+  critical: { label: "Критичная", icon: TriangleAlert },
 };
 
 export const REQUEST_KINDS = Object.entries(requestKinds).map(([value, kind]) => ({ value, label: kind.label }));
