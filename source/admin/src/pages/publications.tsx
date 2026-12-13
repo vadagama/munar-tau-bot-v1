@@ -430,7 +430,7 @@ export function PublicationsPage() {
         okDanger={action === "delete"}
       >
         <Form form={form} layout="vertical" disabled={busy || !!savedReport.current}>
-          {(financial || kind === "financial_report" || requiresDocument || (action === "edit" && !!documentIds?.length)) && action !== "archive" && <Form.Item name="reason" label="Служебная причина" rules={required}><Input.TextArea /></Form.Item>}
+          {action !== "create" && action !== "archive" && (financial || kind === "financial_report" || requiresDocument || (action === "edit" && !!documentIds?.length)) && <Form.Item name="reason" label="Служебная причина" rules={required}><Input.TextArea /></Form.Item>}
           {["create", "edit"].includes(action ?? "") && (
             <>
               <Form.Item name="kind" label="Вид" rules={required}>
@@ -462,7 +462,7 @@ export function PublicationsPage() {
                 <FinancialPackageFields form={form} obligations={obligations.filter(o => o.publication_id == null || o.publication_id === card?.id)} versions={versions} existing={(currentPackage?.documents as Row[]) ?? []} />
                 {moreObligations && <Button onClick={() => void loadMoreObligations()}>Ещё обязанности</Button>}
                 <Form.Item name="correction_note" label="Публичное пояснение исправления" rules={action === "edit" && ((card?.financial_versions as Row[]) ?? []).some(v => !!v.published_at) ? required : []}><Input.TextArea /></Form.Item>
-              </> : (kind !== "work_report" || requiresDocument) && <details className="mb-4" open={requiresDocument || undefined}>
+              </> : (kind !== "work_report" || requiresDocument) && (action !== "create" || kind !== "outage") && <details className="mb-4" open={requiresDocument || undefined}>
                 <summary className="cursor-pointer">{requiresDocument ? "Документы-основания" : "Добавить документ-основание"}</summary>
                 <div className="mt-3">
                 {card?.document_selection_incomplete === true && <>

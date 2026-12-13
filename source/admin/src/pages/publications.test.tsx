@@ -45,6 +45,18 @@ it.each([false, true])("создаёт объявление и выбирает 
     method: "POST", body: expect.objectContaining({ building_ids: ["phase-house", "other-house"], requires_document: false }),
   })));
 });
+it("скрывает добавление документа-основания при создании планового отключения", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path =>
+    path === "/v1/incidents/context" ? { persons: [] } : { items: [] }
+  );
+  render(<PublicationsPage />);
+  fireEvent.click(getButton("Создать публикацию"));
+  const editor = within(await screen.findByRole("region", { name: "Новая публикация" }));
+  expect(editor.getByText("Добавить документ-основание")).toBeInTheDocument();
+  fireEvent.mouseDown(editor.getByLabelText("Вид"));
+  fireEvent.click(await screen.findByText("Плановое отключение"));
+  expect(editor.queryByText("Добавить документ-основание")).not.toBeInTheDocument();
+});
 it("создаёт самостоятельный отчёт с фото и документом, повторяя загрузку без нового черновика", async () => {
   vi.stubGlobal("URL", class extends URL {
     static override createObjectURL() { return "blob:preview"; }
@@ -182,7 +194,7 @@ it("собирает финансовый выпуск из обязанност
   fireEvent.click(await screen.findByText("Финансовый отчёт"));
   fireEvent.change(editor.getByLabelText("Название"), { target: { value: "Сентябрь" } });
   fireEvent.change(editor.getByLabelText("Текст для жителей"), { target: { value: "Отчёт за сентябрь" } });
-  fireEvent.change(editor.getByLabelText("Служебная причина"), { target: { value: "Плановый отчёт" } });
+  expect(editor.queryByLabelText("Служебная причина")).not.toBeInTheDocument();
   fireEvent.mouseDown(editor.getByLabelText("Обязанность по отчёту"));
   fireEvent.click(await screen.findByText("2026-09-01 — 2026-09-30"));
   fireEvent.mouseDown(await editor.findByLabelText("Проверенная версия финансового отчёта"));
@@ -190,7 +202,9 @@ it("собирает финансовый выпуск из обязанност
   fireEvent.mouseDown(editor.getByLabelText("Основание: Решение совета"));
   fireEvent.click(await screen.findByText("Решение совета · версия 1 · подписан"));
   fireEvent.click(within(screen.getByRole("region", { name: "Новая публикация" })).getByRole("button", { name: "Создать публикацию" }));
-  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/publications", expect.objectContaining({ method: "POST", idempotencyKey: expect.any(String), body: expect.objectContaining({ kind: "financial_report", obligation_id: "duty", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: ["house"], report_version_id: "report", basis_versions: [{ code: "council", document_version_id: "basis" }], disclosed_version_ids: ["report"], requires_document: true, reason: "Плановый отчёт" }) })));
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/publications", expect.objectContaining({ method: "POST", idempotencyKey: expect.any(String), body: expect.objectContaining({ kind: "financial_report", obligation_id: "duty", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: ["house"], report_version_id: "report", basis_versions: [{ code: "council", document_version_id: "basis" }], disclosed_version_ids: ["report"], requires_document: true }) })));
+  const createCall = vi.mocked(apiFetch).mock.calls.find(([path, options]) => path === "/v1/publications" && options?.method === "POST");
+  expect(createCall?.[1]?.body).not.toHaveProperty("reason");
 }, 15000);
 it("фоновое обновление списка не отменяет открываемую карточку", async () => {
   let finish!: (value: typeof card) => void;
