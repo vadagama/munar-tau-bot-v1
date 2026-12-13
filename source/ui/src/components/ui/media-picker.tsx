@@ -1,6 +1,5 @@
 import { Button } from "./button";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
-import "./media-attachments.css";
 import { Camera, Images, Paperclip } from "lucide-react";
 import { useState } from "react";
 

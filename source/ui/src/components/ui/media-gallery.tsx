@@ -1,5 +1,4 @@
 import { Button } from "./button";
-import "./media-attachments.css";
 import { FileText, Image, Music, Video, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
