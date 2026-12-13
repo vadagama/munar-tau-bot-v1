@@ -15,6 +15,7 @@ export interface GateCard {
   variant_id?: string | null; variant_name?: string | null; applicant_comment?: string | null;
   barrier_id: string | null; arrival_mode: "scheduled" | "on_arrival" | null;
   expected_arrival_at: string | Date | null; reaction_due_at: string | Date | null;
+  processing_due_at?: string | Date | null;
   clarification_state: string | null; cancellation_requested: boolean; result_version: number;
   manager_review_due: boolean;
 }
@@ -58,7 +59,9 @@ export async function requireGateCard(exec: DbExecutor, actor: Actor, id: string
   if (actor.person.status !== "active") throw new ApiError("NOT_FOUND");
   const [card] = await exec.query<GateCard>(
     `select a.id,a.number,a.state,a.version,a.kind,a.author_person_id,a.assigned_person_id,a.building_id,
-         coalesce(a.barrier_name,b.name) as barrier_name,a.plate_number,a.track_url,a.expected_arrival_at,a.reaction_due_at,
+         coalesce(a.barrier_name,b.name) as barrier_name,a.plate_number,a.track_url,a.expected_arrival_at,
+         a.reaction_due_at,
+         coalesce(a.processing_due_at, case when a.kind='entrance_pass' and not a.reserve_escalation then a.reaction_due_at end) as processing_due_at,
          a.clarification_state,a.cancellation_requested,a.result_version,a.premises_id,a.recipient_person_id,a.recipient_name,a.entrance,
          a.barrier_id,a.arrival_mode,a.variant_id,coalesce(a.variant_name,a.kind_name) as variant_name,a.applicant_comment,a.target_building_id,
          target.name as target_building_name,a.submitted_at,assignee.full_name as assignee_name,
@@ -108,8 +111,9 @@ export async function listStaffApplications(exec: DbExecutor, actor: Actor, arch
   const managed = [...new Set(assignments
     .filter(a => ["administrator", "deputy"].includes(a.role)).flatMap(a => a.scopeBuildingIds ?? []))];
   return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at" |
-    "variant_name" | "submitted_at" | "assignee_name">>(
+    "variant_name" | "submitted_at" | "assignee_name" | "processing_due_at">>(
     `select a.id,a.number,a.state,a.kind,a.barrier_name,a.reaction_due_at,a.submitted_at,
+         coalesce(a.processing_due_at, case when a.kind='entrance_pass' and not a.reserve_escalation then a.reaction_due_at end) as processing_due_at,
          coalesce(a.variant_name,a.kind_name) as variant_name,assignee.full_name as assignee_name
        from access_application a left join person assignee on assignee.id=a.assigned_person_id
        where a.is_test=$1 and a.state<>'draft' and
@@ -117,7 +121,7 @@ export async function listStaffApplications(exec: DbExecutor, actor: Actor, arch
          ($3 or a.building_id=any($4::uuid[]) or (a.kind='gate_opening' and a.building_id is null and $8)
            or (a.assigned_person_id=$5 and ((a.kind='gate_opening' and a.building_id is null) or a.building_id=any($6::uuid[]))))
        order by case when a.state='new' and a.reaction_start_at <= now() then 0 else 1 end,
-         a.reaction_due_at nulls last,a.submitted_at desc,a.id limit 41 offset $7`,
+         least(a.processing_due_at,a.reaction_due_at) nulls last,a.submitted_at desc,a.id limit 41 offset $7`,
     [actor.person.isTest, archive, all, managed, actor.person.id, buildingIds, offset,
       assignments.some(a => a.role === "administrator" || a.role === "deputy")],
   );

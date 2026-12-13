@@ -37,7 +37,7 @@ interface Detail extends Item {
   version: number; premises_id: string | null; barrier_id: string | null; barrier_name: string | null;
   recipient_person_id: string | null; recipient_name: string | null; entrance: string | null; plate_number: string | null;
   arrival_mode: "on_arrival" | "scheduled" | null; expected_arrival_at: string | null; track_url: string | null;
-  reaction_due_at: string | null; actions: string[];
+  reaction_due_at: string | null; processing_due_at?: string | null; actions: string[];
   files: { id: string; filename: string; status: string; mime?: string }[];
   messages: { id: string; text: string; author_name: string; created_at: string;
     gate_outcome?: string | null; gate_opened_at?: string | null }[];
@@ -189,7 +189,7 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
       setAction(""); setBody("");
     });
   }
-  async function sendImage() {
+  async function sendAttachment() {
     if (!card || !upload || upload.appId !== card.id) return;
     await run(async () => {
       await uploadResidentFile("access_application", card.id, upload);
@@ -221,7 +221,8 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
         {card.plate_number && <p>{say("Госномер", "Мемлекеттік нөмір")} — {card.plate_number}</p>}
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
         {card.recipient_name && <p>{say("Получатель", "Алушы")} — {card.recipient_name}</p>}
-        {card.reaction_due_at && <p>{say("Срок по Алматы", "Алматы уақытымен мерзім")} — {localDateTime(card.reaction_due_at).replace("T"," ")}</p>}
+        {card.processing_due_at && <p>{say("Срок обработки по Алматы", "Алматы уақытымен өңдеу мерзімі")} — {localDateTime(card.processing_due_at).replace("T", " ")}</p>}
+        {card.reaction_due_at && card.reaction_due_at !== card.processing_due_at && <p>{say("Срок реакции по Алматы", "Алматы уақытымен әрекет ету мерзімі")} — {localDateTime(card.reaction_due_at).replace("T", " ")}</p>}
         {card.track_url && /^https?:\/\//i.test(card.track_url) && <a href={card.track_url}>{say("Открыть трек", "Бағытты ашу")}</a>}
         <SavedMediaGallery kk={lang === "kk"} resolveUrl={getResidentMediaUrl}
           files={card.files.filter(file => file.status === "complete").map(file => ({ ...file, mime: file.mime ?? "image/*" }))} />
@@ -234,7 +235,16 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
           <ApplicationImagePicker lang={lang} busy={busy} file={upload?.file}
             label={card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті") : say("Изображение с треком", "Бағыт суреті")}
             onChange={file => setUpload(file ? { appId: card.id, file } : undefined)} />}
-        {upload && card.state !== "draft" && <Button variant="outline" disabled={busy} onClick={() => void sendImage()}>{say("Загрузить изображение", "Суретті жүктеу")}</Button>}
+        {card.kind === "cleaning" && (card.state === "draft" || card.state === "new") && <label>
+          {say("Фото или видео (необязательно)", "Фото немесе бейне (міндетті емес)")}
+            <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={busy} onChange={e => {
+              const file = e.currentTarget.files?.[0];
+              setUpload(file ? { appId: card.id, file } : undefined);
+            }} />
+          </label>}
+        {upload && card.state !== "draft" && <Button variant="outline" disabled={busy} onClick={() => void sendAttachment()}>
+          {card.kind === "cleaning" ? say("Загрузить файл", "Файлды жүктеу") : say("Загрузить изображение", "Суретті жүктеу")}
+        </Button>}
         {card.state === "draft" && <div className="actions">
           <Button variant="outline" disabled={busy} onClick={() => setEditor(card)}>{say("Изменить", "Өзгерту")}</Button>
           <Button disabled={busy || card.kind === "entrance_pass" && !upload && !card.files.some(file => file.status === "complete")}
@@ -385,9 +395,9 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
   const [variants, setVariants] = useState<NonNullable<Context["variants"]>>([]);
   useEffect(() => { if (context?.variants) setVariants(context.variants); }, [context]);
   const variant = variants.find(item => item.id === variantId);
-  const fieldsReady = !variantId || !!variant;
   const needsAssignment = !variantId && !!context && !context.kinds.includes(kind);
   const usesBuilding = kind === "cleaning" || kind === "entrance_pass" && !variantId;
+  const fieldsReady = (!variantId || !!variant) && (!usesBuilding || !!building);
   const usesPremises = !usesBuilding && (kind !== "gate_opening" || !!variantId);
   const usesBarrier = kind === "gate_opening" || kind === "permanent_vehicle" && !variantId;
   async function save(event: FormEvent) {
@@ -400,7 +410,8 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
       ...(usesPremises && { premises_id: premises }),
       ...(usesBuilding && { target_building_id: building }),
       ...(usesBarrier && { barrier_id: barrier }),
-      ...((kind === "cleaning" || kind === "gate_opening") && { applicant_comment: comment.trim() }),
+      ...(kind === "cleaning" && { applicant_comment: comment.trim() || null }),
+      ...(kind === "gate_opening" && { applicant_comment: comment.trim() }),
       ...(variant && { variant_id: variant.id, applicant_comment: variant.comment_mode === "hidden" ? null : comment.trim() }),
       ...(kind === "gate_opening" ? { arrival_mode: scheduled ? "scheduled" : "on_arrival",
         expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
@@ -499,13 +510,20 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, o
         <input value={knownEntrance ?? entrance} disabled={busy || knownEntrance != null}
           maxLength={300} required onChange={e => setEntrance(e.target.value)} />
       </label> : null}
-      {kind === "cleaning" && <label>{say("Описание", "Сипаттама")}
-        <textarea required maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
+      {kind === "cleaning" && <label>{say("Описание (необязательно)", "Сипаттама (міндетті емес)")}
+        <textarea maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
       {(variant ? variant.comment_mode !== "hidden" : kind === "gate_opening") && <label>
         {variant?.comment_mode === "required" ? say("Комментарий", "Пікір") : say("Комментарий (необязательно)", "Пікір (міндетті емес)")}
         <textarea required={variant?.comment_mode === "required"} maxLength={1000} value={comment}
           disabled={busy} onChange={e => setComment(e.target.value)} />
+      </label>}
+      {kind === "cleaning" && <label>{say("Фото или видео (необязательно)", "Фото немесе бейне (міндетті емес)")}
+        <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={busy}
+          onChange={e => {
+            const file = e.currentTarget.files?.[0];
+            setPhoto(file ? { file } : undefined);
+          }} />
       </label>}
       {(kind === "gate_opening" || kind === "entrance_pass") &&
         <ApplicationImagePicker lang={lang} busy={busy} file={photo?.file}

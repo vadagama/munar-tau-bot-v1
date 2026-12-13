@@ -29,6 +29,7 @@ export interface Application {
   submitted_at?: string | null;
   assignee_name?: string | null;
   reaction_due_at?: string | null;
+  processing_due_at?: string | null;
 }
 
 export const applicationKind = (row: Application) => row.variant_name ?? kinds[row.kind] ?? row.kind;

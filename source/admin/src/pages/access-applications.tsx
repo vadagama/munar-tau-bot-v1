@@ -47,6 +47,7 @@ export function AccessApplicationsPage() {
     { title: "Состояние", dataIndex: "state", render: state => <Tag>{applicationState(state)}</Tag> },
     { title: "Дата и время регистрации", dataIndex: "submitted_at", render: formatDateTime },
     { title: "Срок реакции (Алматы)", dataIndex: "reaction_due_at", render: formatDateTime },
+    { title: "Срок обработки (Алматы)", dataIndex: "processing_due_at", render: formatDateTime },
   ];
 
   return <PageLayout title="Заявки" extra={
@@ -66,7 +67,8 @@ export function AccessApplicationsPage() {
         <p className="mobile-summary__title">{applicationKind(row)}</p>
         {row.assignee_name !== undefined && <span className="mobile-summary__meta">{row.assignee_name ?? "Исполнитель не назначен"}</span>}
         {row.submitted_at && <span className="mobile-summary__meta">Регистрация · {formatDateTime(row.submitted_at)}</span>}
-        {row.reaction_due_at && <span className="mobile-summary__meta">Срок реакции · {formatDateTime(row.reaction_due_at)}</span>}
+        {row.processing_due_at && <span className="mobile-summary__meta">Срок обработки · {formatDateTime(row.processing_due_at)}</span>}
+        {row.reaction_due_at && row.reaction_due_at !== row.processing_due_at && <span className="mobile-summary__meta">Срок реакции · {formatDateTime(row.reaction_due_at)}</span>}
       </div>}
     />
     {(page > 0 || queue.has_more) && <Space wrap role="group" aria-label="Страницы заявок">
