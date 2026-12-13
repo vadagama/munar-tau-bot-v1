@@ -1,7 +1,8 @@
 import { Button } from "./button";
+import { CameraDialog } from "./media-camera";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { Camera, Images, Paperclip } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 
 interface MediaProps {
   kk: boolean;
@@ -10,35 +11,70 @@ interface MediaProps {
   onPick: (files: File[]) => void;
 }
 
-function MediaSources({ kk, busy, imageOnly, onPick }: MediaProps) {
-  const sources = [
-    { id: "camera", Icon: Camera, name: kk ? "Фото түсіру" : "Снять фото", accept: "image/*", capture: "environment" as const },
-    { id: "gallery", Icon: Images, name: kk ? "Галереядан таңдау" : "Выбрать из галереи", accept: "image/*,video/*" },
-    { id: "files", Icon: Paperclip, name: kk ? "Файлдарды таңдау" : "Выбрать файлы" },
-  ];
-
-  return <>{sources.map(({ id, Icon, name, accept, capture }) =>
-    <label className="media-source" key={id}>
-      <Icon size={17} aria-hidden="true" />{name}
-      <input type="file" accept={imageOnly ? "image/*" : accept} capture={capture} multiple={!imageOnly && !capture} disabled={busy} onChange={event => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        event.currentTarget.value = "";
-        if (files.length) onPick(files);
-      }} />
-    </label>,
-  )}</>;
+function pickerMode() {
+  const platform = (window as Window & { Telegram?: { WebApp?: { platform?: string } } }).Telegram?.WebApp?.platform;
+  if (platform === "tdesktop" || platform === "macos" || platform === "unigram") return "desktop";
+  const { userAgent, maxTouchPoints } = navigator;
+  const mobile = platform === "android" || platform === "ios"
+    || ((navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData?.mobile ?? false)
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
+    || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);
+  if (!mobile) return "desktop";
+  return platform && !/^(unknown|web.*)$/i.test(platform) ? "mini-app" : "mobile";
 }
 
 export function MediaPicker({ kk, busy, imageOnly, onPick }: MediaProps) {
+  const mode = pickerMode();
   const [open, setOpen] = useState(false);
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild>
-      <Button className="media-trigger" variant="ghost" type="button" disabled={busy}>
-        <Paperclip size={17} aria-hidden="true" />{kk ? "Файл тіркеу" : "Прикрепить файлы"}
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent align="start" className="media-sources" aria-label={kk ? "Тіркеме қосу" : "Добавить вложение"}>
-      <MediaSources kk={kk} busy={busy} imageOnly={imageOnly} onPick={files => { onPick(files); setOpen(false); }} />
-    </PopoverContent>
-  </Popover>;
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const title = kk ? "Файл тіркеу" : "Прикрепить файлы";
+  const cameraLabel = kk ? "Фото түсіру" : "Снять фото";
+  const imageAccept = "image/*";
+
+  function pick(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (!files.length) return;
+    onPick(files);
+    setOpen(false);
+  }
+
+  if (mode === "desktop") return <>
+    <Button className="media-trigger" variant="ghost" type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
+      <Paperclip size={17} aria-hidden="true" />{title}
+    </Button>
+    <input ref={fileInput} type="file" hidden aria-label={title} accept={imageOnly ? imageAccept : undefined}
+      multiple={!imageOnly} disabled={busy} onChange={pick} />
+  </>;
+
+  return <>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button ref={trigger} className="media-trigger" variant="ghost" type="button" disabled={busy}>
+          <Paperclip size={17} aria-hidden="true" />{title}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="media-sources" aria-label={kk ? "Тіркеме қосу" : "Добавить вложение"}
+        onCloseAutoFocus={event => { if (cameraOpen) event.preventDefault(); }}>
+        {/* Telegram for Android routes a capture input to the ordinary file chooser. */}
+        {mode === "mini-app" ? <button type="button" className="media-source" disabled={busy} onClick={() => {
+          setOpen(false);
+          setCameraOpen(true);
+        }}><Camera size={17} aria-hidden="true" />{cameraLabel}</button> :
+          <label className="media-source"><Camera size={17} aria-hidden="true" />{cameraLabel}
+            <input type="file" accept={imageAccept} capture="environment" disabled={busy} onChange={pick} />
+          </label>}
+        <label className="media-source"><Images size={17} aria-hidden="true" />{kk ? "Галереядан таңдау" : "Выбрать из галереи"}
+          <input type="file" accept={imageOnly ? imageAccept : "image/*,video/*"} multiple={!imageOnly}
+            disabled={busy} onChange={pick} />
+        </label>
+      </PopoverContent>
+    </Popover>
+    {cameraOpen && <CameraDialog kk={kk} onPick={file => onPick([file])} onClose={() => {
+      setCameraOpen(false);
+      trigger.current?.focus();
+    }} />}
+  </>;
 }
