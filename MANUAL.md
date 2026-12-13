@@ -54,9 +54,37 @@ Callback, зарегистрированный у провайдера, — http
 npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
 ```
 
-В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS.
+В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
 
 [Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+
+## Тестовые сборки для iPhone и Android
+
+Для жителя используется `kz.munartau.resident`, для сотрудника — `kz.munartau.staff`. Оба клиента работают с облаком Frankfurt. Для тестирования используйте выделенные профили. Перед каждой следующей загрузкой увеличивайте номер сборки соответствующего приложения.
+
+### iPhone и TestFlight
+
+Войдите в Xcode → Settings → Accounts с доступом к команде Apple Developer. Команды с `--team` разрешают Xcode зарегистрировать идентификатор и создать профиль подписи. Без этого параметра получается только локальный архив с суффиксом `-unsigned`.
+
+```sh
+python3 source/native/build.py resident ios --build-number 1 --team 8URK32RQDL
+python3 source/native/build.py staff ios --build-number 1 --team 8URK32RQDL
+```
+
+В [App Store Connect](https://appstoreconnect.apple.com/apps) создайте отдельную карточку для каждого Bundle ID. Откройте подписанный архив `source/native/bin/<приложение>-<номер>.xcarchive` в Xcode Organizer. Выберите Distribute App → App Store Connect и загрузите сборку. После обработки проверьте сведения об экспортном контроле и добавьте сборку в группу [внутреннего тестирования TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/). Для жителей без роли App Store Connect используйте внешнее тестирование с Beta App Review. Не выдавайте им служебный доступ.
+
+### Android и Google Play
+
+```sh
+python3 source/native/build.py resident play --build-number 1
+python3 source/native/build.py staff play --build-number 1
+```
+
+Сборка читает ключ загрузки из `~/Library/Application Support/MunarTau/upload/<идентификатор>.p12` и пароль из связки ключей macOS (служба `<идентификатор>.play-upload`, учётная запись `upload`). Храните защищённую резервную копию ключей и паролей отдельно. На другой машине можно задать все четыре переменные `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` через хранилище секретов.
+
+В [Google Play Console](https://play.google.com/console/) создайте две карточки. Для каждой откройте «Внутреннее тестирование», выберите список тестировщиков, создайте выпуск и загрузите соответствующий `source/native/bin/<приложение>-<номер>.aab`. При первой загрузке настройте Play App Signing. После выпуска во внутреннем канале проверьте ссылку подключения с разрешённого аккаунта. [Инструкция Google](https://support.google.com/googleplay/android-developer/answer/9845334?hl=ru)
+
+На обеих платформах проверьте одновременную установку, вход через Telegram, возврат в нужное приложение и разделение сеансов. При проблеме остановите раздачу в соответствующей группе и загрузите исправление с новым номером.
 
 ## Регистрация жителя в APK
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +16,7 @@ import (
 
 // AuthOrigin is set at build time to the same Supabase origin as the frontend.
 var AuthOrigin string
+var handleLogin func(string)
 
 type Login struct{}
 
@@ -36,15 +38,16 @@ func Run(assets embed.FS, title, scheme string) {
 		static.ServeHTTP(w, r)
 	})
 	app := application.New(application.Options{
-		Name: title, Assets: application.AssetOptions{Handler: handler},
+		DisableDefaultSignalHandler: runtime.GOOS == "ios",
+		Name:                        title, Assets: application.AssetOptions{Handler: handler},
 		Services: []application.Service{application.NewService(&Login{})},
 		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: title, URL: "/", Width: 1180, Height: 800,
 	})
-	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
-		u, err := url.Parse(e.Context().URL())
+	handleLogin = func(raw string) {
+		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != scheme || u.Host != "auth" || u.Path != "/callback" || u.User != nil {
 			return
 		}
@@ -56,6 +59,9 @@ func Run(assets embed.FS, title, scheme string) {
 		}
 		window.SetURL("/?" + values.Encode())
 		window.Focus()
+	}
+	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
+		handleLogin(e.Context().URL())
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
