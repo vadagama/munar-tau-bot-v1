@@ -31,6 +31,7 @@ import {
   createTask,
   getTask,
   listTasks,
+  listWorkerTasks,
   taskAssignees,
   transitionTask,
 } from "../../core/src/domains/tasks/service.ts";
@@ -298,6 +299,11 @@ export const TASK_ROUTES: Route[] = [
         items: await taskAssignees(deps(ctx), ctx.actor, ctx.params.id!),
       },
     }),
+  ),
+  route(
+    "GET",
+    "/v1/tasks/mine/workspace",
+    async ctx => ({ body: { items: await listWorkerTasks(deps(ctx), ctx.actor) } }),
   ),
   route(
     "GET",
