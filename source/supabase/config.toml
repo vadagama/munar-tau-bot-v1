@@ -20,3 +20,8 @@ verify_jwt = false
 [functions.jobs]
 entrypoint = "./functions/jobs/index.ts"
 verify_jwt = true
+
+# Mini App проверяет подписанный запуск Telegram и собственный сеанс.
+[functions.resident-telegram]
+entrypoint = "./functions/resident-telegram/index.ts"
+verify_jwt = false

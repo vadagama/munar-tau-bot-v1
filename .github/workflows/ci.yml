@@ -45,6 +45,8 @@ jobs:
         run: sh tools/scripts/check-build-secrets.sh landing/dist
       - name: Секреты в статической сборке (admin/dist)
         run: sh tools/scripts/check-build-secrets.sh admin/dist
+      - name: Секреты в статической сборке жителя
+        run: sh tools/scripts/check-build-secrets.sh resident/dist
 
   # Полностраничные jsdom-сценарии кабинета — самый долгий шаг CI (~6,5 мин
   # одним прогоном). Vitest шардит файлы детерминированно (алфавитными
@@ -110,6 +112,7 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_RESIDENT_PAGES_PROJECT: ${{ vars.CF_RESIDENT_PAGES_PROJECT }}
       CF_PAGES_PROJECT: ${{ secrets.CF_PAGES_PROJECT }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -132,6 +135,7 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_ID != ''
         run: |
           npx --yes supabase@^2 functions deploy api --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
+          npx --yes supabase@^2 functions deploy resident-telegram --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
           npx --yes supabase@^2 functions deploy bot-webhook --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
           npx --yes supabase@^2 functions deploy jobs --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
           echo "::notice::Функции задеплоены. Секреты функций (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, X_JOBS_SECRET) задаются отдельно: supabase secrets set (R3)."
@@ -147,6 +151,15 @@ jobs:
       - name: Cloudflare Pages — публикация статики кабинета
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CF_PAGES_PROJECT != ''
         run: npx --yes wrangler@^4 pages deploy admin/dist --project-name "$CF_PAGES_PROJECT" --branch main
+
+      - name: Cloudflare Pages — сборка и публикация кабинета жителя
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CF_RESIDENT_PAGES_PROJECT != '' && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_ID != ''
+        run: |
+          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          npm ci
+          npm run build -w resident
+          sh tools/scripts/check-build-secrets.sh resident/dist
+          npx --yes wrangler@^4 pages deploy resident/dist --project-name "$CF_RESIDENT_PAGES_PROJECT" --branch main
 
       - name: Деплой не настроен — предупреждение
         if: env.SUPABASE_ACCESS_TOKEN == '' && env.CLOUDFLARE_API_TOKEN == ''

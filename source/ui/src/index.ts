@@ -11,3 +11,8 @@ export * from "./components/ui/label"
 export { ScrollBoundary } from "./components/scroll-boundary";
 export * from "./components/ui/calendar"
 export * from "./components/ui/popover"
+
+export { requestKindIcons } from "./lib/request-kind-icons";
+
+export { MediaPicker } from "./components/ui/media-picker";
+export { LocalMediaGallery, SavedMediaGallery } from "./components/ui/media-gallery";

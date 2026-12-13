@@ -1,6 +1,10 @@
+import { ResidentArchive, ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
-import { apiFetch } from "../../admin/src/lib/api";
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, LoadingPlaceholder, LocalMediaGallery, MediaPicker, SavedMediaGallery } from "@munar/ui";
+import { CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles } from "lucide-react";
+import { residentDate } from "./record-date";
+import { apiFetch } from "./api";
+import { getResidentMediaUrl, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
 import type { ApplicationVariant } from "../../core/src/domains/access-applications/settings-catalog";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
@@ -10,13 +14,13 @@ type Display = readonly [string, string];
 const base = "/v1/resident/access-applications";
 const kinds: Record<Kind, Display> = {
   gate_opening: ["Открыть шлагбаум", "Шлагбаумды ашу"],
-  permanent_vehicle: ["Постоянный проезд", "Тұрақты көлік кіруі"],
-  parking_access: ["Доступ на паркинг", "Паркингке кіру"],
-  entrance_pass: ["Пропуск в подъезд", "Кіреберіске рұқсаттама"],
+  permanent_vehicle: ["Постоянный доступ в ЖК", "Тұрақты көлік кіруі"],
+  parking_access: ["Постоянный доступ на паркинг", "Паркингке кіру"],
+  entrance_pass: ["Постоянный доступ в подъезд", "Кіреберіске рұқсаттама"],
   cleaning: ["Клининг", "Тазалау"],
 };
 const states: Record<string, Display> = {
-  draft: ["Черновик", "Нобай"], new: ["Новая", "Жаңа"], in_work: ["В работе", "Жұмыста"],
+  new: ["Новая", "Жаңа"], in_work: ["В работе", "Жұмыста"],
   need_clarification: ["Нужно уточнение", "Нақтылау қажет"], awaiting_confirmation: ["Ожидает подтверждения", "Растауды күтуде"],
   rework: ["На доработке", "Пысықталуда"], closed: ["Закрыта", "Жабылды"], canceled: ["Отменена", "Бас тартылды"],
   rejected: ["Отказано", "Қабылданбады"],
@@ -26,7 +30,7 @@ const actions: Record<string, Display> = {
   confirm: ["Подтвердить результат", "Нәтижені растау"], return: ["Вернуть на доработку", "Пысықтауға қайтару"],
   cancel: ["Отменить заявку", "Өтінімнен бас тарту"], request_cancel: ["Запросить отмену", "Бас тартуды сұрау"],
 };
-type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null };
+type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null; created_at?: string; barrier_name?: string | null; target_building_name?: string | null; plate_number?: string | null };
 interface Detail extends Item {
   target_building_id?: string | null; target_building_name?: string | null;
   variant_id?: string | null; applicant_comment?: string | null;
@@ -34,7 +38,7 @@ interface Detail extends Item {
   recipient_person_id: string | null; recipient_name: string | null; entrance: string | null; plate_number: string | null;
   arrival_mode: "on_arrival" | "scheduled" | null; expected_arrival_at: string | null; track_url: string | null;
   reaction_due_at: string | null; actions: string[];
-  files: { id: string; filename: string; status: string }[];
+  files: { id: string; filename: string; status: string; mime?: string }[];
   messages: { id: string; text: string; author_name: string; created_at: string;
     gate_outcome?: string | null; gate_opened_at?: string | null }[];
 }
@@ -45,6 +49,58 @@ interface Context {
   premises: { id: string; label: string; entrance?: number | null }[];
   barriers: { id: string; name: string }[];
   recipients: { id: string; full_name: string }[];
+}
+
+function uniquePlates(values: readonly unknown[]) {
+  const seen = new Set<string>();
+  const plates: string[] = [];
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const plate = raw.trim();
+    const key = plate.replace(/\s+/g, "").toUpperCase();
+    if (!key || plate.length > 300 || seen.has(key)) continue;
+    seen.add(key);
+    plates.push(plate);
+    if (plates.length === 20) break;
+  }
+  return plates;
+}
+
+const plateHistoryKey = (personId: string) => `resident:recent-plates:${personId}`;
+
+function readPlateHistory(personId: string) {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(plateHistoryKey(personId)) ?? "[]");
+    return Array.isArray(saved) ? uniquePlates(saved) : [];
+  } catch { return []; }
+}
+
+function rememberPlate(personId: string, plate: string) {
+  try {
+    localStorage.setItem(plateHistoryKey(personId), JSON.stringify(uniquePlates([plate, ...readPlateHistory(personId)])));
+  } catch { /* The submitted application remains available in history. */ }
+}
+
+function useRecentPlates(personId: string | undefined) {
+  const [history, setHistory] = useState<{ personId: string; plates: string[] }>();
+  useEffect(() => {
+    if (!personId) return;
+    let current = true;
+    setHistory({ personId, plates: readPlateHistory(personId) });
+    void Promise.allSettled([false, true].map(archive =>
+      apiFetch<{ items: Item[] }>(base, { query: { archive: String(archive) } })
+    )).then(results => {
+      if (!current) return;
+      const apps = results.flatMap(result => result.status === "fulfilled" ? result.value.items ?? [] : []);
+      const submitted = apps.filter(item => item.state !== "draft")
+        .sort((left, right) => (right.created_at ?? "").localeCompare(left.created_at ?? ""));
+      setHistory({ personId, plates: uniquePlates([
+        ...readPlateHistory(personId), ...submitted.map(item => item.plate_number),
+      ]) });
+    });
+    return () => { current = false; };
+  }, [personId]);
+  return history?.personId === personId ? history?.plates ?? [] : [];
 }
 
 function display(lang: Lang, value: Display) {
@@ -59,20 +115,22 @@ function localDateTime(value: string) {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
-export function ResidentApplications({ lang }: { lang: Lang }) {
+export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; initialRoute?: string }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
   const [archive, setArchive] = useState(false);
   const [queue, setQueue] = useState<{ items: Item[]; has_more: boolean }>();
-  const [id, setId] = useState<string>();
+  const [id, setId] = useState(() => initialRoute.match(/^#applications\/([a-f0-9-]{36})$/i)?.[1]);
   const [card, setCard] = useState<Detail>();
-  const [editor, setEditor] = useState<"new" | Detail>();
+  const selection = initialRoute.match(/^#applications\/new\/([a-z_]+)(?:\/([a-f0-9-]{36}))?$/i);
+  const selectedKind = selection?.[1] && Object.hasOwn(kinds, selection[1]) ? selection[1] as Kind : undefined;
+  const choosing = initialRoute === "#applications/new";
+  const [editor, setEditor] = useState<Detail>();
   const [version, refresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [body, setBody] = useState("");
   const [action, setAction] = useState("");
-  const [fileUrl, setFileUrl] = useState("");
-  const [upload, setUpload] = useState<{ appId: string; file: File; id?: string; written?: boolean }>();
+  const [upload, setUpload] = useState<ResidentFileTransfer & { appId: string }>();
   const operation = useRef(false);
   const keys = useRef(new Map<string, string>());
   function key(scope: string) {
@@ -81,14 +139,14 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
     return value;
   }
   useEffect(() => {
-    if (id || editor) return;
+    if (id || editor || choosing || selectedKind) return;
     let current = true;
     setQueue(undefined);
     void apiFetch<{ items: Item[]; has_more: boolean }>(base, { query: { archive: String(archive) } })
       .then(data => { if (current) setQueue(data); })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
-  }, [archive, id, editor, version]);
+  }, [archive, id, editor, version, choosing, selectedKind]);
   useEffect(() => {
     if (!id || editor) return;
     let current = true;
@@ -97,11 +155,12 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
     }).catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
   }, [id, editor, version]);
-  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action);
+  usePageRefresh(() => refresh(v => v + 1), !busy && !editor && !action && !choosing && !selectedKind);
 
   function open(itemId?: string) {
+    window.location.hash = itemId ? `#applications/${itemId}` : "#applications";
     setId(itemId); setCard(undefined); setEditor(undefined);
-    setError(""); setAction(""); setBody(""); setFileUrl(""); setUpload(undefined);
+    setError(""); setAction(""); setBody(""); setUpload(undefined);
   }
   async function run(fn: () => Promise<void>, update = true) {
     if (operation.current) return;
@@ -118,47 +177,44 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
     if (!card) return;
     const scope = `${card.id}:${card.version}:${kind}:${action}:${body}`;
     await run(async () => {
+      if (kind === "submit" && upload?.appId === card.id) {
+        await uploadResidentFile("access_application", card.id, upload);
+      }
       await apiFetch(`${base}/${card.id}/${kind}`, {
         method: "POST", idempotencyKey: key(scope),
         body: { expected_version: card.version, ...(kind === "actions" ? { action, text: body } : {}) },
       });
       keys.current.delete(scope);
+      if (kind === "submit") setUpload(undefined);
       setAction(""); setBody("");
     });
   }
   async function sendImage() {
     if (!card || !upload || upload.appId !== card.id) return;
-    const selected = upload;
     await run(async () => {
-      let fileId = selected.id;
-      if (!fileId) {
-        const prepared = await apiFetch<{ attachment_id: string }>("/v1/files/upload-url", {
-          method: "POST", body: { owner_type: "access_application", owner_id: selected.appId,
-            filename: selected.file.name, size: selected.file.size, mime: selected.file.type },
-        });
-        fileId = prepared.attachment_id;
-        setUpload({ ...selected, id: fileId });
-      }
-      if (!selected.written) {
-        if (selected.id) await apiFetch(`/v1/files/${fileId}/retry`, { method: "POST" });
-        await apiFetch(`/v1/files/${fileId}/upload`, { method: "POST", file: selected.file });
-        setUpload({ ...selected, id: fileId, written: true });
-      }
-      await apiFetch(`/v1/files/${fileId}/complete`, { method: "POST" });
+      await uploadResidentFile("access_application", card.id, upload);
       setUpload(undefined);
     });
   }
-  if (editor) return <ApplicationEditor lang={lang} draft={editor === "new" ? undefined : editor}
-    onBack={() => setEditor(undefined)} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
+  if (choosing) return <ApplicationKinds lang={lang} />;
+  if (editor || selectedKind) return <ApplicationEditor lang={lang} draft={editor} initialKind={selectedKind} initialVariant={selection?.[2]}
+    onBack={preparedId => {
+      if (preparedId) { open(preparedId); refresh(v => v + 1); }
+      else { setEditor(undefined); if (selectedKind) window.location.hash = "#applications/new"; }
+    }} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
   return <main>
-    <h1>{card?.number ?? (id ? say("Заявка", "Кіру өтінімі") : say("Мои заявки", "Менің кіру өтінімдерім"))}</h1>
+    {id ? <>
+      <ResidentBack lang={lang} onClick={() => open()} />
+      <ResidentHeading title={card?.number ?? say("Заявка", "Кіру өтінімі")} />
+    </> : <ResidentHeading title={say("Заявки", "Өтінімдер")}
+      description={say("Проезд, постоянные пропуска и клининг", "Кіру, тұрақты рұқсаттар және тазалау")}
+      action={<Button onClick={() => { setError(""); window.location.hash = "#applications/new"; }}><Plus size={17} aria-hidden="true" />{say("Новая заявка", "Жаңа өтінім")}</Button>} />}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {id ? <>
-      <Button variant="outline" onClick={() => open()}>{say("К списку", "Тізімге")}</Button>
       {!card && !error && <LoadingPlaceholder label={say("Загрузка заявки", "Өтінім жүктелуде")} />}
       {card && <Card><CardContent className="resident-app-stack">
         <h2>{card.variant_name ?? display(lang, kinds[card.kind])}</h2>
-        <p>{display(lang, states[card.state] ?? [card.state, card.state])}</p>
+        {card.state !== "draft" && <p>{display(lang, states[card.state] ?? [card.state, card.state])}</p>}
         {card.applicant_comment && <p>{say("Комментарий", "Пікір")} — {card.applicant_comment}</p>}
         {card.target_building_name && <p>{card.target_building_name}</p>}
         {card.barrier_name && <p>{card.barrier_name}</p>}
@@ -167,24 +223,21 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
         {card.recipient_name && <p>{say("Получатель", "Алушы")} — {card.recipient_name}</p>}
         {card.reaction_due_at && <p>{say("Срок по Алматы", "Алматы уақытымен мерзім")} — {localDateTime(card.reaction_due_at).replace("T"," ")}</p>}
         {card.track_url && /^https?:\/\//i.test(card.track_url) && <a href={card.track_url}>{say("Открыть трек", "Бағытты ашу")}</a>}
-        {card.files.map(file => <Button key={file.id} variant="outline" disabled={busy || file.status !== "complete"}
-          onClick={() => void run(async () => setFileUrl((await apiFetch<{url: string}>(`/v1/files/${file.id}/url`)).url), false)}>
-          {file.filename}{file.status === "complete" ? "" : say(" · сохраняется", " · сақталуда")}
-        </Button>)}
-        {fileUrl && <a href={fileUrl}>{say("Открыть вложение", "Тіркемені ашу")}</a>}
+        <SavedMediaGallery kk={lang === "kk"} resolveUrl={getResidentMediaUrl}
+          files={card.files.filter(file => file.status === "complete").map(file => ({ ...file, mime: file.mime ?? "image/*" }))} />
+        {card.files.filter(file => file.status !== "complete").map(file => <p key={file.id}>
+          {file.filename}{say(" · сохраняется", " · сақталуда")}
+        </p>)}
         {(card.kind === "gate_opening" || card.kind === "entrance_pass") &&
           (card.state === "draft" || card.state === "new" || card.kind === "entrance_pass" &&
-            ["in_work", "rework", "need_clarification"].includes(card.state)) && <label>
-            {card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті") : say("Изображение с треком", "Бағыт суреті")}
-            <input type="file" accept="image/*" disabled={busy} onChange={e => {
-              const file = e.currentTarget.files?.[0];
-              setUpload(file ? { appId: card.id, file } : undefined);
-            }} />
-          </label>}
-        {upload && <Button variant="outline" disabled={busy} onClick={() => void sendImage()}>{say("Загрузить изображение", "Суретті жүктеу")}</Button>}
+            ["in_work", "rework", "need_clarification"].includes(card.state)) &&
+          <ApplicationImagePicker lang={lang} busy={busy} file={upload?.file}
+            label={card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті") : say("Изображение с треком", "Бағыт суреті")}
+            onChange={file => setUpload(file ? { appId: card.id, file } : undefined)} />}
+        {upload && card.state !== "draft" && <Button variant="outline" disabled={busy} onClick={() => void sendImage()}>{say("Загрузить изображение", "Суретті жүктеу")}</Button>}
         {card.state === "draft" && <div className="actions">
-          <Button variant="outline" disabled={busy} onClick={() => setEditor(card)}>{say("Изменить черновик", "Нобайды өзгерту")}</Button>
-          <Button disabled={busy || !!upload || card.kind === "entrance_pass" && !card.files.length}
+          <Button variant="outline" disabled={busy} onClick={() => setEditor(card)}>{say("Изменить", "Өзгерту")}</Button>
+          <Button disabled={busy || card.kind === "entrance_pass" && !upload && !card.files.some(file => file.status === "complete")}
             onClick={() => void send("submit")}>{say("Отправить заявку", "Өтінімді жіберу")}</Button>
         </div>}
         {card.messages.length > 0 && <section aria-label={say("Переписка", "Хат алмасу")}>
@@ -196,11 +249,11 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
           </article>)}
         </section>}
         {card.actions.length > 0 && <label>{say("Действие", "Әрекет")}
-          <select value={action} onChange={e => { setAction(e.target.value); setBody(""); }} disabled={busy}>
+          <ResidentSelect value={action} onChange={e => { setAction(e.target.value); setBody(""); }} disabled={busy}>
             <option value="">{say("Выберите действие", "Әрекетті таңдаңыз")}</option>
             {card.actions.filter(value => value in actions).map(value =>
               <option key={value} value={value}>{display(lang, actions[value]!)}</option>)}
-          </select>
+          </ResidentSelect>
         </label>}
         {action && <>
           {action !== "confirm" && action !== "cancel" && <label>{say("Сообщение или причина", "Хабарлама немесе себеп")}
@@ -211,18 +264,21 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
         </>}
       </CardContent></Card>}
     </> : <>
-      <div className="actions">
-        <Button onClick={() => { setError(""); setEditor("new"); }}>{say("Новая заявка", "Жаңа кіру өтінімі")}</Button>
-        <Button variant="outline" aria-pressed={archive} onClick={() => { setError(""); setArchive(v => !v); }}>
-          {archive ? say("Показать активные", "Белсенділерін көрсету") : say("Архив", "Мұрағат")}
-        </Button>
-      </div>
+      <ResidentArchive lang={lang} archive={archive} onChange={value => { setError(""); setArchive(value); }} />
       {!queue && !error && <LoadingPlaceholder label={say("Загрузка заявок", "Өтінімдер жүктелуде")} />}
       {queue?.items.length === 0 && <p>{say("Заявок пока нет.", "Әзірге кіру өтінімдері жоқ.")}</p>}
       {error && <Button variant="outline" onClick={() => { setError(""); refresh(v => v + 1); }}>{say("Повторить", "Қайталау")}</Button>}
-      <ul>{queue?.items.map(item => <li key={item.id}><Button variant="outline" onClick={() => open(item.id)}>
-        {item.number ?? display(lang, states.draft!)} · {item.variant_name ?? display(lang, kinds[item.kind])} · {display(lang, states[item.state] ?? [item.state, item.state])}
-      </Button></li>)}</ul>
+      <ul>{queue?.items.map(item => <li key={item.id}><a className="resident-record" href={`#applications/${item.id}`}>
+        <p>{item.number ?? say("Не отправлено", "Жіберілмеген")}{item.plate_number && ` · ${item.plate_number}`}</p>
+        <h2>{item.variant_name ?? display(lang, kinds[item.kind])}</h2>
+        {(item.barrier_name || item.target_building_name) && <p className="resident-record-time"><MapPin size={16} aria-hidden="true" />
+          {item.barrier_name ?? item.target_building_name}</p>}
+        <p className="resident-record-time"><Clock size={16} aria-hidden="true" />
+          {item.created_at ? <time dateTime={item.created_at}>{residentDate(item.created_at, lang === "kk")}</time>
+            : say("Дата создания неизвестна", "Жасалған күні белгісіз")}</p>
+        {item.state !== "draft" && <Badge variant="info-light">{display(lang, states[item.state] ?? [item.state, item.state])}</Badge>}
+        <ChevronRight className="resident-record-arrow" size={19} aria-hidden="true" />
+      </a></li>)}</ul>
       {queue?.has_more && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
         const result = await apiFetch<typeof queue>(base, { query: { archive: String(archive), offset: String(queue.items.length) } });
         if (result) setQueue({ ...result, items: [...queue.items, ...result.items] });
@@ -231,12 +287,66 @@ export function ResidentApplications({ lang }: { lang: Lang }) {
   </main>;
 }
 
-function ApplicationEditor({ lang, draft, onBack, onSave }: {
-  lang: Lang; draft?: Detail; onBack: () => void; onSave: (id: string) => void;
+const kindIcons = { gate_opening: Fence, permanent_vehicle: CarFront, parking_access: ParkingSquare, entrance_pass: DoorOpen, cleaning: Sparkles };
+
+const kindGroups = [
+  { id: "temporary", title: ["Временный доступ", "Уақытша кіру"], kinds: ["gate_opening"] },
+  { id: "permanent", title: ["Постоянный доступ", "Тұрақты кіру"], kinds: ["permanent_vehicle", "parking_access", "entrance_pass"] },
+  { id: "services", title: ["Услуги", "Қызметтер"], kinds: ["cleaning"] },
+] as const;
+
+function ApplicationKinds({ lang }: { lang: Lang }) {
+  const say = (ru: string, kk: string) => display(lang, [ru, kk]);
+  const [context, setContext] = useState<Context>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    void apiFetch<Context>(`${base}/context`).then(value => { if (current) setContext(value); })
+      .catch((cause: Error) => { if (current) setError(cause.message); });
+    return () => { current = false; };
+  }, []);
+  const displayedKinds = kindGroups.flatMap(group => [...group.kinds]);
+  const options = [
+    ...displayedKinds.map(kind => ({
+      kind, label: context?.names?.[kind] ?? display(lang, kinds[kind]), id: "",
+      needsAssignment: !context?.kinds.includes(kind),
+    })),
+    ...(context?.variants ?? []).map(item => ({ kind: item.kind, label: item.name, id: item.id, needsAssignment: false })),
+  ];
+  return <main>
+    <ResidentBack lang={lang} href="#applications" />
+    <ResidentHeading title={say("Новая заявка", "Жаңа өтінім")} />
+    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {!context && !error && <LoadingPlaceholder label={say("Загрузка видов заявок", "Өтінім түрлері жүктелуде")} />}
+    {context && <Card><CardContent className="resident-kind-picker">
+      {kindGroups.map(group => {
+        const entries = group.kinds.flatMap(kind => options.filter(option => option.kind === kind));
+        if (!entries.length) return null;
+        return <section key={group.id} className="resident-kind-group" aria-labelledby={`resident-kind-${group.id}`}>
+          <h2 id={`resident-kind-${group.id}`}>{display(lang, group.title)}</h2>
+          <div className="resident-kind-grid">{entries.map(({ kind, label, id, needsAssignment }) => {
+            const Icon = kindIcons[kind];
+            const content = <>
+              <span className="resident-shortcut-icon"><Icon size={21} aria-hidden="true" /></span>
+              {!needsAssignment && <ChevronRight className="resident-kind-arrow" size={18} aria-hidden="true" />}
+              <strong>{label}</strong>
+            </>;
+            return needsAssignment
+              ? <button className="resident-kind" key={kind} type="button" disabled>{content}</button>
+              : <a className="resident-kind" key={id || kind} href={`#applications/new/${kind}${id ? `/${id}` : ""}`}>{content}</a>;
+          })}</div>
+        </section>;
+      })}
+    </CardContent></Card>}
+  </main>;
+}
+
+function ApplicationEditor({ lang, draft, initialKind, initialVariant, onBack, onSave }: {
+  lang: Lang; draft?: Detail; initialKind?: Kind; initialVariant?: string; onBack: (preparedId?: string) => void; onSave: (id: string) => void;
 }) {
   const say = (ru: string, kk: string) => display(lang, [ru, kk]);
-  const [kind, setKind] = useState<Kind>(draft?.kind ?? "gate_opening");
-  const [variantId, setVariantId] = useState(draft?.variant_id ?? "");
+  const kind = draft?.kind ?? initialKind ?? "gate_opening";
+  const variantId = draft?.variant_id ?? initialVariant ?? "";
   const [comment, setComment] = useState(draft?.applicant_comment ?? "");
   const [premises, setPremises] = useState(draft?.premises_id ?? "");
   const [building, setBuilding] = useState(draft?.target_building_id ?? "");
@@ -248,14 +358,27 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   const [arrival, setArrival] = useState(draft?.expected_arrival_at ? localDateTime(draft.expected_arrival_at) : "");
   const [track, setTrack] = useState(draft?.track_url ?? "");
   const [context, setContext] = useState<Context>();
+  const [plateOwner, setPlateOwner] = useState<string>();
+  const usesPlate = kind !== "entrance_pass" && kind !== "cleaning";
+  const recentPlates = useRecentPlates(usesPlate ? plateOwner : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
+  const prepared = useRef<{ id: string; version: number; fingerprint: string; recipient?: string; submitKey: string }>();
+  const inFlight = useRef(false);
+  const [photo, setPhoto] = useState<ResidentFileTransfer>();
+  const photoNeeded = kind === "entrance_pass" && (!draft?.files.some(file => file.status === "complete") ||
+    Boolean(recipient && recipient !== draft.recipient_person_id));
   useEffect(() => {
     let current = true;
     setContext(undefined);
     void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, target_building_id: building, ...(variantId ? { variant_id: variantId } : {}) } })
-      .then(value => { if (current) setContext(value); })
+      .then(value => {
+        if (current) {
+          setContext(value);
+          setPlateOwner(value.self_id);
+        }
+      })
       .catch(e => { if (current) setError((e as Error).message); });
     return () => { current = false; };
   }, [kind, premises, building, variantId]);
@@ -263,109 +386,156 @@ function ApplicationEditor({ lang, draft, onBack, onSave }: {
   useEffect(() => { if (context?.variants) setVariants(context.variants); }, [context]);
   const variant = variants.find(item => item.id === variantId);
   const fieldsReady = !variantId || !!variant;
+  const needsAssignment = !variantId && !!context && !context.kinds.includes(kind);
   const usesBuilding = kind === "cleaning" || kind === "entrance_pass" && !variantId;
   const usesPremises = !usesBuilding && (kind !== "gate_opening" || !!variantId);
   const usesBarrier = kind === "gate_opening" || kind === "permanent_vehicle" && !variantId;
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!context || busy || !fieldsReady) return;
+    if (!context || inFlight.current || !fieldsReady || needsAssignment || (photoNeeded && !photo)) return;
+    inFlight.current = true;
     setBusy(true); setError("");
     const fields = {
-      kind, expected_version: draft?.version,
+      kind,
       ...(usesPremises && { premises_id: premises }),
       ...(usesBuilding && { target_building_id: building }),
       ...(usesBarrier && { barrier_id: barrier }),
-      ...(kind === "cleaning" && { applicant_comment: comment.trim() }),
+      ...((kind === "cleaning" || kind === "gate_opening") && { applicant_comment: comment.trim() }),
       ...(variant && { variant_id: variant.id, applicant_comment: variant.comment_mode === "hidden" ? null : comment.trim() }),
       ...(kind === "gate_opening" ? { arrival_mode: scheduled ? "scheduled" : "on_arrival",
         expected_arrival_at: scheduled ? `${arrival}:00+05:00` : null, track_url: variant?.track_mode === "hidden" ? null : track.trim() } : {}),
-      ...(kind !== "entrance_pass" && kind !== "cleaning" ? { plate_number: plate.trim() }
-        : variantId && kind === "entrance_pass" ? { entrance: entrance.trim() } : {}),
+      ...(usesPlate ? { plate_number: plate.trim() }
+        : variantId && kind === "entrance_pass" ? { entrance: String(context.premises.find(item => item.id === premises)?.entrance ?? entrance.trim()) } : {}),
       ...(kind !== "gate_opening" && kind !== "cleaning" ? { recipient_person_id: recipient || context.self_id } : {}),
     };
     const fingerprint = JSON.stringify(fields);
-    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
     try {
-      const saved = await apiFetch<{ id: string }>(draft ? `${base}/${draft.id}` : `${base}/drafts`, {
-        method: draft ? "PATCH" : "POST", body: fields, idempotencyKey: request.current.key,
+      if (prepared.current?.fingerprint !== fingerprint) {
+        const current = prepared.current ?? draft;
+        const payload = { ...fields, expected_version: current?.version };
+        const writeFingerprint = JSON.stringify([current?.id, payload]);
+        if (request.current?.fingerprint !== writeFingerprint) {
+          request.current = { fingerprint: writeFingerprint, key: crypto.randomUUID() };
+        }
+        const saved = await apiFetch<{ id: string; version: number }>(current ? `${base}/${current.id}` : `${base}/drafts`, {
+          method: current ? "PATCH" : "POST", body: payload, idempotencyKey: request.current.key,
+        });
+        if (photo && prepared.current && prepared.current.recipient !== fields.recipient_person_id) {
+          photo.id = undefined;
+          photo.uploaded = false;
+          photo.completed = false;
+        }
+        prepared.current = { ...saved, fingerprint, recipient: fields.recipient_person_id, submitKey: crypto.randomUUID() };
+      }
+      const saved = prepared.current;
+      if (photo) await uploadResidentFile("access_application", saved.id, photo);
+      await apiFetch(`${base}/${saved.id}/submit`, {
+        method: "POST", idempotencyKey: saved.submitKey, body: { expected_version: saved.version },
       });
+      if (usesPlate && plate.trim()) rememberPlate(context.self_id, plate);
       onSave(saved.id);
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); }
   }
   const knownEntrance = context?.premises.find(item => item.id === premises)?.entrance;
   return <main>
-    <h1>{draft ? say("Изменить черновик", "Нобайды өзгерту") : say("Новая заявка", "Жаңа кіру өтінімі")}</h1>
+    <ResidentBack lang={lang} onClick={() => onBack(prepared.current?.id)} disabled={busy} />
+    <ResidentHeading title={say("Параметры заявки", "Өтінім параметрлері")}
+      description={variant?.name ?? context?.names?.[kind] ?? display(lang, kinds[kind])} />
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    <form className="resident-app-stack" onSubmit={event => void save(event)}>
-      <label>{say("Вид заявки", "Өтінім түрі")}
-        <select value={variantId || kind} disabled={busy || !!draft} onChange={event => {
-          const selected = variants.find(item => item.id === event.target.value);
-          setKind(selected?.kind ?? event.target.value as Kind);
-          setVariantId(selected?.id ?? "");
-          setPremises(""); setBuilding(""); setRecipient(""); setEntrance(""); setBarrier(""); setTrack(""); setComment("");
-        }}>
-          {[...new Set(context?.kinds ?? [kind])].map(value => <option key={value} value={value}>{context?.names?.[value] ?? display(lang, kinds[value])}</option>)}
-          {variants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          {variantId && !variant && draft?.variant_name && <option value={variantId}>{draft.variant_name}</option>}
-        </select>
-      </label>
+    {needsAssignment && <Alert><AlertDescription>{say("Для этого вида заявки ещё не назначен дежурный.", "Бұл өтінім түріне кезекші әлі тағайындалмаған.")}</AlertDescription></Alert>}
+    <Card><CardContent><form className="resident-app-stack" onSubmit={event => void save(event)}>
       {usesPremises && <label>{kind === "parking_access" ? say("Парковочное место", "Тұрақ орны") : say("Помещение", "Үй-жай")}
-        <select value={premises} required disabled={busy} onChange={event => { setPremises(event.target.value); setRecipient(""); }}>
+        <ResidentSelect value={premises} required disabled={busy} onChange={event => { setPremises(event.target.value); setRecipient(""); }}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.premises.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
-        </select>
+        </ResidentSelect>
       </label>}
       {usesBuilding && <label>{say("Здание", "Ғимарат")}
-        <select value={building} required disabled={busy} onChange={event => { setBuilding(event.target.value); setRecipient(""); }}>
+        <ResidentSelect value={building} required disabled={busy} onChange={event => { setBuilding(event.target.value); setRecipient(""); }}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.buildings?.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
-        </select>
+        </ResidentSelect>
       </label>}
-      {usesBarrier && <label>{variant ? say("Ограждение", "Қоршау") : say("Шлагбаум", "Шлагбаум")}
-        <select value={barrier} required disabled={busy} onChange={e => setBarrier(e.target.value)}>
-          <option value="">{say("Выберите", "Таңдаңыз")}</option>
+      {usesBarrier && <label>{say("Ограждение", "Қоршау")}
+        <ResidentSelect value={barrier} required disabled={busy} onChange={e => setBarrier(e.target.value)}>
+          <option value="">{say("Выберите ограждение", "Қоршауды таңдаңыз")}</option>
           {context?.barriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
+        </ResidentSelect>
       </label>}
+      {usesPlate && <div className="grid gap-2">
+        <label>{say("Госномер", "Мемлекеттік нөмір")}
+          <input required maxLength={300} placeholder="217 ABC 02" disabled={busy} value={plate} onChange={e => setPlate(e.target.value)} />
+        </label>
+        {recentPlates.length > 0 && <ResidentSelect
+          aria-label={say("Ранее использованные госномера", "Бұрын қолданылған мемлекеттік нөмірлер")}
+          value="" disabled={busy} onChange={event => setPlate(event.target.value)}>
+          <option value="" disabled>{say("Выберите ранее использованный номер", "Бұрын қолданылған нөмірді таңдаңыз")}</option>
+          {recentPlates.map(number => <option key={number} value={number}>{number}</option>)}
+        </ResidentSelect>}
+      </div>}
       {kind === "gate_opening" && <>
-        <label>{say("Когда нужен проезд", "Қашан кіру қажет")}
-          <select value={scheduled ? "later" : "now"} disabled={busy} onChange={e => setScheduled(e.target.value === "later")}>
-            <option value="now">{say("Уже подъехал", "Келіп тұрмын")}</option>
+        <label>{say("Когда открыть", "Қашан кіру қажет")}
+          <ResidentSelect value={scheduled ? "later" : "now"} disabled={busy} onChange={e => setScheduled(e.target.value === "later")}>
+            <option value="now">{say("По прибытии", "Келгенде")}</option>
             <option value="later">{say("Заранее", "Алдын ала")}</option>
-          </select>
+          </ResidentSelect>
         </label>
         {scheduled && <label>{say("Дата и время приезда по Алматы", "Алматы уақытымен келетін күн мен уақыт")}
           <input type="datetime-local" required disabled={busy} value={arrival} onChange={e => setArrival(e.target.value)} />
         </label>}
-        {variant?.track_mode !== "hidden" && <label>{say("Ссылка на трек", "Бағыт сілтемесі")}
+        {variant?.track_mode !== "hidden" && <label>{variant?.track_mode === "required" ? say("Ссылка на отслеживание", "Бағыт сілтемесі") : say("Ссылка на отслеживание (необязательно)", "Бағыт сілтемесі (міндетті емес)")}
           <input type="url" required={variant?.track_mode === "required"} disabled={busy} value={track} onChange={e => setTrack(e.target.value)} />
         </label>}
       </>}
       {(kind !== "gate_opening" && kind !== "cleaning") && <label>{say("Получатель", "Алушы")}
-        <select value={recipient || context?.self_id || ""} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
+        <ResidentSelect value={recipient || context?.self_id || ""} required disabled={busy} onChange={event => setRecipient(event.target.value)}>
           <option value="">{say("Выберите", "Таңдаңыз")}</option>
           {context?.recipients.map(item => <option key={item.id} value={item.id}>
             {item.id === context.self_id ? say("Для себя", "Өзім үшін") : item.full_name}</option>)}
-        </select>
+        </ResidentSelect>
       </label>}
       {kind === "entrance_pass" && variantId ? <label>{say("Подъезд", "Кіреберіс")}
         <input value={knownEntrance ?? entrance} disabled={busy || knownEntrance != null}
           maxLength={300} required onChange={e => setEntrance(e.target.value)} />
-      </label> : kind !== "entrance_pass" && kind !== "cleaning" && <label>{say("Госномер", "Мемлекеттік нөмір")}
-        <input required maxLength={300} disabled={busy} value={plate} onChange={e => setPlate(e.target.value)} />
-      </label>}
+      </label> : null}
       {kind === "cleaning" && <label>{say("Описание", "Сипаттама")}
         <textarea required maxLength={10000} value={comment} disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
-      {variant && variant.comment_mode !== "hidden" && <label>{say("Комментарий", "Пікір")}
-        <textarea required={variant.comment_mode === "required"} maxLength={1000} value={comment}
+      {(variant ? variant.comment_mode !== "hidden" : kind === "gate_opening") && <label>
+        {variant?.comment_mode === "required" ? say("Комментарий", "Пікір") : say("Комментарий (необязательно)", "Пікір (міндетті емес)")}
+        <textarea required={variant?.comment_mode === "required"} maxLength={1000} value={comment}
           disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
+      {(kind === "gate_opening" || kind === "entrance_pass") &&
+        <ApplicationImagePicker lang={lang} busy={busy} file={photo?.file}
+          label={kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті")
+            : say("Изображение с треком (необязательно)", "Бағыт суреті (міндетті емес)")}
+          onChange={file => setPhoto(file ? { file } : undefined)} />}
       <div className="actions">
-        <Button variant="outline" type="button" disabled={busy} onClick={onBack}>{say("Назад", "Артқа")}</Button>
-        <Button type="submit" disabled={busy || !context || !fieldsReady}>{say("Сохранить черновик", "Нобайды сақтау")}</Button>
+        <Button type="submit" disabled={busy || !context || !fieldsReady || needsAssignment || (photoNeeded && !photo)}>{say("Отправить заявку", "Өтінімді жіберу")}</Button>
+        <Button variant="outline" type="button" disabled={busy} onClick={() => onBack(prepared.current?.id)}>{say("Отменить", "Бас тарту")}</Button>
       </div>
-    </form>
+    </form></CardContent></Card>
   </main>;
+}
+
+
+function ApplicationImagePicker({ lang, busy, file, label, onChange }: {
+  lang: Lang; busy: boolean; file?: File; label: string; onChange: (file?: File) => void;
+}) {
+  const kk = lang === "kk";
+  const [invalid, setInvalid] = useState(false);
+  return <fieldset className="resident-detail-content resident-application-image">
+    <legend className="font-semibold">{label}</legend>
+    <MediaPicker kk={kk} busy={busy} imageOnly onPick={([selected]) => {
+      if (!selected) return;
+      const image = selected.type.startsWith("image/") || (!selected.type && /\.(jpe?g|png|webp|heic|heif)$/i.test(selected.name));
+      setInvalid(!image);
+      if (image) onChange(selected);
+    }} />
+    {invalid && <p role="alert">{kk ? "Суретті таңдаңыз." : "Выберите изображение."}</p>}
+    <LocalMediaGallery files={file ? [file] : []} kk={kk} busy={busy}
+      onRemove={() => { onChange(); setInvalid(false); }} />
+  </fieldset>;
 }

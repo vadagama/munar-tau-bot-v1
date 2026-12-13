@@ -115,6 +115,7 @@ ADR фиксируют решения об аутентификации и ра�
 - [ADR-024. Регистрация жителя до появления профиля](decisions/024-resident-registration-session.md).
 - [ADR-025. Привязка профиля по числовому Telegram ID](decisions/025-telegram-oidc-profile-id.md).
 - [ADR-026. Хранение и обработка заявок на доступ](decisions/026-access-applications.md).
+- [ADR-027. Кабинет жителя в браузере и Telegram](decisions/027-resident-web-telegram.md). [SPEC-0003](specs/SPEC-0003-resident-web-telegram/requirements.md).
 - [Приёмка заявок на проезд и пропуска](access-applications-acceptance.md).
 
 [Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)

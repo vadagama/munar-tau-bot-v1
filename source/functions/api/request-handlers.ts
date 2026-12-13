@@ -2,6 +2,7 @@ import { listStaffRequests } from "../../core/src/domains/requests/staff-queries
 import { staffTimeline, markStaffRead, type TimelineSection } from "../../core/src/domains/requests/staff-timeline.ts";
 import type { Route, RouteContext } from "./handlers.ts";
 import { requireRequest } from "../../core/src/domains/requests/access.ts";
+import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import {
   content,
@@ -59,14 +60,28 @@ function route(
 export const REQUEST_ROUTES: Route[] = [
   route("GET", "/v1/resident/requests", async (ctx) => {
     const cursor = ctx.url.searchParams.get("cursor");
-    const rows = await listRequests(deps(ctx), ctx.actor, { cursor }, true);
+    const query = ctx.url.searchParams;
+    const archive = query.get("archive");
+    const state = query.get("state");
+    if (state && !STATES.some(value => value === state)) throw new ApiError("VALIDATION_FAILED");
+    const sectionStates = archive === "true" ? CLOSED_STATES
+      : archive === "false" ? STATES.filter(value => !CLOSED_STATES.includes(value)) : undefined;
+    if (state && sectionStates && !sectionStates.includes(state)) return { body: { items: [], next_cursor: null } };
+    const states = state ? [state] : sectionStates;
+    const kind = query.get("kind");
+    if (kind && !["request", "question", "complaint", "emergency"].includes(kind)) throw new ApiError("VALIDATION_FAILED");
+    const search = query.get("search")?.trim().slice(0, 150) || null;
+    const rows = await listRequests(deps(ctx), { ...ctx.actor, assignments: [] }, { cursor, states, kind, search }, true);
     return { body: {
-      items: rows.map(({ id, number, description, state, created_at }) => ({
-        id, number, description, state, created_at,
+      items: rows.map(({ id, number, description, state, created_at, kind, location_text }) => ({
+        id, number, description, state, created_at, kind, location_text,
       })),
       next_cursor: rows.length === 100 ? btoa(String((cursor ? Number(atob(cursor)) : 0) + 100)) : null,
     } };
   }),
+  route("GET", "/v1/resident/requests/:id", async (ctx) => ({
+    body: await getRequest(deps(ctx), { ...ctx.actor, assignments: [] }, ctx.params.id!),
+  })),
   route("POST", "/v1/requests/staff/search", async ctx => ({body: await listStaffRequests(ctx.deps.db,ctx.actor,ctx.body)})),
   route("GET", "/v1/requests/:id/timeline/:section", async ctx => ({body: await staffTimeline(ctx.deps.db,ctx.actor,ctx.params.id!,ctx.params.section as TimelineSection,Number(ctx.url.searchParams.get("page")??0))})),
   route("POST", "/v1/requests/:id/read", async ctx => {

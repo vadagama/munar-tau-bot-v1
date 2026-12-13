@@ -16,8 +16,7 @@ import { corsHeaders, jsonResponse, readJsonBody } from "./http.ts";
 import type { ApiDeps } from "./deps.ts";
 import {
   limitResidentRegistration,
-  residentRegistrationActor,
-  verifiedResidentIdentity,
+  type ResidentIdentity,
 } from "./resident-registration-auth.ts";
 
 export const RESIDENT_REGISTRATION = "/v1/resident/registration";
@@ -133,11 +132,10 @@ export async function handleResidentRegistration(
   request: Request,
   origin: string | undefined,
   deps: ApiDeps,
-  sub: string,
-  sessionId: string,
+  auth: ResidentIdentity,
 ) {
   const { method } = request;
-  const verified = await verifiedResidentIdentity(deps.db, sub, sessionId);
+  const verified = await auth.identify(deps.db);
   await limitResidentRegistration(deps.db, verified.telegram_id);
   const input = method === "GET"
     ? null
@@ -150,18 +148,11 @@ export async function handleResidentRegistration(
 
   const result = await deps.db.transaction(async (exec) => {
     await lockAudience(exec);
-    const identity = await verifiedResidentIdentity(exec, sub, sessionId);
+    const identity = await auth.identify(exec);
     if (identity.telegram_id !== verified.telegram_id) {
       throw new ApiError("UNAUTHENTICATED");
     }
-    const actor = await residentRegistrationActor(
-      deps,
-      exec,
-      identity,
-      sub,
-      sessionId,
-      method,
-    );
+    const actor = await auth.resolveActor(exec, identity, method);
     const telegramId = identity.telegram_id;
     const row = await primaryRegistration(exec, telegramId, actor);
     if (!input) return statusBody(row, actor, terms);

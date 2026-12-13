@@ -1,6 +1,7 @@
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { ApiError } from "../../errors/api.ts";
+import type { ApplicationKind } from "./settings-catalog.ts";
 import { canHandleGateApplication, canManageGate, isGateStaffRole } from "./gate-access.ts";
 export { canManageGate } from "./gate-access.ts";
 
@@ -29,12 +30,25 @@ export async function listApplicationPremises(exec: DbExecutor, actor: Actor) {
   );
 }
 
+export async function listAssignedApplicationKinds(exec: DbExecutor, actor: Actor) {
+  const rows = await exec.query<{ kind: ApplicationKind }>(
+    "select kind from access_application_assignment where is_test=$1 order by kind",
+    [actor.person.isTest],
+  );
+  return rows.map(row => row.kind);
+}
+
 export async function listOwnApplications(exec: DbExecutor, actor: Actor, offset = 0, archive = false) {
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
-  return exec.query<{ id: string; number: string | null; state: string; kind: string; variant_name: string | null }>(
-    `select id,number,state,kind,coalesce(variant_name,kind_name) as variant_name from access_application where author_person_id=$1 and is_test=$2
-      and (state in ('closed','canceled','rejected'))=$4
-      order by case when state='draft' then 0 else 1 end,created_at desc,id limit 9 offset $3`,
+  return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "variant_name" | "plate_number" |
+    "barrier_name" | "target_building_name"> & { created_at: string }>(
+    `select a.id,a.number,a.state,a.kind,a.created_at,a.plate_number,coalesce(a.variant_name,a.kind_name) as variant_name,
+       coalesce(a.barrier_name,b.name) as barrier_name,target.name as target_building_name
+     from access_application a
+     left join access_barrier b on b.id=a.barrier_id
+     left join building_with_address target on target.id=a.target_building_id
+     where a.author_person_id=$1 and a.is_test=$2 and (a.state in ('closed','canceled','rejected'))=$4
+     order by case when a.state='draft' then 0 else 1 end,a.created_at desc,a.id limit 9 offset $3`,
     [actor.person.id, actor.person.isTest, offset, archive],
   );
 }
@@ -67,8 +81,8 @@ export async function requireGateCard(exec: DbExecutor, actor: Actor, id: string
 
 export async function listApplicationFiles(exec: DbExecutor, actor: Actor, id: string) {
   await requireGateCard(exec, actor, id);
-  return exec.query<{ id: string; filename: string; status: string }>(
-    `select id,filename,status from attachment where owner_type='access_application' and owner_id=$1
+  return exec.query<{ id: string; filename: string; status: string; mime: string }>(
+    `select id,filename,status,mime from attachment where owner_type='access_application' and owner_id=$1
       and discarded_at is null order by id`, [id],
   );
 }

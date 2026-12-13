@@ -55,7 +55,9 @@ export async function createGateDraft(
 ): Promise<GateDraft> {
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
   const form = parseGateApplicationInput(input);
-  const variantFields = input.variant_id ? { variant_id: input.variant_id, applicant_comment: input.applicant_comment } : {};
+  const commentInput = input.variant_id ? input.applicant_comment : variantField(input.applicant_comment, "optional", "Комментарий");
+  const variantFields = input.variant_id ? { variant_id: input.variant_id, applicant_comment: commentInput }
+    : commentInput ? { applicant_comment: commentInput } : {};
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     const { id } = await idempotent(exec, actor, "access-application.gate.draft", key, { ...form, ...variantFields, ...(edit ? { edit } : {}) }, async () => {
@@ -66,7 +68,7 @@ export async function createGateDraft(
         if (!premises || !form.premises_id) throw new ApiError("VALIDATION_FAILED", "Выберите помещение");
         validateVariantObjects(variant, form.premises_id, premises.building_id, form.barrier_id);
       }
-      const comment = variant ? variantField(input.applicant_comment, variant.comment_mode, "Комментарий") : null;
+      const comment = variantField(commentInput, variant?.comment_mode ?? "optional", "Комментарий");
       const track = variant ? variantField(form.track_url, variant.track_mode, "Ссылка на трек") : form.track_url;
 
       if (edit) {
