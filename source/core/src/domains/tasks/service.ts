@@ -9,6 +9,7 @@ import {
   syncCommonWork,
 } from "./common.ts";
 import { TASK_STATE_TEXT } from "../../locales/tasks.ts";
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -384,6 +385,7 @@ export async function listTasks(
   deps: RegistryDeps,
   actor: Actor,
   input: Row = {},
+  limit: number | null = 100,
 ): Promise<TaskRow[]> {
   // SQL-область до LIMIT, PDP повторно проверяет каждую возвращённую строку.
   const scope = [
@@ -403,7 +405,7 @@ export async function listTasks(
       or ($8::boolean and r.id is not null and r.building_id is null and r.state <> 'draft'
         and r.complaint_route is distinct from 'chairman' and r.complaint_subject_person_id is distinct from $5)
       or (t.assignee_person_id=$5 and $6::boolean))
-    order by t.created_at desc,t.id limit 100`,
+    order by t.created_at desc,t.id limit $9`,
     [
       actor.person.isTest,
       input.request_id ?? null,
@@ -413,6 +415,7 @@ export async function listTasks(
       staff,
       input.mine === "1",
       managesTerritory,
+      limit,
     ],
   );
   const visible = rows.filter((row) => can(actor, "task.read", taskResource(row)).allow);
@@ -431,6 +434,38 @@ export async function listTasks(
     }
   }
   return visible.map(row => ({ ...publicTask(row), linked_request: references.get(row.request_id ?? "") ?? null }));
+}
+
+/** Мобильный список использует ту же PDP-область, что и «Мои задания». */
+export async function listWorkerTasks(deps: RegistryDeps, actor: Actor) {
+  const tasks = await listTasks(deps, actor, { mine: "1" }, null);
+  const ids = tasks.map(task => task.id);
+  if (!ids.length) return [];
+  const { log, reports } = await readTaskActivity(deps.db, ids, actor.person.id);
+  const places = await deps.db.query<{
+    id: string; building: string | null; kind: string | null; room: string | null; urgent: boolean;
+  }>(
+    `select t.id,coalesce(nullif(b.name,''),b.code) as building,p.kind,p.number as room,
+       coalesce(r.urgency in ('high','critical'), false) or t.overdue_at is not null as urgent
+     from task t left join request r on r.id=t.request_id
+     left join building_with_address b on b.id=r.building_id
+     left join premises p on p.id=r.premises_id and t.access_required
+     where t.id=any($1::uuid[]) and t.assignee_person_id=$2 and t.is_test=$3`,
+    [ids, actor.person.id, actor.person.isTest],
+  );
+  const placesByTask = new Map(places.map(place => [place.id, place]));
+  return tasks.flatMap(task => {
+    const place = placesByTask.get(task.id);
+    if (!place) return [];
+    return [{
+      ...task,
+      work_place: formatPremisesAddress(place.building, place.kind, place.room, actor.profile.language),
+      urgent: place.urgent,
+      log: log.filter(item => item.task_id === task.id),
+      reports: reports.filter(item => item.task_id === task.id).map(({ version, performed_at, created_at }) =>
+        ({ version, performed_at, created_at })),
+    }];
+  });
 }
 
 async function startConditions(exec: DbExecutor, row: TaskRow) {

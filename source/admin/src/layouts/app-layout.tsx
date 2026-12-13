@@ -20,6 +20,7 @@ import {
   canUseEmulation,
   useCabinetIdentity,
 } from "../lib/identity";
+import { isAndroidStaff } from "../lib/env";
 import { apiFetch } from "../lib/api";
 import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
 import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
@@ -119,6 +120,7 @@ export function AppLayout() {
   ];
   const items = [
     { key: "/", label: <MenuLabel label={cabinetSections["/"].label} count={0} /> },
+    ...(isAndroidStaff && canSeeTasks(roles) ? [{ key: "/work", label: cabinetSections["/work"].label }] : []),
     ...(roles.some(role => ["chairman", "administrator", "deputy", "executor", "duty"].includes(role))
       ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
     { key: "/requests", label: <MenuLabel label={cabinetSections["/requests"].label} count={queue.requestsNew.length + queue.requestsAction.length} /> },

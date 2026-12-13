@@ -27,8 +27,9 @@ import { RegistryImportPage } from "./pages/registry-import";
 import { Refine, Authenticated } from "@refinedev/core";
 import routerProvider from "@refinedev/react-router-v6";
 import { Toaster } from "sonner";
+import { lazy, Suspense } from "react";
 
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { authProvider } from "./lib/auth-provider";
 import { initiativesEnabled } from "./lib/cabinet-features";
@@ -39,6 +40,20 @@ import { EmulationPage } from "./pages/emulation";
 import { HomePage } from "./pages/home";
 import { LoginPage } from "./pages/login";
 import { ThemePreviewPage } from "./pages/theme-preview";
+import { useCabinetIdentity } from "./lib/identity";
+import { isAndroidStaff } from "./lib/env";
+
+const WorkerPage = lazy(() => import("./worker/page"));
+
+function AndroidLanding() {
+  const { pathname } = useLocation();
+  const { identity, roles, isLoading } = useCabinetIdentity();
+  if (pathname === "/" && isLoading) return <LoadingPlaceholder />;
+  if (pathname === "/" && identity && roles.length === 1 && roles.includes("executor")) {
+    return <Navigate to="/work" replace />;
+  }
+  return <AppLayout />;
+}
 
 // VS-1: Telegram-вход (AUTH-01, ADR-001), authProvider на /v1/meta/me,
 // серверная проверка прав — PDP в функции api при каждом запросе.
@@ -50,6 +65,11 @@ export default function App() {
         <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/work" element={
+              <Authenticated key="worker" redirectOnFail="/login" loading={<LoadingPlaceholder />}>
+                <Suspense fallback={<LoadingPlaceholder />}><WorkerPage /></Suspense>
+              </Authenticated>
+            } />
             {/* Превью темы — только в dev-сервере, в прод-сборку не попадает. */}
             {import.meta.env.DEV && <Route path="/theme-preview" element={<ThemePreviewPage />} />}
             <Route
@@ -59,7 +79,7 @@ export default function App() {
                   redirectOnFail="/login"
                   loading={<LoadingPlaceholder />}
                 >
-                  <AppLayout />
+                  {isAndroidStaff ? <AndroidLanding /> : <AppLayout />}
                 </Authenticated>
               }
             >
