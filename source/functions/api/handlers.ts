@@ -11,6 +11,7 @@ import { ASSISTANT_ROUTES } from "./assistant-handlers.ts";
 import { PUBLICATION_ROUTES } from "./publication-handlers.ts";
 import { INCIDENT_ROUTES } from "./incident-handlers.ts";
 import { NOTIFICATION_ROUTES } from "./notification-handlers.ts";
+import { FAVORITE_ROUTES } from "./resident-favorites.ts";
 import { REQUEST_ROUTES } from "./request-handlers.ts";
 import { ACCESS_APPLICATION_ROUTES } from "./access-application-handlers.ts";
 import { TASK_ROUTES } from "./task-handlers.ts";
@@ -574,6 +575,7 @@ export const ROUTES: readonly Route[] = [
   ...RESIDENT_PREMISES_ROUTES,
   ...RESIDENT_ACCESS_ROUTES,
   ...REQUEST_ROUTES,
+  ...FAVORITE_ROUTES,
   ...ACCESS_APPLICATION_ROUTES,
   ...CABINET_APPEARANCE_ROUTES,
   ...TASK_ROUTES,

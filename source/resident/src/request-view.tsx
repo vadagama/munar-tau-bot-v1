@@ -1,3 +1,5 @@
+import { FavoriteStar } from "./favorites";
+import type { RequestTemplate } from "../../core/src/domains/resident-favorites/model";
 import { ResidentBack, ResidentSelect } from "./presentation";
 import { residentDate } from "./record-date";
 import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
@@ -200,9 +202,10 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
   return <main className="resident-detail"><ResidentBack lang={lang} href="#requests" />
     <header className="resident-page-heading resident-request-heading">
       <h1>{detail?.number ?? (kk ? "Өтініш" : "Обращение")}</h1>
-      {detail && detail.state !== "draft" && <Badge variant={statusVariants.get(detail.state) ?? "secondary"}>
-        {requestStateText(detail.state, lang)}
-      </Badge>}
+      {detail && detail.state !== "draft" && <div className="resident-request-status">
+        <Badge variant={statusVariants.get(detail.state) ?? "secondary"}>{requestStateText(detail.state, lang)}</Badge>
+        {detail.can_act_as_author && <FavoriteStar lang={lang} type="request" id={id} />}
+      </div>}
       {detail && <p className="resident-record-time">
         <KindIcon size={14} aria-hidden="true" />
         <span>{[residentRequestKind(detail.kind, kk), detail.place_label].filter(Boolean).join(" · ")}</span>
@@ -319,6 +322,8 @@ interface FormProps {
   kind: string;
   setKind: (value: string) => void;
   creating?: boolean;
+  template?: RequestTemplate;
+  setPremisesId?: (id: string) => void;
   sendOnSubmit?: boolean;
   files?: File[];
   setFiles?: (files: File[]) => void;
@@ -331,18 +336,33 @@ interface FormProps {
 
 export function ResidentRequestForm(props: FormProps) {
   const id = useId();
-  const { kk, busy, location, description } = props;
+  const { kk, busy, location, description, template, setLocation, setPremisesId } = props;
   const creating = props.creating ?? false;
   const hasRequiredFields = hasRequiredRequestFields(props);
   const [premises, setPremises] = useState<Premises[]>([]);
   const [place, setPlace] = useState(location ? "other" : "");
+  const [checkingTemplate, setCheckingTemplate] = useState(Boolean(template));
+  const [unmatched, setUnmatched] = useState(false);
   useEffect(() => {
     if (!creating) return;
     let active = true;
-    void apiFetch<Overview>(premisesPath).then(value => { if (active) setPremises(value.premises); })
-      .catch(() => { /* A resident can always enter another location. */ });
+    void apiFetch<Overview>(premisesPath).then(value => {
+      if (!active) return;
+      setPremises(value.premises);
+      if (!template) return;
+      const expected = template.location_text.trim();
+      const matches = value.premises.filter(item => template.premises_id
+        ? item.premises_id === template.premises_id
+        : Boolean(expected) && (address(item, "ru") === expected || address(item, "kk") === expected));
+      const [selected] = matches;
+      if (!selected || matches.length !== 1) { setUnmatched(true); return; }
+      setPlace(selected.premises_id);
+      setLocation(address(selected, kk ? "kk" : "ru"));
+      setPremisesId?.(selected.premises_id);
+    }).catch(() => { if (active && template) setUnmatched(true); })
+      .finally(() => { if (active) setCheckingTemplate(false); });
     return () => { active = false; };
-  }, [creating]);
+  }, [creating, kk, template, setLocation, setPremisesId]);
   return <Card><CardContent>
     <form onSubmit={props.onSubmit} onChange={props.onChange} className="resident-app-stack">
       <label>{kk ? "Өтініш түрі" : "Вид обращения"}
@@ -352,11 +372,14 @@ export function ResidentRequestForm(props: FormProps) {
         </ResidentSelect>
       </label>
       {props.kind === "emergency" && <Alert><AlertDescription>{kk ? "Өмірге тікелей қауіп төнсе, қоңырау шалыңыз" : "При непосредственной угрозе жизни звоните"} <a href="tel:112">112</a>.</AlertDescription></Alert>}
+      {unmatched && <Alert><AlertDescription>{kk ? "Мәселе туындаған орынды қайта таңдаңыз." : "Заново выберите место, где возникла проблема."}</AlertDescription></Alert>}
       {creating && <label>{kk ? "Мәселе қай жерде туындады" : "Где возникла проблема"}
-        <ResidentSelect value={place} required disabled={busy} onChange={event => {
+        <ResidentSelect value={place} required disabled={busy || checkingTemplate} onChange={event => {
           const value = event.target.value;
           const selected = premises.find(item => item.premises_id === value);
           setPlace(value);
+          setUnmatched(false);
+          setPremisesId?.(selected?.premises_id ?? "");
           props.setLocation(selected ? address(selected, kk ? "kk" : "ru") : "");
         }}>
           <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>

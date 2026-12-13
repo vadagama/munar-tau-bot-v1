@@ -73,10 +73,3 @@ export function ResidentSegments<T extends string>({ label, options, value, onCh
       disabled={disabled} onClick={() => onChange(key)}>{text}</button>)}
   </div>;
 }
-
-export function ResidentArchive({ lang, archive, onChange }: { lang: Lang; archive: boolean; onChange: (value: boolean) => void }) {
-  const kk = lang === "kk";
-  return <ResidentSegments label={kk ? "Тізім" : "Список"} value={archive ? "archive" : "active"}
-    options={[["active", kk ? "Белсенді" : "Активные"], ["archive", kk ? "Мұрағат" : "Архив"]]}
-    onChange={value => onChange(value === "archive")} />;
-}

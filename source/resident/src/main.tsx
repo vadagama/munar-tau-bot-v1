@@ -1,4 +1,6 @@
-import { ResidentArchive, ResidentBack, ResidentHeading, ResidentSelect, ResidentStartup } from "./presentation";
+import { FavoriteForm, FavoriteList, FavoriteTabs } from "./favorites";
+import type { RequestTemplate } from "../../core/src/domains/resident-favorites/model";
+import { ResidentBack, ResidentHeading, ResidentSelect, ResidentStartup } from "./presentation";
 import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
 import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
@@ -26,23 +28,36 @@ import "./styles.css";
 type Lang = "ru" | "kk";
 interface Page { items: Item[]; next_cursor: string | null }
 
+const requestFavorites = "#requests/favorites";
+
 function Requests({ lang, route }: { lang: Lang; route: string }) {
+  const favoriteId = route.match(/^#requests\/favorites\/([a-f0-9-]{36})$/i)?.[1];
+  if (!favoriteId) return <RequestWorkspace lang={lang} route={route} />;
+  return <FavoriteForm key={favoriteId} lang={lang} type="request" id={favoriteId} back={requestFavorites}>
+    {template => template.type === "request" && <RequestWorkspace lang={lang} route="#requests/new" template={template} />}
+  </FavoriteForm>;
+}
+
+function RequestWorkspace({ lang, route, template }: { lang: Lang; route: string; template?: RequestTemplate }) {
   const kk = lang === "kk";
   const [page, setPage] = useState<Page | null>(null);
   const generation = useRef(0);
   const retryCursor = useRef("");
   const form = route === "#requests/new";
+  const favorites = route === requestFavorites;
+  const formBack = template ? requestFavorites : "#requests";
   const detailId = route.match(/^#requests\/([a-f0-9-]{36})$/i)?.[1];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [location, setLocation] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(template?.description ?? "");
+  const [premisesId, setPremisesId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const interrupted = useRef<{ id: string; files: ResidentFileTransfer[]; error: string }>();
   const submitting = useRef(false);
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState(template && Object.hasOwn(requestKinds, template.kind) ? template.kind : "");
   const [archive, setArchive] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [filterKind, setFilterKind] = useState("");
@@ -72,16 +87,16 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
     }
   }
   useEffect(() => {
-    if (!form && !detailId) { setPage(null); void load(); }
+    if (!form && !detailId && !favorites) { setPage(null); void load(); }
     return () => { generation.current++; };
-  }, [archive, query, filterKind, filterState, form, detailId]);
-  usePageRefresh(() => load("", page?.items.length), !form && !detailId && !busy);
+  }, [archive, query, filterKind, filterState, form, detailId, favorites]);
+  usePageRefresh(() => load("", page?.items.length), !form && !detailId && !favorites && !busy);
   async function submit() {
     if (submitting.current || busy || !hasRequiredRequestFields({ kind, location, description })) return;
     submitting.current = true;
     setBusy(true);
     setError("");
-    const body = { text: description.trim(), location_text: location.trim(), kind, source: "web" };
+    const body = { text: description.trim(), location_text: location.trim(), kind, source: "web", ...(premisesId && { premises_id: premisesId }) };
     const transfers = files.map(file => ({ file }));
     let prepared: { id: string; version: number } | undefined;
     try {
@@ -108,7 +123,7 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
       submitting.current = false;
       setBusy(false);
       if (window.location.hash !== "#requests/new") {
-        setDescription(""); setLocation(""); setKey(crypto.randomUUID()); setKind(""); setFiles([]);
+        setDescription(""); setLocation(""); setPremisesId(""); setKey(crypto.randomUUID()); setKind(""); setFiles([]);
       }
     }
   }
@@ -119,18 +134,27 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
   }
   return <main>
     {form ? <>
-      <ResidentBack lang={lang} href="#requests" />
+      <ResidentBack lang={lang} href={formBack} />
       <ResidentHeading title={kk ? "Жаңа өтініш" : "Новое обращение"} />
     </> : <ResidentHeading title={kk ? "Менің өтініштерім" : "Мои обращения"}
       description={kk ? "Күйлер, хат алмасу және жұмыс нәтижелері" : "Статусы, переписка и результаты работ"}
       action={<Button asChild><a href="#requests/new" onClick={() => { setError(""); setSent(""); }}><Plus size={17} aria-hidden="true" />{kk ? "Жаңа өтініш" : "Новое обращение"}</a></Button>} />}
-    {error && <Alert variant="destructive"><AlertDescription>{error} {!form && <Button variant="outline" onClick={() => void load(retryCursor.current, retryCursor.current ? 1 : page?.items.length)}>{kk ? "Қайталау" : "Повторить"}</Button>}</AlertDescription></Alert>}
+    {!favorites && error && <Alert variant="destructive"><AlertDescription>{error} {!form && <Button variant="outline" onClick={() => void load(retryCursor.current, retryCursor.current ? 1 : page?.items.length)}>{kk ? "Қайталау" : "Повторить"}</Button>}</AlertDescription></Alert>}
     {sent && <p role="status">{sent}</p>}
     {form ? <ResidentRequestForm kk={kk} busy={busy} location={location} description={description}
       setLocation={setLocation} setDescription={setDescription} kind={kind} setKind={setKind}
-      creating files={files} setFiles={setFiles} onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(); }}
-      onChange={() => { setError(""); setKey(crypto.randomUUID()); }} onCancel={() => { setFiles([]); window.location.hash = "#requests"; }} /> : <>
-      <ResidentArchive lang={lang} archive={archive} onChange={value => { if (archive !== value) { setArchive(value); setFilterState(""); } }} />
+      creating template={template} setPremisesId={setPremisesId} files={files} setFiles={setFiles} onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(); }}
+      onChange={() => { setError(""); setKey(crypto.randomUUID()); }} onCancel={() => { setFiles([]); window.location.hash = formBack; }} /> : <>
+      <FavoriteTabs lang={lang} value={favorites ? "favorites" : archive ? "archive" : "active"} onChange={value => {
+        setError("");
+        if (value === "favorites") window.location.hash = requestFavorites;
+        else {
+          setArchive(value === "archive");
+          setFilterState("");
+          if (favorites) window.location.hash = "#requests";
+        }
+      }} />
+      {favorites ? <FavoriteList lang={lang} type="request" href={requestFavorites} kindLabel={kind => residentRequestKind(kind, kk)} /> : <>
       <div className="resident-search">
         <label><Search size={18} aria-hidden="true" /><Input type="search" value={search} onChange={event => setSearch(event.target.value)} maxLength={150}
           placeholder={kk ? "Нөмір, мекенжай немесе атау" : "Номер, адрес или название"} aria-label={kk ? "Өтініштерді іздеу" : "Поиск обращений"} /></label>
@@ -156,6 +180,7 @@ function Requests({ lang, route }: { lang: Lang; route: string }) {
       <ul>{page?.items.map(item => <li key={item.id}><ResidentRequestCard item={item} kk={kk} /></li>)}</ul>
       {busy && page && <LoadingPlaceholder label={kk ? "Жүктелуде" : "Обновление обращений"} compact />}
       {page?.next_cursor && !busy && !error && <ScrollBoundary key={page.next_cursor} onReach={() => void load(page.next_cursor!)} />}
+      </>}
     </>}
   </main>;
 }

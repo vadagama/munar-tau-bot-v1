@@ -196,10 +196,7 @@
   align-items:center;
   gap:4px 16px;
 }
-.resident-request-heading > [data-slot=badge] {
-  grid-column:2;
-  grid-row:1;
-  justify-self:end;
+.resident-request-status > [data-slot=badge] {
   max-width:min(40vw, 14rem);
   height:auto;
   white-space:normal;
@@ -390,3 +387,26 @@
 }
 
 .resident-message .media-file-gallery { margin-block-start:5px; }
+
+.resident-favorite-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.resident-favorite-action [aria-pressed=true] {
+  color: var(--primary);
+  background: var(--accent);
+}
+
+.resident-request-status {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
