@@ -10,7 +10,7 @@ import { formatDateTime } from "../lib/format-date";
 import { AccessApplicationDrawer } from "./access-application-drawer";
 
 import {
-  accessApplicationsApi, accessApplicationsPath, applicationKind, applicationState, type Application,
+  accessApplicationsApi, accessApplicationsPath, applicationAssignee, applicationKind, applicationState, type Application,
 } from "./access-application-model";
 
 interface Queue { items: Application[]; has_more: boolean }
@@ -43,7 +43,7 @@ export function AccessApplicationsPage() {
     { title: "Номер", dataIndex: "number", render: (number, row) =>
       <Button type="link" onClick={() => openApplication(row)}>{number}</Button> },
     { title: "Вид", dataIndex: "kind", render: (_, row) => applicationKind(row) },
-    { title: "Исполнитель", dataIndex: "assignee_name", render: name => name ?? "Не назначен" },
+    { title: "Исполнитель", dataIndex: "assignee_name", render: (_, row) => applicationAssignee(row) ?? "—" },
     { title: "Состояние", dataIndex: "state", render: state => <Tag>{applicationState(state)}</Tag> },
     { title: "Дата и время регистрации", dataIndex: "submitted_at", render: formatDateTime },
     { title: "Срок реакции (Алматы)", dataIndex: "reaction_due_at", render: formatDateTime },
@@ -64,7 +64,7 @@ export function AccessApplicationsPage() {
           <Tag>{applicationState(row.state)}</Tag>
         </div>
         <p className="mobile-summary__title">{applicationKind(row)}</p>
-        <span className="mobile-summary__meta">{row.assignee_name ?? "Исполнитель не назначен"}</span>
+        {row.assignee_name !== undefined && <span className="mobile-summary__meta">{row.assignee_name ?? "Исполнитель не назначен"}</span>}
         {row.submitted_at && <span className="mobile-summary__meta">Регистрация · {formatDateTime(row.submitted_at)}</span>}
         {row.reaction_due_at && <span className="mobile-summary__meta">Срок реакции · {formatDateTime(row.reaction_due_at)}</span>}
       </div>}

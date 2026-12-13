@@ -13,12 +13,16 @@ it("показывает дату подачи по Алматы, текущее
     submitted_at: "2026-12-12T20:38:00Z", assignee_name: "Дежурный двора",
   };
   let card = {
-    ...application, version: 4, files: [], messages: [] as { id: string; author_name: string; text: string; created_at: string }[], actions: ["message", "result"],
+    ...application, version: 4, files: [{ id: "file", filename: "Трек.png", status: "complete" }], messages: [] as { id: string; author_name: string; text: string; created_at: string }[], actions: ["message", "result"],
   };
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     switch (path) {
       case "/v1/access-applications":
-        return { items: [application, { ...application, id: "gate-2", number: "ЗА-2", assignee_name: null }], has_more: false };
+        return { items: [
+          application,
+          { ...application, id: "gate-2", number: "ЗА-2", assignee_name: null },
+          { ...application, id: "gate-3", number: "ЗА-3", assignee_name: undefined, submitted_at: undefined },
+        ], has_more: false };
       case "/v1/access-applications/gate-1":
         return card;
       case "/v1/access-applications/gate-1/actions":
@@ -39,6 +43,9 @@ it("показывает дату подачи по Алматы, текущее
   expect(within(row).getByText("Дежурный двора")).toBeInTheDocument();
   expect(within(row).getByText("13.12.2026, 01:38")).toBeInTheDocument();
   expect(within(screen.getByRole("row", { name: /ЗА-2/ })).getByText("Не назначен")).toBeInTheDocument();
+  const legacyRow = screen.getByRole("row", { name: /ЗА-3/ });
+  expect(within(legacyRow).queryByText("Не назначен")).toBeNull();
+  expect(within(legacyRow).getAllByText("—")).toHaveLength(3);
   fireEvent.click(within(row).getByRole("button", { name: "ЗА-1" }));
 
   const drawer = await screen.findByRole("dialog", { name: /ЗА-1/ });
@@ -46,6 +53,8 @@ it("показывает дату подачи по Алматы, текущее
   expect(within(process).getByText("Исполнитель: Дежурный двора")).toBeInTheDocument();
   expect(within(process).getByRole("button", { name: "Передать результат" })).toBeEnabled();
   expect(within(process).queryByRole("button", { name: "Переназначить" })).toBeNull();
+
+  expect(within(drawer).getByRole("button", { name: "Открыть фото Трек.png" })).toBeEnabled();
 
   const thread = within(drawer).getByRole("region", { name: "Переписка" });
   fireEvent.click(within(thread).getByRole("button", { name: "Написать" }));

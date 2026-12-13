@@ -12,7 +12,7 @@ import { Modal } from "../interactive-ui";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 import {
-  accessApplicationsApi, applicationKind, applicationState, type Application,
+  accessApplicationsApi, applicationAssignee, applicationKind, applicationState, type Application,
 } from "./access-application-model";
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
@@ -61,7 +61,7 @@ interface Card extends Application {
   expected_arrival_at?: string | null;
   recipient_name?: string | null;
   entrance?: string | null;
-  files: (SavedFile & { status: string })[];
+  files: (Omit<SavedFile, "mime"> & { mime?: string; status: string })[];
   actions: string[];
   messages: {
     id: string; author_name: string; text: string; created_at: string; action?: string;
@@ -130,7 +130,7 @@ export function AccessApplicationDrawer({ id, onChange, onClose }: {
       <div className="process-card-content">
         {operationError && !action && <Alert role="alert" type="error" showIcon message={operationError} />}
         <ProcessOverview guidance={guidance} state={applicationState(card.state)} showWaitingFor={false}
-          participantLabel="Исполнитель" participant={card.assignee_name ?? "Не назначен"}
+          participantLabel="Исполнитель" participant={applicationAssignee(card)}
           due={terminalStates.has(card.state) ? undefined : card.reaction_due_at}
           dueLabel="Срок реакции">
           <ProcessActions primary={step?.primary === "confirm" && card.actions.includes("admin_close") ? "admin_close" : step?.primary}>
@@ -192,7 +192,7 @@ function ApplicationDetails({ card }: { card: Card }) {
       <h4 className="m-0 text-sm font-semibold">Вложения</h4>
       {fileError && <Alert role="alert" type="error" showIcon message="Не удалось открыть файл" />}
       <FileGrid label="Вложения заявки">
-        {card.files.map(file => <SavedFileTile key={file.id} file={file}
+        {card.files.map(file => <SavedFileTile key={file.id} file={{ ...file, mime: file.mime ?? "" }}
           path={file.status === "complete" ? `/v1/files/${encodeURIComponent(file.id)}/url` : undefined}
           status={file.status === "complete" ? undefined : "Файл недоступен"}
           onError={() => setFileError(true)}

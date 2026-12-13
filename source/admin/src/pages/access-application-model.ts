@@ -33,3 +33,7 @@ export interface Application {
 
 export const applicationKind = (row: Application) => row.variant_name ?? kinds[row.kind] ?? row.kind;
 export const applicationState = (state: string) => states[state] ?? state;
+
+export function applicationAssignee(row: Application) {
+  return row.assignee_name === null ? "Не назначен" : row.assignee_name;
+}
