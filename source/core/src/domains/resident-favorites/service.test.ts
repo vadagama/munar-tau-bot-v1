@@ -58,9 +58,28 @@ it("чужая запись не выдаёт скрытые поля шабло
   await expect(changeFavorite(db, actor, "application", id, true, "add")).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(getFavorite(db, actor, "application", id, true)).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(listFavorites(db, actor, "application", null)).resolves.toEqual({
-    items: [{ source_id: id, kind: null, title: null, detail: null }], next_cursor: null,
+    items: [{ source_id: id, kind: null, title: null, object_name: null, detail: null }], next_cursor: null,
   });
   expect(query).toHaveBeenCalledWith(expect.stringContaining("profile_id=$1 and is_test=$2 and source_type=$3"),
     ["profile", true, "application", null, null, 13]);
   expect(query.mock.calls.some(([sql]) => sql.includes("insert into resident_favorite"))).toBe(false);
+});
+
+it.each([
+  { barrier_name: "Главный въезд", target_building_name: "Дом 19", expected: "Главный въезд" },
+  { barrier_name: null, target_building_name: "Дом 19", expected: "Дом 19" },
+  { barrier_name: null, target_building_name: null, expected: "Дом 19, квартира 12" },
+])("показывает название доступного объекта заявки: $expected", async ({ expected, ...names }) => {
+  const source = { ...card, ...names, premises_id: id };
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("from access_application")) return [source];
+    if (sql.includes("from resident_favorite")) return [{
+      source_id: id, created_at: "2026-12-13T07:00:00Z", snapshot_version: 1, snapshot: applicationTemplate(source),
+    }];
+    if (sql.includes("from premises")) return [{ building_name: "Дом 19", kind: "apartment", number: "12" }];
+    return [];
+  });
+  await expect(listFavorites({ query } as unknown as DbClient, actor, "application", null)).resolves.toMatchObject({
+    items: [{ kind: "gate_opening", object_name: expected, detail: "217 ABC 02" }],
+  });
 });

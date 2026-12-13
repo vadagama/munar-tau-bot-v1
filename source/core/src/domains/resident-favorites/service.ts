@@ -1,4 +1,5 @@
 import type { DbClient, DbExecutor } from "../../db/client.ts";
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { requireGateCard, type GateCard } from "../access-applications/gate-queries.ts";
@@ -121,6 +122,18 @@ function parseCursor(cursor: string | null): [string | null, string | null] {
   }
 }
 
+async function applicationObjectName(exec: DbExecutor, source: GateCard, actor: Actor) {
+  const name = source.barrier_name ?? source.target_building_name;
+  if (name || !source.premises_id) return name ?? null;
+  const [premises] = await exec.query<{ building_name: string; kind: string; number: string }>(
+    `select coalesce(nullif(b.name,''),b.code) as building_name,p.kind,p.number
+       from premises p join building_with_address b on b.id=p.building_id
+      where p.id=$1 and p.is_test=$2`,
+    [source.premises_id, actor.person.isTest],
+  );
+  return premises ? formatPremisesAddress(premises.building_name, premises.kind, premises.number, actor.profile.language) : null;
+}
+
 export async function listFavorites(db: DbExecutor, actor: Actor, type: FavoriteType, cursor: string | null): Promise<FavoritePage> {
   const size = 12;
   const rows = await db.query<FavoriteRow>(
@@ -131,16 +144,17 @@ export async function listFavorites(db: DbExecutor, actor: Actor, type: Favorite
   );
   const items = await Promise.all(rows.slice(0, size).map(async (row): Promise<FavoriteItem> => {
     try {
-      await readOwnSource(db, actor, type, row.source_id);
+      const source = await readOwnSource(db, actor, type, row.source_id);
       const saved = snapshot(row, type);
       return {
         source_id: row.source_id, kind: saved.kind,
         title: saved.type === "request" ? saved.description.slice(0, 180) : saved.variant_name,
+        object_name: saved.type === "application" ? await applicationObjectName(db, source as GateCard, actor) : null,
         detail: saved.type === "request" ? saved.location_text : saved.plate_number,
       };
     } catch (error) {
       if (!(error instanceof ApiError) || !["NOT_FOUND", "INVALID_TRANSITION"].includes(error.code)) throw error;
-      return { source_id: row.source_id, kind: null, title: null, detail: null };
+      return { source_id: row.source_id, kind: null, title: null, object_name: null, detail: null };
     }
   }));
   const last = rows[size - 1];

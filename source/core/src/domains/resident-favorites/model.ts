@@ -35,6 +35,7 @@ export interface FavoriteItem {
   source_id: string;
   kind: string | null;
   title: string | null;
+  object_name: string | null;
   detail: string | null;
 }
 

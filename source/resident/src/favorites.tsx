@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Star } from "lucide-react";
 import { Alert, AlertDescription, Button, LoadingPlaceholder } from "@munar/ui";
-import { favoriteRoute, type FavoritePage, type FavoriteTemplate, type FavoriteType } from "../../core/src/domains/resident-favorites/model";
+import { favoriteRoute, type FavoriteItem, type FavoritePage, type FavoriteTemplate, type FavoriteType } from "../../core/src/domains/resident-favorites/model";
 import { apiFetch, ApiClientError } from "./api";
 import { ResidentBack, ResidentSegments } from "./presentation";
 import type { Lang } from "./premises-model";
@@ -9,6 +9,7 @@ import type { Lang } from "./premises-model";
 const translate = (lang: Lang, ru: string, kk: string) => lang === "kk" ? kk : ru;
 const itemPath = (type: FavoriteType, id: string) => `${favoriteRoute}/${type}/${id}`;
 type FavoriteState = { favorited: boolean };
+type AvailableFavorite = FavoriteItem & { kind: string };
 type ListMode = "active" | "favorites" | "archive";
 
 export function FavoriteTabs({ lang, value, onChange }: { lang: Lang; value: ListMode; onChange: (value: ListMode) => void }) {
@@ -77,8 +78,9 @@ export function FavoriteStar({ lang, type, id }: { lang: Lang; type: FavoriteTyp
   </div>;
 }
 
-export function FavoriteList({ lang, type, href, kindLabel }: {
+export function FavoriteList({ lang, type, href, kindLabel, renderSummary }: {
   lang: Lang; type: FavoriteType; href: string; kindLabel: (kind: string) => string;
+  renderSummary?: (item: AvailableFavorite, kindLabel: string) => ReactNode;
 }) {
   const [page, setPage] = useState<FavoritePage>();
   const [error, setError] = useState("");
@@ -121,9 +123,11 @@ export function FavoriteList({ lang, type, href, kindLabel }: {
     {page && !page.items.length && <p>{translate(lang, "В избранном пока нет шаблонов.", "Таңдаулыларда әзірге үлгілер жоқ.")}</p>}
     {!!page?.items.length && <ul>{page.items.map(item => <li key={item.source_id}>
       {item.kind ? <a className="resident-record" href={`${href}/${item.source_id}`}>
-        <p>{kindLabel(item.kind)}</p>
-        {item.title && <h2>{item.title}</h2>}
-        {item.detail && <p>{item.detail}</p>}
+        {renderSummary ? renderSummary({ ...item, kind: item.kind }, kindLabel(item.kind)) : <>
+          <p>{kindLabel(item.kind)}</p>
+          {item.title && <h2>{item.title}</h2>}
+          {item.detail && <p>{item.detail}</p>}
+        </>}
         <ChevronRight className="resident-record-arrow" size={19} aria-hidden="true" />
       </a> : <div className="resident-record">
         <p>{translate(lang, "Этот шаблон больше недоступен.", "Бұл үлгі енді қолжетімсіз.")}</p>
