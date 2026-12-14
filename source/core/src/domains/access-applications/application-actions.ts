@@ -15,10 +15,11 @@ export type ApplicationAction = "message" | "clarify" | "answer" | "result" | "c
 
 export function applicationActions(actor: Actor, card: GateCard): ApplicationAction[] {
   const state = card.state;
-  if (state === "draft" || ["closed","canceled","rejected"].includes(state)) return [];
+  if (!isOpenApplication(state)) return [];
+  const chairman = actor.assignments.some(assignment => assignment.role === "chairman");
   if (card.author_person_id === actor.person.id) {
     const actions: ApplicationAction[] = ["message"];
-    if (state === "new") actions.push("cancel");
+    if (chairman || state === "new") actions.push("cancel");
     else if (!card.cancellation_requested) actions.push("request_cancel");
     if (state === "need_clarification") actions.push("answer");
     if (state === "awaiting_confirmation") actions.push("confirm", "return");
@@ -32,7 +33,8 @@ export function applicationActions(actor: Actor, card: GateCard): ApplicationAct
   if ((state === "in_work" || state === "rework") && assigned) actions.push("clarify", "result");
   if (manages && state !== "awaiting_confirmation") actions.push("reject");
   if (manages && state === "awaiting_confirmation" && card.manager_review_due) actions.push("admin_close");
-  if (manages && card.cancellation_requested) actions.push("cancel", "decline_cancel");
+  if (chairman || (manages && card.cancellation_requested)) actions.push("cancel");
+  if (manages && card.cancellation_requested) actions.push("decline_cancel");
   return actions;
 }
 

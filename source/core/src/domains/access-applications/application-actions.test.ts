@@ -50,3 +50,18 @@ it("передача резервному выполняется один раз
   const notice = query.mock.calls.find(([sql]) => sql.includes("insert into outbox"));
   expect(JSON.parse(String(notice?.[1]?.[0]))).toMatchObject({ personId: "reserve", isTest: true, bot: "worker" });
 });
+
+it.each(["new", "in_work", "need_clarification", "awaiting_confirmation", "rework"])(
+  "председатель напрямую отменяет свои и чужие заявки в состоянии %s", state => {
+    const chairman: Actor = { ...actor, assignments: [{ ...duty.assignments[0]!, role: "chairman" }] };
+    for (const author of ["person", "resident"]) {
+      for (const requested of [false, true]) {
+        const card = { state, author_person_id: author, assigned_person_id: author,
+          cancellation_requested: requested, building_id: "building" } as GateCard;
+        const actions = applicationActions(chairman, card);
+        expect(actions.filter(action => action === "cancel")).toHaveLength(1);
+        expect(actions).not.toContain("request_cancel");
+      }
+    }
+  },
+);
