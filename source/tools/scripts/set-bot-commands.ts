@@ -20,23 +20,13 @@ import {
 const RESIDENT_COMMANDS_RU: BotCommandItem[] = RESIDENT_MENU_UNREGISTERED.ru;
 const RESIDENT_COMMANDS_KK: BotCommandItem[] = RESIDENT_MENU_UNREGISTERED.kk;
 
-// Команды бота сотрудников: задания исполнителей (WRK); полный список — /help.
+// В списке команд сотрудника отображается только /start.
 const WORKER_COMMANDS_RU: BotCommandItem[] = [
   { command: "start", description: "🚀 Запуск и главное меню" },
-  { command: "help", description: "❓ Справка по всем командам" },
-  { command: "tasks", description: "🗂 Мои задания" },
-  { command:"staffrequests",description:"📬 Обращения" },
-  { command:"notifications",description:"⚙️ Уведомления и язык" },
-  { command: "task", description: "🔎 Открыть задание по номеру" },
 ];
 
 const WORKER_COMMANDS_KK: BotCommandItem[] = [
   { command: "start", description: "🚀 Іске қосу және басты мәзір" },
-  { command: "help", description: "❓ Барлық командалар туралы анықтама" },
-  { command: "tasks", description: "🗂 Менің тапсырмаларым" },
-  { command:"staffrequests",description:"📬 Өтініштер" },
-  { command:"notifications",description:"⚙️ Хабарламалар мен тіл" },
-  { command: "task", description: "🔎 Тапсырманы нөмір бойынша ашу" },
 ];
 
 const RESIDENT_DESCRIPTION_RU =
