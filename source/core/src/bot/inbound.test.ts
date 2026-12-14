@@ -17,7 +17,7 @@ interface Capture {
   sql: string;
 }
 
-function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUpdate?: number } = {}) {
+function harness(opts: { profile?: boolean; language?: "kk"; failUsernameSync?: boolean; failedUpdate?: number } = {}) {
   const delivered = new Set<string>(opts.failedUpdate===undefined?[]:[`resident:${opts.failedUpdate}`]);
   let retried=false;
   const notifications: Capture[] = [];
@@ -52,6 +52,9 @@ function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUp
         if (opts.failUsernameSync) return Promise.reject(new Error("sync down"));
         usernameSyncs.push({ sql, params });
         return Promise.resolve([] as T[]);
+      }
+      if (opts.language && sql.startsWith("select language from profile")) {
+        return Promise.resolve([{ language: opts.language }] as T[]);
       }
       if (opts.profile) {
         // Минимальная цепочка actorForTelegram: связь профиль→персона,
@@ -408,18 +411,48 @@ describe("processInbound: глубокие ссылки /start (срез C)", ()
     expect(text).not.toContain("бот сотрудников");
   });
 
-  it("payload другого бота не уводит из справки: req_ у сотрудника — workerHelp", async () => {
+  it("payload другого бота открывает приветствие сотрудника", async () => {
     const h = harness({ profile: true });
     expect(
       await processInbound(h.deps, textUpdate(22, `/start req_${uuid}`), "worker"),
     ).toBe(true);
     expect(replyOf(h)).toContain("бот сотрудников");
+    expect(replyOf(h)).not.toContain("/staffrequests");
   });
 
   it("/start без payload сохраняет прежнее поведение (меню/справка)", async () => {
     const h = harness();
     expect(await processInbound(h.deps, textUpdate(23, "/start"), "resident")).toBe(true);
     expect(replyOf(h)).toContain("ОСИ ЖК «Мунар Тау»");
+  });
+});
+
+
+describe("processInbound: приветствие сотрудника", () => {
+  it.each([
+    [undefined, "Сюда приходят служебные уведомления", "Открыть приложение"],
+    ["kk" as const, "қызметтік хабарламалар келеді", "Қолданбаны ашу"],
+  ])("показывает локализованный /start (%s) с одной кнопкой Mini App", async (language, welcome, label) => {
+    const h = harness({ language });
+    Object.assign(h.dialogState, { scenario: "tasks", step: "report" });
+
+    await processInbound(h.deps, textUpdate(30, "/start"), "worker");
+
+    expect(h.dialogSaves).toHaveLength(1);
+    expect(h.notifications).toHaveLength(1);
+    expect(replyOf(h)).toContain(welcome);
+    expect(replyOf(h)).not.toContain("/staffrequests");
+    const [, , , bot, markup] = h.notifications[0]!.params!;
+    expect(bot).toBe("worker");
+    expect(JSON.parse(String(markup))).toEqual({
+      inline_keyboard: [[{ text: label, web_app: { url: "https://osi-worker.pages.dev/" } }]],
+    });
+  });
+
+  it("отдельная команда /help по-прежнему показывает справку", async () => {
+    const h = harness();
+    await processInbound(h.deps, helpUpdate(31), "worker");
+    expect(replyOf(h)).toContain("/staffrequests");
   });
 });
 
