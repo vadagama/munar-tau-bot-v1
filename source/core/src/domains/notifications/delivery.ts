@@ -1,4 +1,5 @@
-import { loadTemplateStore } from "../../templates/store.ts";
+import { messageButton } from "../../templates/message.ts";
+import { type TemplateStore, loadTemplateStore } from "../../templates/store.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import { emergencyDeliveryFailure } from "../incidents/failures.ts";
 import { informTaskManagers } from "../tasks/timing.ts";
@@ -16,6 +17,7 @@ import { jsonValue, type Row } from "../registry/validation.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { isPlaceholderTelegramId } from "../../bot/bots.ts";
 import { REMOVE_KEYBOARD } from "../../bot/keyboard.ts";
+import { isUuid, type Lang } from "../../bot/text.ts";
 import { notificationParts } from "./text.ts";
 import { workerCardNotice, WORKER_MINI_APP_ORIGIN } from "./worker-mini-app.ts";
 import {
@@ -36,17 +38,24 @@ export interface TelegramSender {
     replyMarkup?: unknown,
   ): Promise<void>;
 }
-function residentMiniAppMarkup(row: Row, ref: NoticeOptions, language: "ru" | "kk", launchUrl?: string): unknown {
+function residentMiniAppMarkup(
+  row: Row,
+  ref: NoticeOptions,
+  language: Lang,
+  templates: TemplateStore,
+  launchUrl?: string,
+): unknown {
   const original = row.reply_markup ?? REMOVE_KEYBOARD;
-  if (!launchUrl || row.bot !== "resident" || !["personal", "resident"].includes(String(row.audience))) return original;
+  // Диспетчер прикладывает кнопки карточки только к последней части.
+  if (!launchUrl || !row.reply_markup || row.bot !== "resident" ||
+    (row.audience !== "personal" && row.audience !== "resident")) return original;
   const id = ref.accessApplicationId ?? row.request_id;
-  if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return original;
-  const parsed = jsonValue<{ inline_keyboard?: unknown[][] }>(original);
+  if (typeof id !== "string" || !isUuid(id)) return original;
   const url = new URL(launchUrl);
   const directLink = url.hostname === "t.me";
   url.searchParams.set(directLink ? "startapp" : "open", `${ref.accessApplicationId ? "application" : "request"}_${id}`);
-  return { inline_keyboard: [...(parsed.inline_keyboard ?? []), [{
-    text: language === "kk" ? "Қолданбада ашу" : "Открыть в приложении",
+  return { inline_keyboard: [[{
+    text: messageButton(templates, language, "notices.resident_card.open", "open"),
     ...(directLink ? { url: url.toString() } : { web_app: { url: url.toString() } }),
   }]] };
 }
@@ -208,7 +217,7 @@ export async function sendNotifications(
               if (!last) await new Promise((resolve) => setTimeout(resolve, 50));
             }
           } else {
-            await send(chatId, text, bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", residentMiniAppUrl));
+            await send(chatId, text, bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", templates, residentMiniAppUrl));
           }
         }
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
