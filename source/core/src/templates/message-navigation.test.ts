@@ -18,11 +18,9 @@ it("редактируемое меню использует те же подп�
   expect(menuCommand("Создать заявку", store)).toBe("/newrequest");
   expect(menuCommand("Өтініш беру", store)).toBe("/newrequest");
   expect(menuCommand("🆕 Новое обращение", store)).toBe("/newrequest");
-  // Reply-меню больше не отправляется, но подписи предпросмотра каталога
-  // обязаны маршрутизироваться: старые клиенты присылают их текстом.
-  for (const labelText of messagePreview(store, getTemplate("help.welcome_text")!).ru.buttons?.flat() ?? []) {
-    expect(menuCommand(labelText, store)).toBeDefined();
-  }
+  const preview = messagePreview(store, getTemplate("help.welcome_text")!);
+  expect(preview.ru.buttons).toEqual([["Открыть приложение"]]);
+  expect(preview.kk.buttons).toEqual([["Қолданбаны ашу"]]);
   for (const labelText of messagePreview(undefined, getTemplate("help.worker_help")!).kk.buttons?.flat() ?? []) {
     expect(menuCommand(labelText, store)).toBeDefined();
   }

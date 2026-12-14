@@ -10,7 +10,6 @@ export function navigationReply(
   lang: Lang,
   store?: TemplateStore,
   input = "",
-  registered = false,
 ): BotReply {
   const command = menuCommand(input, store) ?? input.trim();
   const existing = typeof reply === "string"
@@ -22,27 +21,22 @@ export function navigationReply(
   const worker = scenario === "tasks";
   const mainMenu = ["/start", "/cancel"].includes(command);
   const rows: InlineButton[][] = existing.length ? existing : [];
-  if (!rows.length && mainMenu) {
-    if (worker) {
-      rows.push(
-        [b("back", "/tasks"), b("staffrequests", "/staffrequests"), b("settings", "/notifications")],
-        [b("signals", "/signals"), b("financialduties", "/financialduties")],
-        [btn(messageButton(store, lang, "reports.controls", "mywork"), "/mywork")],
-      );
-    } else {
-      // Главное меню жителя (25.10.2026): разделы кнопками, «Мой профиль» —
-      // только в нативном меню /status. «Отменить» не нужна: /cancel и /start
-      // здесь открывают это же меню.
-      rows.push(
-        ...(registered ? [] : [[b("register", "/register")]] as InlineButton[][]),
-        ...(registered ? [[b("applications", "/applications")]] : []),
-        [b("requests", "/requests"), b("newrequest", "/newrequest")],
-        [b("objects", "/objects"), b("add", "/add")],
-        [b("invite", "/invite"), b("bind", "/bind"), b("accesses", "/accesses")],
-        [b("settings", "/notifications")],
-        [b("help", "/help")],
-      );
-    }
+  if (mainMenu && !worker) {
+    return {
+      text: typeof reply === "string" ? reply : reply.text,
+      buttons: [[{
+        text: messageButton(store, lang, "help.welcome_text", "open_app"),
+        data: "https://osi-resident.pages.dev",
+        webApp: true,
+      }]],
+    };
+  }
+  if (mainMenu && !rows.length) {
+    rows.push(
+      [b("back", "/tasks"), b("staffrequests", "/staffrequests"), b("settings", "/notifications")],
+      [b("signals", "/signals"), b("financialduties", "/financialduties")],
+      [btn(messageButton(store, lang, "reports.controls", "mywork"), "/mywork")],
+    );
   }
   const cancelLabel = messageButton(store, lang, "bot.controls", "cancel");
   const escapePresent = rows.flat().some((x) =>
@@ -57,14 +51,7 @@ export function navigationReply(
     // У жителя вторичные экраны закрываются явной кнопкой «В главное меню»:
     // /cancel в жительском боте всегда ведёт в главное меню. В формах ввода
     // остаётся их собственная «Отменить» — подпись совпадает и не дублируется.
-    if (mainMenu && !existing.length) {
-      // Незарегистрированному в главном меню — путь к анкете.
-      if (!registered && !rows.some((r) => r.some((x) => x.data === "/register"))) {
-        rows.push([b("register", "/register")]);
-      }
-    } else {
-      rows.push([btn(messageButton(store, lang, "bot.controls", "menu"), "/cancel")]);
-    }
+    rows.push([btn(messageButton(store, lang, "bot.controls", "menu"), "/cancel")]);
   }
   return {
     ...(typeof reply === "string" ? { text: reply } : reply),
