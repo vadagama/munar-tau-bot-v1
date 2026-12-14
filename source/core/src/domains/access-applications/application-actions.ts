@@ -111,7 +111,10 @@ export async function performApplicationAction(
         await enqueueNoticeBatch(exec, [{
           personId: partner, key: `access-application:${id}:${card.version + 1}`, type: "access_application",
           accessApplicationId: id, isTest: actor.person.isTest, audience: staff ? "staff" : "resident",
-          bot: staff ? "worker" : "resident", template: "notices.access_application.updated",
+          bot: staff ? "worker" : "resident",
+          template: !staff && action === "result"
+            ? "notices.access_application.result"
+            : "notices.access_application.updated",
           vars: { number: card.number },
         }]);
       }
