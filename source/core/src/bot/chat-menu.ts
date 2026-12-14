@@ -6,58 +6,12 @@ export interface BotCommandItem {
   description: string;
 }
 
-/**
- * Меню команд бота жителей (ADR-009): порядок и формулировки согласованы со
- * справкой /help и скриншотом командного меню (25.10.2026). default-область
- * Telegram заполняется русскими текстами. Emoji-префиксы повторяют стиль
- * пунктов справки.
- */
-/** Полное меню — состояние по умолчанию, включая незарегистрированных. */
-export const RESIDENT_MENU_UNREGISTERED: Record<"ru" | "kk", BotCommandItem[]> =
-  {
-    ru: [
-      { command: "start", description: "🚀 Главное меню" },
-      { command: "register", description: "📝 Регистрация" },
-      { command: "requests", description: "📬 Мои обращения" },
-      { command: "newrequest", description: "🆕 Новое обращение" },
-      { command: "objects", description: "🏠 Мои помещения" },
-      { command: "add", description: "➕ Добавить помещение" },
-      { command: "invite", description: "✉️ Пригласить жильца" },
-      { command: "bind", description: "🔗 Привязать жильца к помещению" },
-      { command: "accesses", description: "🔑 Доступы жильцов" },
-      { command: "status", description: "🔎 Статус регистрации" },
-      { command: "fix", description: "✏️ Исправить данные анкеты" },
-      { command: "delete", description: "🗑 Удалить анкету" },
-      { command: "notifications", description: "⚙️ Настройки" },
-      { command: "help", description: "❓ Справка" },
-    ],
-    kk: [
-      { command: "start", description: "🚀 Басты мәзір" },
-      { command: "register", description: "📝 Тіркелу" },
-      { command: "requests", description: "📬 Менің өтініштерім" },
-      { command: "newrequest", description: "🆕 Жаңа өтініш" },
-      { command: "objects", description: "🏠 Менің үй-жайларым" },
-      { command: "add", description: "➕ Үй-жай қосу" },
-      { command: "invite", description: "✉️ Тұрғынды шақыру" },
-      { command: "bind", description: "🔗 Тұрғынды үй-жайға байланыстыру" },
-      { command: "accesses", description: "🔑 Тұрғындардың рұқсаттары" },
-      { command: "status", description: "🔎 Тіркелу күйі" },
-      { command: "fix", description: "✏️ Сауалнама деректерін түзету" },
-      { command: "delete", description: "🗑 Сауалнаманы жою" },
-      { command: "notifications", description: "⚙️ Баптаулар" },
-      { command: "help", description: "❓ Анықтама" },
-    ],
-  };
-
-/** Меню при действующем профиле: «Регистрация» скрыта (REG-01/02). */
-export const RESIDENT_MENU_REGISTERED: Record<"ru" | "kk", BotCommandItem[]> = {
-  ru: RESIDENT_MENU_UNREGISTERED.ru.filter((item) =>
-    item.command !== "register"
-  ),
-  kk: RESIDENT_MENU_UNREGISTERED.kk.filter((item) =>
-    item.command !== "register"
-  ),
+/** Нативный список команд жителя одинаков до и после регистрации. */
+export const RESIDENT_MENU_UNREGISTERED: Record<"ru" | "kk", BotCommandItem[]> = {
+  ru: [{ command: "start", description: "Открыть кабинет жителя" }],
+  kk: [{ command: "start", description: "Тұрғын кабинетін ашу" }],
 };
+export const RESIDENT_MENU_REGISTERED = RESIDENT_MENU_UNREGISTERED;
 
 /**
  * Применение меню в Telegram: выставляет chat-области (default + языковые)

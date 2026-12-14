@@ -446,16 +446,12 @@ it("диагностическая error-запись повторяется о�
  const h=harness({failedUpdate:700});expect(await processInbound(h.deps,helpUpdate(700))).toBe(true);expect(h.notifications).toHaveLength(1);expect(await processInbound(h.deps,helpUpdate(700))).toBe(false);expect(h.notifications).toHaveLength(1);
 });
 
-it.each(["/start", "/cancel"])("%s: транспорт сохраняет меню с учётом регистрации", async input => {
+it.each(["/start", "/cancel"])("%s: транспорт отправляет одну кнопку приложения для обоих профилей", async input => {
   for (const profile of [false, true]) {
     const h = harness({ profile });
     expect(await processInbound(h.deps, textUpdate(90, input), "resident")).toBe(true);
-    const markup = JSON.parse(String(h.notifications[0]!.params![4])) as {
-      inline_keyboard: { callback_data: string }[][];
-    };
-    const commands = markup.inline_keyboard.flat().map(button => button.callback_data);
-    expect(commands.includes("/register")).toBe(!profile);
-    expect(commands).toContain("/requests");
-    expect(commands).not.toContain("/plans");
+    expect(JSON.parse(String(h.notifications[0]!.params![4]))).toEqual({
+      inline_keyboard: [[{ text: "Открыть приложение", web_app: { url: "https://osi-resident.pages.dev" } }]],
+    });
   }
 });

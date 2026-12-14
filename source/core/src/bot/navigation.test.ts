@@ -7,18 +7,7 @@ it.each(["/start", "Старт"])("главное меню жителя откр
   expect(typeof reply).not.toBe("string");
   if (typeof reply === "string") return;
   expect(reply.text).toBe(welcomeText());
-  expect(reply.buttons?.map(row => row.map(button => button.data))).toEqual([
-    ["/register"], ["/requests", "/newrequest"], ["/objects", "/add"],
-    ["/invite", "/bind", "/accesses"], ["/notifications"], ["/help"],
-  ]);
-});
-it("действующему профилю регистрация в меню не показывается (REG-01/02)", () => {
-  const reply = navigationReply(welcomeText(), "registration", "ru", undefined, "/start", true);
-  if (typeof reply === "string") throw new Error("Ожидалась навигация");
-  const data = reply.buttons?.flat().map(button => button.data);
-  expect(data).not.toContain("/register");
-  expect(data).not.toContain("/status");
-  expect(data?.at(-1)).toBe("/help");
+  expect(reply.buttons).toEqual([[{ text: "Открыть приложение", data: "https://osi-resident.pages.dev", webApp: true }]]);
 });
 it("справка закрывается кнопкой «В главное меню»", () => {
   const reply = navigationReply("Справка", "registration", "ru", undefined, "/help");

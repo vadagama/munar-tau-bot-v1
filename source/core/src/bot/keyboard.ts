@@ -23,6 +23,8 @@ export interface InlineButton {
    * «кнопка = команда» — обычную команду так отправлять нельзя.
    */
   copy?: true;
+  /** Открыть Mini App по адресу из data. */
+  webApp?: true;
 }
 
 /**
@@ -68,7 +70,7 @@ export function inlineMarkup(buttons: InlineButton[][]): unknown {
   return {
     inline_keyboard: buttons.map((row) =>
       row.map((b) =>
-        b.copy
+        b.webApp ? { text: b.text, web_app: { url: b.data } } : b.copy
           ? { text: b.text, copy_text: { text: b.data } }
           : { text: b.text, callback_data: b.data }
       )

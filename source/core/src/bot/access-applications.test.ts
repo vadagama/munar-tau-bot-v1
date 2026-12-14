@@ -6,7 +6,6 @@ import { MemoryAuditRepo } from "../testing/memory.ts";
 import type { Actor } from "../pdp/types.ts";
 import { applicationStep } from "./access-applications.ts";
 import { replyText, type BotReply } from "./keyboard.ts";
-import { navigationReply } from "./navigation.ts";
 
 vi.mock("../domains/access-applications/gate-drafts.ts", () => ({ createGateDraft: vi.fn() }));
 vi.mock("../domains/access-applications/gate-submission.ts", () => ({ submitGateDraft: vi.fn() }));
@@ -19,13 +18,6 @@ function button(reply: BotReply, predicate: (value: string) => boolean) {
   expect(data).toBeDefined();
   return data!;
 }
-
-it("пункт заявок идёт раньше обращений", () => {
-  const reply = navigationReply("Меню", "registration", "ru", undefined, "/start", true);
-  const rows = typeof reply === "string" ? [] : reply.buttons?.flat().map(b => b.data) ?? [];
-  expect(rows.indexOf("/applications")).toBeGreaterThanOrEqual(0);
-  expect(rows.indexOf("/applications")).toBeLessThan(rows.indexOf("/requests"));
-});
 
 it.each(["ru", "kk"] as const)("бот %s подаёт заявку из возобновлённого черновика", async language => {
   const actor: Actor = {
