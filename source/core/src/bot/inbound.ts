@@ -18,7 +18,7 @@ import { ApiError } from "../errors/api.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { registrationStep } from "./registration.ts";
 import { notificationStep } from "./notifications.ts";
-import { menuCommand, workerHelp } from "./help.ts";
+import { menuCommand, workerHelp, workerWelcome } from "./help.ts";
 import { notifyTelegram } from "../domains/registrations/notifications.ts";
 import type { BotKind } from "./bots.ts";
 import type { Row } from "../domains/registry/validation.ts";
@@ -65,7 +65,7 @@ async function routeStep(
   // Номера кириллические («З-26-00001»), а payload Telegram допускает только
   // латиницу/цифры/_/-, поэтому ссылки строятся на UUID: req_<uuid> — обращение
   // в боте жителей, wrk_<uuid> — задание в боте сотрудников. Иной бот или
-  // неизвестный payload — обычное поведение /start (справка/меню).
+  // неизвестный payload — обычное приветствие /start.
   const startPayload = command === "/start"
     ? text.trim().split(/\s+/)[1]
     : undefined;
@@ -105,15 +105,12 @@ async function routeStep(
       (state.scenario === "staff-requests" && !isCommand)) {
       return staffRequestStep(deps, telegramId, text);
     }
-    if (command === "/cancel") {
-      // Сотрудник отменил сценарий; у жителя то же делает registrationStep.
+    if (command === "/start" || command === "/help" || command === "/cancel") {
       await saveDialog(deps.db, telegramId, bot, {});
-      return workerHelp(await profileLang(deps.db, telegramId), deps.templates);
-    }
-    // Справка и старт доступны из любого сценария — глобальные выходы.
-    if (command === "/help" || command === "/start") {
-      await saveDialog(deps.db,telegramId,bot,{});
-      return workerHelp(await profileLang(deps.db, telegramId), deps.templates);
+      const lang = await profileLang(deps.db, telegramId);
+      return command === "/start"
+        ? workerWelcome(lang, deps.templates)
+        : workerHelp(lang, deps.templates);
     }
     // workerHelp() в fallback: язык профиля, а не всегда русский.
     if (

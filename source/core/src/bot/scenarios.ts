@@ -5,7 +5,7 @@ import { pollStep } from "./polls.ts";
 import { documentStep } from "./documents.ts";
 import { navigationReply } from "./navigation.ts";
 import { staffRequestStep } from "./staff-requests.ts";
-import { workerHelp } from "./help.ts";
+import { workerHelp, workerWelcome } from "./help.ts";
 import { loadTemplateStore } from "../templates/store.ts";
 import { incidentStep } from "./incidents.ts";
 import { notificationStep } from "./notifications.ts";
@@ -49,13 +49,16 @@ export function botScenarios(deps: RegistryDeps) {
         : taskStep;
       d.bot = ["tasks","staff-requests","staff-applications"].includes(id) ? "worker" : ctx.bot ?? "resident";
       const templates = await loadTemplateStore(ctx.executor ?? deps.db);
-      if(id==='tasks'&&['/help','/start','/cancel'].includes(input.trim())){
-        await loadDialog(d.db,String(profile.telegram_user_id),'worker',ctx.actor.profile.id,ctx.actor.emulation.sessionId);
-        await saveDialog(d.db,String(profile.telegram_user_id),'worker',{});
+      const command = input.trim();
+      if (id === "tasks" && ["/help", "/start", "/cancel"].includes(command)) {
+        const telegramId = String(profile.telegram_user_id);
+        await loadDialog(d.db, telegramId, "worker", ctx.actor.profile.id, ctx.actor.emulation.sessionId);
+        await saveDialog(d.db, telegramId, "worker", {});
+        const lang = ctx.actor.profile.language;
+        if (command === "/start") return workerWelcome(lang, templates).text;
+        return navigationReply(workerHelp(lang, templates), id, lang, templates, input);
       }
-      const reply = id === "tasks" && ["/help", "/start", "/cancel"].includes(input.trim())
-        ? workerHelp(ctx.actor.profile.language, templates)
-        : await step({...d, templates}, String(profile.telegram_user_id), input, ctx.actor);
+      const reply = await step({...d, templates}, String(profile.telegram_user_id), input, ctx.actor);
       return navigationReply(reply,id,ctx.actor.profile.language,templates,input);
     },
   });

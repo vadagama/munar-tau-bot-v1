@@ -21,6 +21,18 @@ export function workerHelp(lang: Lang = "ru", store?: TemplateStore): string {
   return templateText(store, lang, "help.worker_help");
 }
 
+export function workerWelcome(lang: Lang, store?: TemplateStore) {
+  const key = "help.worker_welcome";
+  return {
+    text: templateText(store, lang, key),
+    buttons: [[{
+      text: messageButton(store, lang, key, "open_app"),
+      data: "https://osi-worker.pages.dev/",
+      webApp: true as const,
+    }]],
+  };
+}
+
 /** Короткое приветствие для /start: суть бота и две точки входа. */
 export function welcomeText(lang: Lang = "ru", store?: TemplateStore): string {
   return templateText(store, lang, "help.welcome_text");

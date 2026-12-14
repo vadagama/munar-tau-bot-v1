@@ -19,6 +19,7 @@ export function navigationReply(
   const b = (id: string, cmd: string) =>
     btn(messageButton(store, lang, "bot.controls", id), cmd);
   const worker = scenario === "tasks";
+  if (worker && existing.some((row) => row.some((button) => button.webApp))) return reply;
   const mainMenu = ["/start", "/cancel"].includes(command);
   const rows: InlineButton[][] = existing.length ? existing : [];
   if (mainMenu && !worker) {
