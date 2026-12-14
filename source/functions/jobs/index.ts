@@ -205,6 +205,7 @@ export async function handle(
           requireEnv(env, botTokenEnv(bot)),
           chatId, text, replyMarkup,
         ));
+    const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
     const launchUrl = env("RESIDENT_TELEGRAM_LAUNCH_URL");
     const miniAppUrl = launchUrl && (
       /^https:\/\/t\.me\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/i.test(launchUrl) ||
@@ -220,7 +221,7 @@ export async function handle(
           const deadline = Date.now() + 10000;
           const processed = await sweepGateReactions(actual, deadline - 5000) +
             await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, miniAppUrl);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, miniAppUrl, workerMiniAppOrigin);
           return { status: "ok", processed, sent };
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
@@ -299,6 +300,7 @@ export async function handle(
           } : undefined,
           false,
           miniAppUrl,
+          workerMiniAppOrigin,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

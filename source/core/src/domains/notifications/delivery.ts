@@ -16,6 +16,8 @@ import { jsonValue, type Row } from "../registry/validation.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { isPlaceholderTelegramId } from "../../bot/bots.ts";
 import { REMOVE_KEYBOARD } from "../../bot/keyboard.ts";
+import { notificationParts } from "./text.ts";
+import { workerCardNotice, WORKER_MINI_APP_ORIGIN } from "./worker-mini-app.ts";
 import {
   noticeAllowed,
   type NoticeOptions,
@@ -58,6 +60,7 @@ export async function sendNotifications(
   publicationFiles?: { storage: FileStorage; send: (chatId: string, bot: BotKind, file: PublicationDeliveryFile) => Promise<void> },
   accessApplicationsOnly = false,
   residentMiniAppUrl?: string,
+  workerMiniAppOrigin = WORKER_MINI_APP_ORIGIN,
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -187,7 +190,27 @@ export async function sendNotifications(
             continue;
           }
           await publicationFiles.send(chatId, bot, file);
-        } else await send(chatId, String(row.text), bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", residentMiniAppUrl));
+        } else {
+          const text = String(row.text);
+          const workerNotice = bot === "worker" && actor && row.reply_markup &&
+              workerMiniAppOrigin === WORKER_MINI_APP_ORIGIN
+            ? await workerCardNotice(deps.db, actor, templates, workerMiniAppOrigin, {
+              application: ref.accessApplicationId,
+              task: row.task_id,
+              request: row.request_id,
+            }, row.created_at, text)
+            : null;
+          if (workerNotice) {
+            const parts = notificationParts(workerNotice.text);
+            for (const [index, part] of parts.entries()) {
+              const last = index === parts.length - 1;
+              await send(chatId, part, bot, last ? workerNotice.markup : REMOVE_KEYBOARD);
+              if (!last) await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+          } else {
+            await send(chatId, text, bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", residentMiniAppUrl));
+          }
+        }
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
