@@ -160,8 +160,9 @@ it("ZAY-01: клиент открывает заявку из бота с тем
   expect(buttons.map(button => button.textContent)).toEqual([
     "Подтвердить результат", "Написать", "Запросить отмену", "Вернуть на доработку",
   ]);
-  expect(buttons[0]).toHaveAttribute("data-variant", "default");
-  fireEvent.click(buttons[0]);
+  const confirmButton = screen.getByRole("button", { name: "Подтвердить результат" });
+  expect(confirmButton).toHaveAttribute("data-variant", "default");
+  fireEvent.click(confirmButton);
   fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/actions`,
     expect.objectContaining({ method: "POST", body: { action: "confirm", expected_version: 3, text: "" } })));
