@@ -6,7 +6,9 @@
   padding: 0;
   list-style: none;
 }
-.estate-map__kinds li {
+.estate-map__kinds label {
+  cursor: pointer;
+  min-height: var(--filter-control-height);
   display: inline-flex;
   align-items: center;
   gap: .375rem;
