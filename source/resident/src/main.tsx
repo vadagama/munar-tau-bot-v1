@@ -30,6 +30,10 @@ interface Page { items: Item[]; next_cursor: string | null }
 
 const requestFavorites = "#requests/favorites";
 
+function isReturnRoute(route: string) {
+  return route === "#publications" || /^#(?:(?:requests|applications|publications)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(route);
+}
+
 function Requests({ lang, route }: { lang: Lang; route: string }) {
   const favoriteId = route.match(/^#requests\/favorites\/([a-f0-9-]{36})$/i)?.[1];
   if (!favoriteId) return <RequestWorkspace lang={lang} route={route} />;
@@ -222,7 +226,7 @@ function App() {
       if (value && (event === "INITIAL_SESSION" || event === "SIGNED_IN")) {
         const target = sessionStorage.getItem("resident-return-route");
         sessionStorage.removeItem("resident-return-route");
-        if (target && /^#(?:(?:requests|applications)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target) && !window.location.hash) {
+        if (target && isReturnRoute(target) && !window.location.hash) {
           window.location.hash = target;
         }
       }
@@ -235,7 +239,7 @@ function App() {
     if (!client) return;
     setRemoved(false);
     const currentRoute = window.location.hash || linkedRoute;
-    if (/^#(?:(?:requests|applications)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(currentRoute)) sessionStorage.setItem("resident-return-route", currentRoute);
+    if (isReturnRoute(currentRoute)) sessionStorage.setItem("resident-return-route", currentRoute);
     const result = await signInWithTelegram(client);
     setError(result.error ?? "");
   }

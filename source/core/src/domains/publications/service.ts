@@ -470,7 +470,7 @@ export async function getPublication(
     const current = archive.find(v => v.published_at);
     if (!current) throw new ApiError("NOT_FOUND");
     return { id: row.id, kind: row.kind, state: "published", title: current.title, body: current.body,
-      version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
+      published_at: current.published_at, version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
       needs_fix: current.needs_fix, financial_versions: archive, can_manage: false, can_approve: false };
   }
   const files = await deps.db.query(
@@ -499,6 +499,7 @@ export async function getPublication(
   return {
     id: row.id,
     title: row.title,
+    published_at: row.published_at,
     body: row.body,
     kind: row.kind,
     state: row.state,

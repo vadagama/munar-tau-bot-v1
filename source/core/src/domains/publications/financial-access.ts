@@ -48,7 +48,10 @@ export async function financialArchive(exec: DbExecutor, actor: Actor, id: strin
   const documents = parts.length ? await exec.query<DocumentRow>("select d.* from document d where id in (select document_id from document_version where id=any($1::uuid[]))", [parts.map(p => p.document_version_id)]) : [];
   const resources = await documentResources(exec, actor, documents);
   const accessByDocument = new Map(documents.map((d, i) => [d.id, resources[i]!]));
-  const versions = parts.length ? await exec.query<{ id: string; document_id: string; state: string; was_published: boolean; attachment_id: string; signed_attachment_id: string | null }>("select id,document_id,state,was_published,attachment_id,signed_attachment_id from document_version where id=any($1::uuid[])", [parts.map(p => p.document_version_id)]) : [];
+  const versions = parts.length ? await exec.query<{ id: string; document_id: string; state: string; was_published: boolean; attachment_id: string; signed_attachment_id: string | null; mime: string | null }>(
+    `select v.id,v.document_id,v.state,v.was_published,v.attachment_id,v.signed_attachment_id,a.mime
+     from document_version v left join attachment a on a.id=coalesce(v.signed_attachment_id,v.attachment_id)
+     where v.id=any($1::uuid[])`, [parts.map(p => p.document_version_id)]) : [];
   return allowed.map(({ row, internal }) => ({
     id: row.id, version: row.version, title: row.title, body: row.body, building_ids: row.building_ids,
     ...(internal ? { obligation_id: row.obligation_id } : {}),
@@ -61,7 +64,7 @@ export async function financialArchive(exec: DbExecutor, actor: Actor, id: strin
       if (!doc || !version || !access || !can(actor, "document.read", access).allow || !documentVersionReadable(actor, access, version)) return [];
       const pinned = jsonValue<{ documents: { id: string; title: string }[] }>(row.package_snapshot).documents.find(d => d.id === version.id);
       return [{ document_id: doc.id, document_version_id: version.id, title: pinned?.title ?? doc.title, code: p.code, disclosed: p.disclosed, state: version.state,
-        attachment_id: version.attachment_id, signed_attachment_id: version.signed_attachment_id }];
+        mime: version.mime, attachment_id: version.attachment_id, signed_attachment_id: version.signed_attachment_id }];
     }),
   }));
 }

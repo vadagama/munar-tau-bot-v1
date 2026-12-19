@@ -1,3 +1,4 @@
+import { ResidentPublications } from "./publications";
 import { ResidentBack, ResidentLink, ResidentSelect, ResidentStartup } from "./presentation";
 import { ResidentCommunityCard } from "./community";
 import { PremisesInvite } from "./premises-invite";
@@ -280,11 +281,12 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const showApplications = status?.access && section === "applications";
   const showRequests = status?.access && section === "requests";
   const showNotices = status?.access && section === "notices";
-  const showCommunity = status?.access && section === "community";
+  const showPublications = status?.access && (section === "publications" || route.startsWith("#community/publications/"));
+  const showCommunity = status?.access && section === "community" && !showPublications;
   const showSettings = status?.access && section === "settings" && !showAccesses;
   const showHelp = status?.access && section === "help";
   const showHome = status?.access && section === "";
-  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showCommunity && !showSettings && !showHelp && !showAccesses;
+  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showPublications && !showCommunity && !showSettings && !showHelp && !showAccesses;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -293,12 +295,13 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     : null;
   return <>
     {header}
-    {status?.access && <ResidentNav lang={lang} disabled={busy} noticeCount={notices.unread} active={section === "community" ? "notices" : section === "help" && route === "#help" ? "" : ["premises", "settings", "registration-form", "help"].includes(section) ? "profile" : section} />}
+    {status?.access && <ResidentNav lang={lang} disabled={busy} noticeCount={notices.unread} active={section === "publications" ? "" : section === "community" ? "notices" : section === "help" && route === "#help" ? "" : ["premises", "settings", "registration-form", "help"].includes(section) ? "profile" : section} />}
     {showHome && <ResidentHome lang={lang} name={registration?.full_name} />}
     {showRequests && requests}
     {showApplications && applications}
     {showPremises && <ResidentPremises lang={lang} />}
     {showNotices && <ResidentNotices lang={lang} feed={notices} />}
+    {showPublications && <ResidentPublications key={route} route={route} lang={lang} />}
     {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
     {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
     {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
