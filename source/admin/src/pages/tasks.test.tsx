@@ -584,14 +584,13 @@ it.each(["", "  Нужно выполнить  "])("скрывает пусты�
  const card = { ...task, instruction, reports: [], state: "in_progress" };
  vi.mocked(apiFetch).mockImplementation(async path => {
    if (path === "/v1/tasks") return { items: [card] };
-   if (path === "/v1/documents/obligations?task_id=t") return { items: [] };
    return card;
  });
  render(<MemoryRouter><TasksPage /></MemoryRouter>);
  fireEvent.click(await screen.findByRole("button", { name: "ЗД-1" }));
  const dialog = within(await screen.findByRole("dialog"));
  await waitFor(() => {
-   expect(apiFetch).toHaveBeenCalledWith("/v1/documents/obligations?task_id=t");
+   expect(apiFetch).not.toHaveBeenCalledWith("/v1/documents/obligations?task_id=t");
    expect(dialog.queryByLabelText("Загрузка комплекта документов")).not.toBeInTheDocument();
  });
  for (const name of ["Инструкция", "Комплект документов", "Отчёты"]) {
@@ -600,20 +599,6 @@ it.each(["", "  Нужно выполнить  "])("скрывает пусты�
  expect(dialog.getByRole("button", { name: "Отправить отчёт" })).toBeInTheDocument();
 });
 
-it("показывает предупреждение, если для приёмки требуется акт без обязательства", async () => {
- const card = { ...task, document_required: true };
- vi.mocked(apiFetch).mockImplementation(async path => {
-   if (path === "/v1/tasks") return { items: [card] };
-   if (path === "/v1/documents/obligations?task_id=t") return { items: [] };
-   return card;
- });
- render(<MemoryRouter><TasksPage /></MemoryRouter>);
- fireEvent.click(await screen.findByRole("button", { name: "ЗД-1" }));
- const documents = within(await screen.findByRole("region", { name: "Комплект документов" }));
- expect(documents.getByText(/Приёмка заблокирована/)).toBeInTheDocument();
- expect(documents.getByRole("link", { name: "Перейти к документам и обязанностям" })).toHaveAttribute("href", "/documents");
- expect(screen.getByRole("region", { name: "Информация о задании" })).toHaveTextContent("Проверить герметичность");
-});
 
 it("выполняемое задание можно приостановить, указав причину и следующее действие одним текстом", async () => {
  const card = { ...task, state: "in_progress", can_manage: true };

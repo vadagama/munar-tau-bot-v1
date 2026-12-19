@@ -10,7 +10,7 @@ export type ActionKey =
   | "report.requests" | "report.tasks" | "report.incidents" | "report.payments" | "report.export" | "report.configure"
   | "initiative.attach" | "initiative.use" | "initiative.create" | "initiative.read" | "initiative.manage" | "initiative.support" | "initiative.comment" | "initiative.moderate"
   | "poll.use" | "poll.read" | "poll.manage" | "poll.answer" | "poll.results"
-  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage" | "document.obligations"
+  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage"
   | "staff.read" | "staff.edit"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
   | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
@@ -93,7 +93,6 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "poll.answer": { privileged: false },
   "poll.results": { privileged: false },
   "document.use": { privileged: false },
-  "document.obligations": { privileged: false },
   "document.read": { privileged: false },
   "document.prepare": { privileged: false },
   "document.review": { privileged: false },

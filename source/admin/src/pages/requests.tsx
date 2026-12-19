@@ -15,7 +15,6 @@ import { REQUEST_ACTION_ICONS } from "./request-action-icons";
 import { ClarificationQuestionField } from "./clarification-question-field";
 import { RequestMilestones } from "./request-milestones";
 import { RequestResultReport } from "./request-result-report";
-import { DocumentObligationSummary } from "./document-obligation-summary";
 import { PageLayout } from "../components/page-layout";
 import { requestOverdue, requestOverdueDetails } from "./request-overdue";
 import { formatDateTime } from "../lib/format-date";
@@ -744,7 +743,6 @@ export function RequestsPage() {
               <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} onReviewSaved={refresh} />
             </RequestInformation>
 
-            {staff && <DocumentObligationSummary kind="request" id={String(card.id)} />}
             {!cardEditing && conversation.section}
             {manage && ((card.delivery_failures as Row[] | undefined)?.length ?? 0) > 0 && (
               <Button danger href="/notifications/failures">Открыть журнал доставки</Button>

@@ -71,13 +71,13 @@ it("передача ответа не пропускает обязательн
   await expect(requestResultSnapshot(exec, "request", true, true)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 });
 
-it("вопрос без заданий всё равно требует готового документального обязательства", async () => {
+it("вопрос без заданий завершается при старом незакрытом обязательстве", async () => {
   const exec: DbExecutor = { async query<T>(sql: string) {
     if (sql.includes("for update of o")) return [{ id: "obligation", kind: "act", document_id: null }] as T[];
     if (sql.includes("from task t")) throw new Error("Вопрос не требует заданий");
     return [];
   } };
-  await expect(requestResultSnapshot(exec, "request", false)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  await expect(requestResultSnapshot(exec, "request", false)).resolves.toMatchObject({ document_versions: [] });
 });
 
 it("пустой комплект вопроса не требует отчёта исполнителя", async () => {

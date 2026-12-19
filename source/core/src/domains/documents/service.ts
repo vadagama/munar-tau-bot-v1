@@ -37,7 +37,8 @@ export async function actorForPerson(exec: DbExecutor, personId: string, isTest:
 }
 
 export async function createDocument(deps: RegistryDeps, actor: Actor, input: Row, key: unknown) {
-  const data = documentInput(input), reason = content(input.reason, "причину");
+  const data = documentInput({ parties: "ОСИ", prepared_by: actor.person.id, reviewer_id: actor.person.id, ...input });
+  const reason = content(input.reason ?? "Создание документа", "причину");
   return deps.db.transaction(exec => idempotent(exec, actor, "document.create", key, input, async () => {
     let sourceScope: string[] | null = null;
     if (data.task_id) sourceScope = (await requireTask(exec, actor, data.task_id)).building_ids;
@@ -56,6 +57,31 @@ export async function createDocument(deps: RegistryDeps, actor: Actor, input: Ro
       [data.title, data.kind, data.audience, data.document_number, data.document_date, data.parties, data.request_id, data.task_id, data.prepared_by, data.reviewer_id, actor.person.id, actor.person.isTest]);
     for (const id of data.building_ids) await exec.query("insert into document_scope(document_id,building_id) values($1,$2)", [row!.id, id]);
     await requireDocument(exec, actor, row!.id, "document.prepare");
+    if (input.reviewer_id === undefined) {
+      const profiles = await exec.query<{ id: string }>(
+        `select distinct on (p.person_id) p.id,p.person_id from profile p
+         join person u on u.id=p.person_id join staff_assignment a on a.person_id=u.id
+         where p.archived_at is null and p.is_test=$1 and u.is_test=$1 and u.status='active'
+         and a.status='active' and a.role in ('chairman','administrator','deputy','doc_reviewer')
+         and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
+         order by p.person_id,p.id`, [row!.is_test]);
+      const repo = new SqlAdminRepo();
+      let reviewerId: string | undefined;
+      for (const profile of profiles) {
+        const record = await repo.getProfile(exec, profile.id);
+        if (!record) continue;
+        const candidate = await buildActorForProfile(repo, exec, record, new Date());
+        const resource = await documentResource(exec, candidate, { ...row!, reviewer_id: candidate.person.id });
+        if (can(candidate, "document.review", resource).allow) {
+          reviewerId = candidate.person.id;
+          if (reviewerId !== data.prepared_by) break;
+        }
+      }
+      if (!reviewerId) invalid("Нет действующего сотрудника с правом проверки этого документа");
+      data.reviewer_id = reviewerId;
+      row!.reviewer_id = reviewerId;
+      await exec.query("update document set reviewer_id=$2 where id=$1", [row!.id, reviewerId]);
+    }
     for (const [personId, action] of [[data.prepared_by, "document.prepare"], [data.reviewer_id, "document.review"]] as const) {
       const candidate = await actorForPerson(exec, personId, row!.is_test);
       if (!can(candidate, action, await documentResource(exec, candidate, row!)).allow) invalid("Подготовитель или проверяющий не имеет полномочий на этот документ");
@@ -105,7 +131,6 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
       "update document_version set state=$2,reviewed_by=case when $3 then reviewed_by else $4 end,reviewed_at=case when $3 then reviewed_at else now() end,review_comment=$5 where id=$1 returning *",
       [version.id, state, preparing, actor.person.id, reason]);
     await log(deps, exec, actor, row, action, reason, version.id);
-    if (action === "needs_fix") await exec.query("update document_obligation set completed_at=null,reminded_at=null,escalated_at=null,version=version+1 where document_version_id=$1", [version.id]);
     const labels: Record<string, [string, string]> = {
       on_review: ["На проверке", "Тексеруде"], approved: ["Проверен", "Тексерілді"],
       returned: ["Возвращён", "Қайтарылды"], needs_fix: ["Требует исправления", "Түзету қажет"],
@@ -149,8 +174,19 @@ export async function getDocument(deps: RegistryDeps, actor: Actor, id: string) 
 export async function listDocuments(deps: RegistryDeps, actor: Actor, offset = 0, limit = 50) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid("Некорректная страница");
   // Пагинация после PDP: количество и границы страниц не раскрывают скрытые документы.
-  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 order by created_at desc,id", [actor.person.isTest]);
+  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 and deleted_at is null order by created_at desc,id", [actor.person.isTest]);
   const resources = await documentResources(deps.db, actor, rows);
-  const allowed = rows.filter((_, i) => can(actor, "document.read", resources[i]).allow);
-  return { items: allowed.slice(offset, offset + limit).map(r => ({ id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+  const allowed = rows.flatMap((row, i) => can(actor, "document.read", resources[i]).allow
+    ? [{ ...row, can_delete: can(actor, "document.manage", resources[i]).allow }] : []);
+  return { items: allowed.slice(offset, offset + limit).map(r => ({ can_delete: r.can_delete, id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+}
+
+export async function deleteDocument(deps: RegistryDeps, actor: Actor, id: string, input: Row, key: unknown) {
+  return deps.db.transaction(exec => idempotent(exec, actor, `document.delete:${id}`, key, input, async () => {
+    const row = await requireDocument(exec, actor, id, "document.manage", true);
+    checkVersion(row.version, input.expected_version);
+    await exec.query("update document set deleted_at=now() where id=$1", [id]);
+    await log(deps, exec, actor, row, "deleted", "Удаление документа");
+    return { id };
+  }));
 }

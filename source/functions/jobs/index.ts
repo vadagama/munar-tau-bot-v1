@@ -6,7 +6,6 @@ import { reconcileInitiativeSupport } from "../../core/src/domains/initiatives/r
 import { reconcileOpenPolls } from "../../core/src/domains/polls/reconcile.ts";
 import { closeDuePolls } from "../../core/src/domains/polls/jobs.ts";
 import { publishScheduled } from "../../core/src/domains/publications/jobs.ts";
-import { sweepDocumentObligations } from "../../core/src/domains/documents/jobs.ts";
 import { reopenFinancialObligations, sweepFinancialObligations } from "../../core/src/domains/publications/financial-jobs.ts";
 import { sweepEmergencies } from "../../core/src/domains/incidents/jobs.ts";
 import { fanoutBroadcasts } from "../../core/src/domains/incidents/broadcast.ts";
@@ -262,7 +261,6 @@ export async function handle(
           (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
           (await captureReportKpi(actual.db,backgroundDeadline)) +
           (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
-          (await sweepDocumentObligations(actual,backgroundDeadline)) +
           (await reopenFinancialObligations(actual,backgroundDeadline)) +
           (await sweepFinancialObligations(actual,backgroundDeadline)) +
           (await publishScheduled(actual,backgroundDeadline)) +

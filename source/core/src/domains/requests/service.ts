@@ -894,8 +894,7 @@ export async function transitionRequestInTransaction(
         if (
           !Array.isArray(saved) ||
           JSON.stringify([...saved].sort()) !==
-            JSON.stringify([...workSnapshot.task_report_ids].sort()) ||
-          canonical(savedPayload?.document_versions ?? []) !== canonical(workSnapshot.document_versions)
+            JSON.stringify([...workSnapshot.task_report_ids].sort())
         ) {
           throw new ApiError(
             "CONCURRENT_MODIFICATION",

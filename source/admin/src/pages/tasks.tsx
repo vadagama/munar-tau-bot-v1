@@ -8,7 +8,6 @@ import { DeadlineInput } from "../components/deadline-input";
 import { ProcessOverview, ProcessActions } from "../components/process-card";
 import { taskGuidance, processActionHint } from "../components/process-guidance";
 import { DetailSection } from "../components/detail-section";
-import { DocumentObligationSummary } from "./document-obligation-summary";
 import { ConfigurableTable } from "../components/configurable-table";
 import type { TableColumnsType } from "../interactive-ui";
 import { taskAssigneeOptions } from "./task-assignees";
@@ -606,7 +605,6 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               log={card.log ?? []} reports={reports}
               reviewActions={card.state === "on_review" ? taskActions : undefined} />
           </DetailSection>
-          {roles.some(r => r !== "tech_admin") && <DocumentObligationSummary kind="task" id={String(card.id)} actRequired={card.document_required === true} />}
           <TaskProblems task={card} onSaved={() => open(card.id, true)} />
           {linkedRequestId && !linkedRequest && <DetailSection title="Переписка">Загрузка переписки…</DetailSection>}
           {linkedRequest?.error && <DetailSection title="Переписка">

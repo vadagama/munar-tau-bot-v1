@@ -1,5 +1,6 @@
 import { sortBuildingOptions } from "../lib/building-options";
-import { FolderOpen } from "lucide-react";
+import { Popconfirm } from "../interactive-ui";
+import { Trash2 } from "lucide-react";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +16,6 @@ import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
-import { DocumentObligations } from "./document-obligations";
 type Row = Record<string, unknown>;
 interface Version extends Row { id: string; version: number; state: string; attachment_id: string; signed_attachment_id?: string }
 interface Card extends Row { id: string; title: string; version: number; versions: Version[]; history: Row[]; can_prepare: boolean; can_review: boolean; can_manage: boolean }
@@ -31,11 +31,14 @@ export function DocumentsPage() {
   const manager = roles.some(r => ["chairman", "administrator", "deputy"].includes(r));
   const [rows, setRows] = useState<Row[]>([]), [card, setCard] = useState<Card | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [action, setAction] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Version | null>(null), [buildings, setBuildings] = useState<Row[]>([]), [people, setPeople] = useState<Row[]>([]);
-  const [requests, setRequests] = useState<Row[]>([]), [tasks, setTasks] = useState<Row[]>([]);
+  const [selected, setSelected] = useState<Version | null>(null), [buildings, setBuildings] = useState<Row[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null), [signed, setSigned] = useState<File | null>(null);
   const [form] = Form.useForm(), key = useRef(crypto.randomUUID()), generation = useRef(0), staged = useRef<{ main?: string; signed?: string }>({});
+  const selectedKind = Form.useWatch("kind", form);
+  const todayInAlmaty = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Almaty" }).format(new Date());
+  const [year, month, day] = todayInAlmaty().split("-");
+  const numberPrefix = String(selectedKind ?? "act").replaceAll("_", "-") + "-" + year!.slice(-2) + day + month;
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Не удалось выполнить действие");
   async function load(offset = 0, count = 1) {
     const current = ++generation.current; setBusy(true); setError(null);
@@ -63,11 +66,12 @@ export function DocumentsPage() {
   async function begin(next: string, v: Version | null = null) {
     setAction(next); setSelected(v); setError(null); form.resetFields(); key.current = crypto.randomUUID(); staged.current = {}; setFile(null); setSigned(null);
     if (next !== "create") return;
+    form.setFieldsValue({ kind: "act", audience: "staff", building_ids: [],
+      document_date: todayInAlmaty() });
     setBusy(true);
     try {
-      const [b, p, r, t] = await Promise.all([apiFetch<{ items: Row[] }>("/v1/registry/building-options"), apiFetch<{ items: Row[] }>("/v1/documents/candidates"), apiFetch<{ items: Row[] }>("/v1/requests"), apiFetch<{ items: Row[] }>("/v1/tasks")]);
-      setBuildings(b.items); setPeople(p.items); setRequests(r.items); setTasks(t.items);
-      form.setFieldsValue({ kind: "act", audience: "staff", building_ids: [], parties: "ОСИ" });
+      const b = await apiFetch<{ items: Row[] }>("/v1/registry/building-options");
+      setBuildings(b.items);
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
   async function stage(f: File, field: "main" | "signed") {
@@ -108,6 +112,14 @@ export function DocumentsPage() {
       } else fail(e);
     } finally { setBusy(false); }
   }
+  async function remove(row: Row) {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/v1/documents/${row.id}/delete`, { method: "POST", body: { expected_version: row.version }, idempotencyKey: crypto.randomUUID() });
+      await load(0, rows.length);
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
   async function download(id: string) {
     setBusy(true); setError(null);
     try { const result = await apiFetch<{ url: string }>(`/v1/files/${id}/url`); window.open(result.url, "_blank", "noopener,noreferrer"); }
@@ -116,16 +128,18 @@ export function DocumentsPage() {
   const close = () => { setCard(null); setAction(null); void load(); };
   return <PageLayout title="Документы" actions={<Space wrap>{manager && <Button type="primary" onClick={() => void begin("create")} disabled={busy}>Новый документ</Button>}</Space>}>
     {error && !card && !action && <Alert type="error" showIcon message={error} />}
-    <ConfigurableTable onMobileRowClick={busy ? undefined : r => void open(String(r.id))} rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !action ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
-      { title: "Название", dataIndex: "title" }, { title: "Тип", dataIndex: "kind", render: (v: string) => kinds[v] ?? v },
+    <ConfigurableTable rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !action ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
+      { title: "Название", dataIndex: "title", render: (title, r) => <Button type="link" onClick={() => void open(String(r.id))} disabled={busy}>{String(title)}</Button> }, { title: "Тип", dataIndex: "kind", render: (v: string) => kinds[v] ?? v },
       { title: "Дата", dataIndex: "document_date", render: (v: string) => v ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(v)) : "—" },
-      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => <RowActionButton label="Открыть" icon={FolderOpen} onClick={() => void open(String(r.id))} disabled={busy} /> },
+      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => r.can_delete === true && (
+        <Popconfirm title={`Удалить документ «${r.title}»?`} okText="Удалить" cancelText="Отмена" okButtonProps={{ danger: true }} onConfirm={() => void remove(r)}>
+          <RowActionButton label={`Удалить документ «${r.title}»`} icon={Trash2} danger disabled={busy} />
+        </Popconfirm>) },
     ]} />
-    {roles.some(r => r !== "tech_admin") && <DetailSection title="Документальные обязательства"><DocumentObligations manager={manager} /></DetailSection>}
     <CardDrawer open={!!card || action === "create"} title={card?.title ?? "Новый документ"} onClose={close} closeDisabled={busy}>
       {error && !action && <Alert type="error" showIcon message={error} />}
       {card && <>
-        <DetailSection title="Карточка документа"><Typography.Paragraph>Аудитория: {audiences[String(card.audience)]}. Стороны: {String(card.parties ?? "—")}</Typography.Paragraph><Typography.Paragraph>Telegram-подтверждение не является подписанием юридического акта.</Typography.Paragraph>
+        <DetailSection title="Карточка документа">{!!card.document_number && <Typography.Paragraph>Номер документа: {String(card.document_number)}</Typography.Paragraph>}<Typography.Paragraph>Аудитория: {audiences[String(card.audience)]}. Стороны: {String(card.parties ?? "—")}</Typography.Paragraph><Typography.Paragraph>Telegram-подтверждение не является подписанием юридического акта.</Typography.Paragraph>
           {card.can_prepare && <Button onClick={() => void begin("version")} disabled={busy}>Новая версия</Button>}
         </DetailSection>
         <DetailSection title="Версии"><List dataSource={card.versions} locale={{ emptyText: "Версий пока нет" }} renderItem={v => <List.Item><Space direction="vertical" style={{ width: "100%" }}>
@@ -144,24 +158,19 @@ export function DocumentsPage() {
       <ActionPanel open={!!action} title={names[action ?? ""] ?? "Документ"} busy={busy} error={error} form={form} onCancel={() => { setAction(null); setError(null); }} onOk={() => void submit()} okText="Сохранить">
         <Form layout="vertical" form={form}>
           {action === "create" && <>
+            <Form.Item label="Номер документа"><Input aria-label="Номер документа" readOnly value={numberPrefix + "-…"} title="Порядковый номер присваивается при сохранении" /></Form.Item>
+            <Form.Item label="Дата документа" name="document_date" rules={required}><CalendarInput /></Form.Item>
             <Form.Item label="Название" name="title" rules={required}><Input maxLength={10000} /></Form.Item>
             <Form.Item label="Тип документа" name="kind" rules={required}><Select options={options(kinds)} /></Form.Item>
             <Form.Item label="Аудитория" name="audience" rules={required}><Select options={options(audiences).filter(o => o.value !== "service")} /></Form.Item>
             <Form.Item label="Дома" name="building_ids"><Select mode="multiple" options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name || b.code })))} /></Form.Item>
-            <Form.Item label="Номер документа" name="document_number"><Input /></Form.Item>
-            <Form.Item label="Дата документа" name="document_date" rules={required}><CalendarInput /></Form.Item>
-            <Form.Item label="Стороны" name="parties" rules={required}><Input /></Form.Item>
-            <Form.Item label="Подготовитель" name="prepared_by" rules={required}><Select showSearch optionFilterProp="label" options={people.map(p => ({ value: p.id, label: String(p.full_name) }))} /></Form.Item>
-            <Form.Item label="Проверяющий" name="reviewer_id" rules={required}><Select showSearch optionFilterProp="label" options={people.filter(p => (p.roles as string[]).some(r => ["chairman", "administrator", "deputy", "doc_reviewer"].includes(r))).map(p => ({ value: p.id, label: String(p.full_name) }))} /></Form.Item>
-            <Form.Item label="Обращение" name="request_id"><Select allowClear showSearch optionFilterProp="label" options={requests.map(r => ({ value: r.id, label: `${r.number}: ${r.title ?? "Обращение"}` }))} /></Form.Item>
-            <Form.Item label="Задание (вместо обращения)" name="task_id"><Select allowClear showSearch optionFilterProp="label" options={tasks.map(t => ({ value: t.id, label: `${t.number}: ${t.title ?? "Задание"}` }))} /></Form.Item>
           </>}
           {action === "version" && <>
             <Form.Item label="Файл новой версии" required><Input type="file" aria-label="Файл новой версии" onChange={e => { setFile(e.target.files?.[0] ?? null); delete staged.current.main; }} /></Form.Item>
             <Form.Item label="Подписанный вне системы экземпляр"><Input type="file" aria-label="Подписанный экземпляр" onChange={e => { setSigned(e.target.files?.[0] ?? null); delete staged.current.signed; }} /></Form.Item>
             {signed && <><Form.Item label="Способ проверки подписи" name="signature_method" rules={required}><Input /></Form.Item><Form.Item label="Основание проверки подписи" name="signature_basis" rules={required}><Input /></Form.Item></>}
           </>}
-          <Form.Item label="Причина / основание" name="reason" rules={required}><Input.TextArea rows={3} maxLength={10000} /></Form.Item>
+          {action !== "create" && <Form.Item label="Причина / основание" name="reason" rules={required}><Input.TextArea rows={3} maxLength={10000} /></Form.Item>}
         </Form>
       </ActionPanel>
     </CardDrawer>

@@ -136,7 +136,7 @@ describeWithDb("VS-4 ADR-006 персональная приёмка", (getDb) =
     },
     240000,
   );
-  it("обязательный акт блокирует результат до документного контура", async () => {
+  it("старый признак обязательного акта допускает передачу результата", async () => {
     const { deps, admin, worker, request } = await setupTasks(getDb());
     await getDb().query("update request set state='in_work' where id=$1", [
       request.id,
@@ -155,9 +155,6 @@ describeWithDb("VS-4 ADR-006 персональная приёмка", (getDb) =
         expected_version: request.version,
         payload: { confirmation_payload: { summary: "Готово" } },
       }),
-    ).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      message: expect.stringContaining("акт"),
-    });
+    ).resolves.toMatchObject({ state: "awaiting_confirmation" });
   });
 });

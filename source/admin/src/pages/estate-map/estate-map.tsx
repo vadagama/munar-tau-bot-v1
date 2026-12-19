@@ -142,7 +142,7 @@ export function EstateMapPage() {
           const offset = { barriers: -30, parking: -30, storage: 0, commercial: 30 }[marker.layer];
           const isBarrier = marker.layer === "barriers";
           return <g key={marker.layer + ":" + marker.x + ":" + marker.y} role="img" aria-label={label}
-            transform={`translate(${marker.x + (isBarrier ? 0 : offset)},${marker.y + (isBarrier ? 0 : 36)})`}>
+            transform={`translate(${marker.x + (isBarrier ? 0 : offset)},${marker.y + (isBarrier ? 0 : 36)}) scale(${isBarrier ? 2 : 1})`}>
             <title>{label}</title>
             <circle r="15" fill="var(--card)" stroke="var(--primary)" strokeWidth="2" />
             <kind.icon x="-10" y="-10" width="20" height="20" color="var(--primary)" aria-hidden />

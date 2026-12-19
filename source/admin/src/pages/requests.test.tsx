@@ -696,21 +696,6 @@ it("держит просрочку над формой действия и во
   expect(dialog.queryByRole("region", { name: "Комплект документов" })).not.toBeInTheDocument();
 });
 
-it("показывает комплект документов с назначенными обязательствами", async () => {
-  setup(true);
-  testIdentity.roles = ["administrator"];
-  const original = vi.mocked(apiFetch).getMockImplementation()!;
-  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
-    if (path === "/v1/documents/obligations?request_id=r") {
-      return { items: [{ basis: "Акт выполненных работ", phase: "before_acceptance", prepared_name: "Исполнитель", due_at: "2099-01-01T10:00:00Z" }] };
-    }
-    return original(path, options);
-  });
-  render(<MemoryRouter><RequestsPage /></MemoryRouter>);
-  fireEvent.click(await findButton("З-26-00001"));
-  const documents = await screen.findByRole("region", { name: "Комплект документов" });
-  expect(within(documents).getByText("Акт выполненных работ")).toBeInTheDocument();
-});
 
 it("итоговый ответ — главное действие обращения в работе с открытым заданием", async () => {
   const row = setup(true);
