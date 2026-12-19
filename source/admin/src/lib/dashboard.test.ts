@@ -2,19 +2,41 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError, apiFetch } from "./api";
 import { analyticsLink, moveWidget, parseDashboardPreferences, useDashboardResource } from "./dashboard";
+import { PAGE_REFRESH_EVENT } from "./use-page-refresh";
 
 vi.mock("./api", async importOriginal => ({
   ...await importOriginal<typeof import("./api")>(),
   apiFetch: vi.fn(),
 }));
+const actor = vi.hoisted(() => ({ session: "session-1" }));
 vi.mock("./identity", () => ({
   useCabinetIdentity: () => ({
-    identity: { me: { profile: { id: "profile" }, person: { id: "person", is_test: false } } },
+    identity: { me: { profile: { id: "profile" }, person: { id: "person", is_test: false }, session: { id: actor.session } } },
     roles: [],
   }),
 }));
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks(); actor.session = "session-1"; });
+
+it("reuses a fresh response after reopening the dashboard and fetches again on deliberate refresh or a new session", async () => {
+  actor.session = "reopened";
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.mocked(apiFetch).mockResolvedValueOnce("first").mockResolvedValueOnce("refreshed").mockResolvedValueOnce("new session");
+  const mount = () => renderHook(() => useDashboardResource<string>("/v1/dashboard"));
+  const first = mount();
+  await waitFor(() => expect(first.result.current.data).toBe("first"));
+  first.unmount();
+  const reopened = mount();
+  await waitFor(() => expect(reopened.result.current.data).toBe("first"));
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  await act(async () => window.dispatchEvent(new Event(PAGE_REFRESH_EVENT)));
+  expect(reopened.result.current.data).toBe("refreshed");
+  actor.session = "new-session";
+  reopened.rerender();
+  await waitFor(() => expect(reopened.result.current.data).toBe("new session"));
+  expect(apiFetch).toHaveBeenCalledTimes(3);
+});
 
 it("shares concurrent reads and retains loaded widgets during a rate limit", async () => {
   const dashboard = { widgets: [] };

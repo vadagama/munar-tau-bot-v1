@@ -22,7 +22,7 @@ import { Modal, Popconfirm } from "../interactive-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 
 type Row = Record<string, unknown>;
@@ -242,6 +242,7 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<Row | null | undefined>(undefined),
     [saving, setSaving] = useState(false),
     [deleting, setDeleting] = useState<string | null>(null),
@@ -375,8 +376,12 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
       setBuildings(b.items);
       setPremises(availablePremises);
       setPersons(n?.items ?? data.items);
+      setLoadFailed(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка загрузки");
+      setLoadFailed(true);
+      setError(e instanceof ApiClientError && e.status === 429
+        ? "Слишком много запросов к кабинету. Реестр обновится автоматически."
+        : e instanceof Error ? e.message : "Ошибка загрузки");
     } finally {
       setBusy(false);
     }
@@ -636,7 +641,8 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
         </div>}
         scroll={{ x: users === "residents" ? 1500 : 900 }}
         batchSize={20}
-        locale={{ emptyText: rows.length ? "По выбранным условиям ничего не найдено" : "Записей пока нет" }}
+        locale={{ emptyText: rows.length ? "По выбранным условиям ничего не найдено"
+          : loadFailed ? "Не удалось загрузить записи" : "Записей пока нет" }}
       />
       {deleteBuilding && (
         <DeleteBuildingModal
