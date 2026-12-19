@@ -44,27 +44,44 @@ export function useDashboardIdentity() {
   return { identity, key: me ? `${me.profile.id}:${me.person.id}:${me.person.is_test}:${me.emulation?.session_id ?? "real"}:${roles.slice().sort().join(",")}` : "" };
 }
 
-// Графики одного периода используют общий HTTP-запрос в рамках текущей персоны.
-const pendingDashboardRequests = new Map<string, Promise<unknown>>();
-function fetchDashboardResource<T>(key: string, path: string): Promise<T> {
-  const pending = pendingDashboardRequests.get(key);
-  if (pending) return pending as Promise<T>;
-  const request = apiFetch<T>(path).finally(() => pendingDashboardRequests.delete(key));
-  pendingDashboardRequests.set(key, request);
-  return request;
+// Короткие переходы между страницами и вкладками не перечитывают все графики.
+const dashboardReads = new Map<string, { request: Promise<unknown>; expiresAt: number }>();
+const DASHBOARD_FRESH_MS = 30_000;
+
+function fetchDashboardResource<T>(key: string, path: string, force: boolean): Promise<T> {
+  const now = Date.now();
+  for (const [entryKey, entry] of dashboardReads) {
+    if (entry.expiresAt <= now) dashboardReads.delete(entryKey);
+  }
+  const existing = dashboardReads.get(key);
+  if (existing && (!force || existing.expiresAt === Infinity)) return existing.request as Promise<T>;
+  const entry = {
+    request: apiFetch<T>(path).then(data => {
+      entry.expiresAt = Date.now() + DASHBOARD_FRESH_MS;
+      return data;
+    }, error => {
+      if (error instanceof ApiClientError && error.status === 429) entry.expiresAt = Date.now() + DASHBOARD_FRESH_MS;
+      else dashboardReads.delete(key);
+      throw error;
+    }),
+    expiresAt: Infinity,
+  };
+  dashboardReads.set(key, entry);
+  return entry.request;
 }
 
 /** Keys are checked during render as well as resolution: never paint another actor's snapshot. */
 export function useDashboardResource<T>(path: string | null) {
-  const { key } = useDashboardIdentity();
-  const resourceKey = `${key}:${path}`;
+  const { identity, key } = useDashboardIdentity();
+  const me = identity?.me;
+  const resourceKey = JSON.stringify([key, me?.session?.id, me?.assignments, path]);
   const generation = useRef(0);
   const [snapshot, setSnapshot] = useState<{ key: string; data?: T; error?: string }>({ key: "" });
-  const load = async () => {
+  const load = async (force = false) => {
     const current = ++generation.current;
     if (!key || !path) return;
     try {
-      const data = await fetchDashboardResource<T>(resourceKey, path);
+      const data = await fetchDashboardResource<T>(resourceKey, path, force);
       if (current === generation.current) setSnapshot({ key: resourceKey, data });
     } catch (e) {
       if (current !== generation.current) return;
@@ -77,9 +94,10 @@ export function useDashboardResource<T>(path: string | null) {
     }
   };
   useEffect(() => { void load(); return () => { generation.current++; }; }, [resourceKey]);
-  usePageRefresh(load, !!key && !!path);
+  const reload = () => load(true);
+  usePageRefresh(() => load(), !!key && !!path, reload);
   const current = snapshot.key === resourceKey ? snapshot : undefined;
-  return { data: current?.data, error: current?.error, loading: !!path && !!key && !current, reload: load };
+  return { data: current?.data, error: current?.error, loading: !!path && !!key && !current, reload };
 }
 export const dashboardPeriodOptions: { value: DashboardPeriod; label: string }[] = [
   { value: "day", label: "День" },
