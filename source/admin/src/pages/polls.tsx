@@ -89,11 +89,13 @@ export function PollsPage(){
     options={Object.entries(pollStates).map(([value,label])=>({value,label}))} onChange={value=>{setState(value);}}/>}>
 
     {error&&<Alert role="alert" type="error" showIcon message={error}/>}
-    {!loading&&!error&&!rows.length?<Empty description="Опросов пока нет"/>:<ConfigurableTable onMobileRowClick={row => void open(row.id)} rowKey="id" loading={loading} dataSource={rows} onLoadMore={nextOffset !== null && !drawer ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} mobileRender={row => <div className="mobile-summary"><Button type="link" onClick={() => void open(row.id)}>{row.question}</Button><div><Tag>{pollStates[row.state]}</Tag></div><div>Автор опроса: {row.author_name || "—"}</div>
+    {!loading&&!error&&!rows.length?<Empty description="Опросов пока нет"/>:<ConfigurableTable onMobileRowClick={row => void open(row.id)} rowKey="id" loading={loading} dataSource={rows} onLoadMore={nextOffset !== null && !drawer ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} mobileRender={row => <div className="mobile-summary"><Button type="link" onClick={() => void open(row.id)}>{row.question}</Button><div><Tag>{pollStates[row.state]}</Tag></div><div>Количество ответов: {row.answer_count ?? "—"}</div>
+        <div>Автор опроса: {row.author_name || "—"}</div>
         <div>Время публикации, Алматы: {pollDate(row.opened_at)}</div>
         <Typography.Text type="secondary">Окончание, Алматы: {pollDate(row.closes_at)}</Typography.Text></div>} scroll={{x:900}} columns={[
       {key:"question",title:"Вопрос",dataIndex:"question",render:(_value:string,row:PollListItem)=><Button type="link" onClick={()=>void open(row.id)}>{row.question}</Button>},
       {key:"state",title:"Состояние",dataIndex:"state",render:(value:PollView["state"])=><Tag>{pollStates[value]}</Tag>},
+      {key:"answer_count",title:"Количество ответов",dataIndex:"answer_count",render:(count?:number|null)=>count ?? "—"},
       {key:"author_name",title:"Автор опроса",dataIndex:"author_name",render:(name?:string)=>name || "—"},
       {key:"opened_at",title:"Время публикации, Алматы",dataIndex:"opened_at",render:pollDate},
       {key:"closes_at",title:"Окончание, Алматы",dataIndex:"closes_at",render:pollDate},
