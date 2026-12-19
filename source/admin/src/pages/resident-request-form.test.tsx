@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { hasRequiredRequestFields, requestKinds, ResidentRequestForm } from "../../../resident/src/request-view";
+import { hasRequiredRequestFields, requestKinds, ResidentRequestDetail, ResidentRequestForm } from "../../../resident/src/request-view";
 
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ premises: [] }) }));
 afterEach(cleanup);
@@ -32,4 +32,75 @@ it("проверяет обязательные поля одинаково дл
     setKind={vi.fn()} setLocation={vi.fn()} setDescription={vi.fn()}
     onChange={vi.fn()} onCancel={vi.fn()} onSubmit={vi.fn()} />);
   expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
+});
+
+it("показывает исходные материалы в описании и сохраняет повторный текст в ответе", async () => {
+  const { apiFetch } = await import("../lib/api");
+  const initial = { id: "first", text: "Нет тепла", channel: "resident", author_person_id: "author", created_at: "2026-12-14T12:00:00Z" };
+  const file = { owner_type: "message", status: "complete", mime: "application/pdf" };
+  vi.mocked(apiFetch).mockResolvedValueOnce({
+    id: "req", state: "in_work", number: "З-26-00036", created_by: "author", description: initial.text,
+    created_at: "2026-12-13T11:00:00Z", open_at: initial.created_at,
+    messages: [initial, { ...initial, id: "reply", created_at: "2026-12-14T12:10:00Z" }],
+    attachments: [{ ...file, id: "1", owner_id: initial.id, filename: "first.pdf" },
+      { ...file, id: "2", owner_id: "reply", filename: "reply.pdf" }],
+  }).mockResolvedValueOnce({ items: [] });
+  render(<ResidentRequestDetail id="req" lang="ru" />);
+  const description = (await screen.findByText("Описание")).parentElement!;
+  const thread = screen.getByText("Переписка").parentElement!;
+  expect(description).toHaveTextContent("first.pdf");
+  expect(thread).toHaveTextContent("Обращение создано");
+  expect(thread).not.toHaveTextContent("first.pdf");
+  expect(thread).toHaveTextContent("reply.pdf");
+  expect(screen.getAllByText(initial.text)).toHaveLength(2);
+});
+
+it.each(["confirm_result", "return_result"])("приёмка работ — %s", async action => {
+  const { apiFetch } = await import("../lib/api");
+  const api = vi.mocked(apiFetch);
+  api.mockClear().mockImplementation(async path => {
+    if (path.endsWith("/visits")) return { items: [] };
+    if (path.includes("/favorites/")) return { favorited: false };
+    return { id: "req", state: "awaiting_confirmation", can_act_as_author: true, version: 4,
+      created_at: "2026-12-14T12:00:00Z", messages: [], attachments: [], confirmation: { version: 2, payload: {} } };
+  });
+  render(<ResidentRequestDetail id="req" lang="ru" />);
+  const confirm = await screen.findByRole("button", { name: "Подтвердить результат" });
+  const rework = screen.getByRole("button", { name: "Вернуть на доработку" });
+  const label = "Причина возврата на доработку";
+  expect(screen.queryByLabelText(label)).toBeNull();
+  if (action === "confirm_result") {
+    fireEvent.click(confirm);
+  } else {
+    fireEvent.click(rework);
+    const reason = screen.getByLabelText(label);
+    const send = screen.getByRole("button", { name: "Отправить" });
+    fireEvent.change(reason, { target: { value: "  " } });
+    expect(send).toBeDisabled();
+    expect(api.mock.calls.some(([path]) => path.endsWith("/transitions"))).toBe(false);
+    fireEvent.change(reason, { target: { value: " Нет тепла " } });
+    fireEvent.click(send);
+  }
+  expect(api).toHaveBeenCalledWith("/v1/requests/req/transitions", expect.objectContaining({
+    method: "POST", body: { action, expected_version: 4, reason: action === "return_result" ? "Нет тепла" : "",
+      payload: { confirmation_version: 2 } },
+  }));
+});
+
+it.each([1, 3, 5])("показывает оценку %i звёздами и не предлагает открыть обращение повторно", async value => {
+  const { apiFetch } = await import("../lib/api");
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path.endsWith("/visits")) return { items: [] };
+    if (path.includes("/favorites/")) return { favorited: false };
+    return { id: "req", state: "closed", can_act_as_author: true, rating: { value },
+      reopen_until: new Date(Date.now() + 86400000).toISOString(), messages: [], attachments: [],
+      created_at: "2026-12-14T12:00:00Z" };
+  });
+  render(<ResidentRequestDetail id="req" lang="ru" />);
+  const rating = await screen.findByRole("img", { name: `Оценка ${value} из 5` });
+  const stars = Array.from(rating.querySelectorAll("svg"));
+  expect(stars).toHaveLength(5);
+  expect(stars.map(star => star.getAttribute("fill") !== "none"))
+    .toEqual([1, 2, 3, 4, 5].map(position => position <= value));
+  expect(screen.queryByRole("button", { name: "Открыть повторно" })).toBeNull();
 });

@@ -1,15 +1,16 @@
+import { sortAddressRows } from "../../core/src/locales/registry";
 import { FavoriteStar } from "./favorites";
 import type { RequestTemplate } from "../../core/src/domains/resident-favorites/model";
 import { ResidentBack, ResidentSelect } from "./presentation";
 import { residentDate } from "./record-date";
 import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { ChevronRight, ClipboardList, Clock } from "lucide-react";
+import { ChevronRight, ClipboardList, Clock, Star } from "lucide-react";
 import { apiFetch } from "./api";
 import { address, path as premisesPath, type Overview, type Premises } from "./premises-model";
 import { Alert, AlertDescription, LoadingPlaceholder, LocalMediaGallery, MediaPicker, requestKindIcons, SavedMediaGallery } from "@munar/ui";
 import { Badge, Button, Card, CardContent, Input, Label, Textarea } from "@munar/ui";
 import { getResidentMediaUrl, submitResidentRequest, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
-import { RequestAccess, RequestVisits } from "./request-access";
+import { RequestVisits } from "./request-access";
 import { requestStateText } from "../../core/src/locales/requests";
 
 export interface ResidentRequest {
@@ -56,13 +57,14 @@ interface RequestDetail extends ResidentRequest {
   participants: { person_id: string; role: string; revoked_at: string | null }[];
   premises_id: string | null;
   building_id: string | null;
-  reopen_until?: string;
   appeal_pending?: boolean;
   cancel_request?: { pending: boolean } | null;
   confirmation: { version: number; payload: { summary?: string } } | null;
   rating: { value: number; withdrawn_at?: string } | null;
   can_comment: boolean;
-  messages: { id: string; text: string; channel: string; author_name?: string; created_at: string }[];
+  created_by: string;
+  open_at?: string | null;
+  messages: { id: string; author_person_id: string; text: string; channel: string; author_name?: string; created_at: string }[];
   attachments: Attachment[];
 }
 export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }: {
@@ -172,30 +174,41 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
     const files = detail?.attachments.filter(item => item.owner_id === owner && item.owner_type === type && item.status === "complete") ?? [];
     return <SavedMediaGallery files={files} kk={kk} resolveUrl={getResidentMediaUrl} />;
   }
+  const rating = detail?.rating && !detail.rating.withdrawn_at ? detail.rating.value : null;
   const canCancel = detail?.can_act_as_author && !detail.cancel_request &&
     ["new", "reviewing", "need_clarification", "in_work", "on_hold", "rework"].includes(detail.state);
-  const operations: { id: string; label: string }[] = [];
-  if (detail?.can_act_as_author) {
-    if (!detail.appeal_pending && detail.state === "rejected") operations.push({ id: "appeal_reject", label: kk ? "Шешімге шағымдану" : "Обжаловать отказ" });
-    if (detail.state === "closed" && detail.reopen_until && Date.parse(detail.reopen_until) >= Date.now()) {
-      operations.push({ id: "reopen", label: kk ? "Қайта ашу" : "Открыть повторно" });
-    }
-  }
-
+  const returnSelected = decision === "return_result";
   const cancelSelected = decision === "cancel_request";
   const decisionForm = decision && <form className="resident-detail-content" onSubmit={event => { event.preventDefault(); if (decisionReason.trim()) void perform(decision); }}>
     {cancelSelected && <p>{kk
       ? "Бас тартуды сұрау үшін себебін көрсетіңіз. Өтініш тарихта сақталады."
       : "Укажите причину отмены. Обращение сохранится в истории."}</p>}
-    <label className="grid gap-2">{kk ? "Себеп" : "Причина"}<Textarea required maxLength={3000} disabled={busy}
-      value={decisionReason} onChange={event => setDecisionReason(event.target.value)} /></label>
+    <label className="grid gap-2">
+      {returnSelected ? (kk ? "Пысықтау себебі" : "Причина возврата на доработку") : (kk ? "Себеп" : "Причина")}
+      <Textarea required maxLength={3000} disabled={busy}
+        value={decisionReason} onChange={event => setDecisionReason(event.target.value)} /></label>
     <div className="actions">
       <Button variant={cancelSelected ? "destructive" : "default"} disabled={busy || !decisionReason.trim()}>
-        {cancelSelected ? (kk ? "Бас тартуды растау" : "Подтвердить отмену") : (kk ? "Растау" : "Подтвердить")}
+        {cancelSelected ? (kk ? "Бас тартуды растау" : "Подтвердить отмену")
+          : returnSelected ? (kk ? "Жіберу" : "Отправить") : (kk ? "Растау" : "Подтвердить")}
       </Button>
       <Button variant="outline" type="button" disabled={busy} onClick={() => setDecision("")}>{kk ? "Артқа" : "Назад"}</Button>
     </div>
   </form>;
+
+  const messages = detail?.messages.filter(message => message.channel === "resident") ?? [];
+  const initial = detail && detail.state !== "draft" ? messages.find(message =>
+    message.author_person_id === detail.created_by &&
+    (detail.open_at ? message.created_at === detail.open_at : message.text === detail.description)
+  ) : undefined;
+  const canReply = detail?.can_comment && !["draft", "closed", "canceled", "rejected"].includes(detail.state);
+  const messageFiles = <>
+    <MediaPicker kk={kk} busy={busy} onPick={attach} />
+    <LocalMediaGallery files={files.map(item => item.file)} kk={kk} busy={busy} onRemove={index => {
+      messageKey.current = crypto.randomUUID();
+      setFiles(previous => previous.filter((_, i) => i !== index));
+    }} />
+  </>;
 
   const KindIcon = requestKindIcons.get(detail?.kind ?? "") ?? ClipboardList;
 
@@ -223,6 +236,7 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
         <h2>{kk ? "Сипаттама" : "Описание"}</h2>
         <p className="resident-pre-wrap">{detail.description || (kk ? "Сипаттама қосылмаған." : "Описание не добавлено.")}</p>
         {attachments(detail.id, "request")}
+        {initial && attachments(initial.id, "message")}
       </CardContent></Card>
       {detail.can_act_as_author && detail.state === "draft" && (editing ?
         <ResidentRequestForm kk={kk} busy={busy} location={draftLocation} description={draftDescription} kind={draftKind}
@@ -241,18 +255,22 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
       {detail.confirmation && <Card><CardContent className="resident-detail-content">
         <h2>{kk ? "Жұмыс нәтижесі" : "Результат работ"}</h2>
         {detail.confirmation.payload.summary && <p className="resident-pre-wrap">{detail.confirmation.payload.summary}</p>}
-        {detail.can_act_as_author && detail.state === "awaiting_confirmation" && <>
-          <Label htmlFor="request-action-reason">{kk ? "Пысықтау себебі" : "Причина возврата на доработку"}</Label>
-          <Textarea id="request-action-reason" disabled={busy} maxLength={3000} value={reason} onChange={e => setReason(e.target.value)} />
+        {detail.can_act_as_author && detail.state === "awaiting_confirmation" && (returnSelected ? decisionForm :
           <div className="actions">
             <Button disabled={busy} onClick={() => void perform("confirm_result")}>{kk ? "Нәтижені растау" : "Подтвердить результат"}</Button>
-            <Button variant="outline" disabled={busy || !reason.trim()} onClick={() => void perform("return_result")}>{kk ? "Пысықтауға қайтару" : "Вернуть на доработку"}</Button>
-          </div>
-        </>}
+            <Button variant="outline" disabled={busy} onClick={() => {
+              setDecisionReason(""); setDecision("return_result");
+            }}>{kk ? "Пысықтауға қайтару" : "Вернуть на доработку"}</Button>
+          </div>)}
       </CardContent></Card>}
       {detail.can_act_as_author && detail.state === "closed" && <Card><CardContent className="resident-detail-content">
         <h2>{kk ? "Бағалау" : "Оценка"}</h2>
-        {detail.rating && !detail.rating.withdrawn_at ? <p>{detail.rating.value} / 5</p> : <form className="resident-detail-content"
+        {rating !== null ? <div className="flex gap-1" role="img"
+          aria-label={kk ? `Баға 5-тен ${rating}` : `Оценка ${rating} из 5`}>
+          {[1, 2, 3, 4, 5].map(position => <Star key={position} size={24} strokeWidth={1.5} aria-hidden="true"
+            className={position <= rating ? "text-yellow-600" : "text-muted-foreground"}
+            fill={position <= rating ? "#facc15" : "none"} />)}
+        </div> : <form className="resident-detail-content"
           onSubmit={event => { event.preventDefault(); if (score) void perform("rate"); }}>
           <label className="grid gap-2">{kk ? "Жұмысты бағалаңыз" : "Оцените работу"}
             <ResidentSelect value={score} disabled={busy} required onChange={event => setScore(event.target.value)}>
@@ -265,35 +283,36 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
           <Button disabled={busy || !score}>{kk ? "Сақтау" : "Сохранить оценку"}</Button>
         </form>}
       </CardContent></Card>}
-      {operations.length > 0 && <Card><CardContent className="resident-detail-content">
-        <div className="actions">{operations.map(item => <Button key={item.id} variant="outline" disabled={busy} onClick={() => {
-          setDecision(item.id); setDecisionReason("");
-        }}>{item.label}</Button>)}</div>
-        {!cancelSelected && decisionForm}
+      {detail.can_act_as_author && detail.state === "rejected" && !detail.appeal_pending && <Card><CardContent className="resident-detail-content">
+        <Button variant="outline" disabled={busy} onClick={() => {
+          setDecision("appeal_reject"); setDecisionReason("");
+        }}>{kk ? "Шешімге шағымдану" : "Обжаловать отказ"}</Button>
+        {decision === "appeal_reject" && decisionForm}
       </CardContent></Card>}
       {detail.state !== "draft" && <RequestVisits id={id} lang={lang}
-        actionable={detail.can_comment && !["closed", "canceled", "rejected"].includes(detail.state)} />}
-      {detail.can_share && <RequestAccess id={id} lang={lang} participants={detail.participants} onChanged={() => refresh(value => value + 1)} />}
-      <Card><CardContent className="resident-detail-content">
+        actionable={!!canReply} />}
+      {(detail.state === "draft" || messages.length > 0) && <Card><CardContent className="resident-detail-content">
         <h2>{detail.state === "draft" ? (kk ? "Тіркемелер" : "Вложения") : (kk ? "Хат алмасу" : "Переписка")}</h2>
-        {detail.messages.filter(message => message.channel === "resident").map(message => <article key={message.id} className="resident-message">
+        {messages.map(message => message === initial ? <div key={message.id} className="resident-message-author text-sm text-muted-foreground">
+          <span>{kk ? "Өтініш жасалды" : "Обращение создано"}</span>
+          <time dateTime={message.created_at}>{residentDate(message.created_at, kk)}</time>
+        </div> : <article key={message.id} className="resident-message">
           <div className="resident-message-author"><strong>{message.author_name ?? (kk ? "Қатысушы" : "Участник")}</strong>
             <time dateTime={message.created_at}>{residentDate(message.created_at, kk)}</time></div>
           <p className="resident-pre-wrap">{message.text}</p>{attachments(message.id, "message")}
         </article>)}
-        {((detail.can_comment && !["closed", "canceled", "rejected"].includes(detail.state)) || (detail.state === "draft" && detail.can_act_as_author)) && <form className="resident-detail-content" onSubmit={detail.state === "draft" ? event => event.preventDefault() : send}>
-          {detail.state !== "draft" && <><Label htmlFor="resident-message">{kk ? "Хабарлама" : "Сообщение"}</Label>
-          <Textarea id="resident-message" value={text} disabled={busy} maxLength={3000} onChange={event => {
+        {detail.state === "draft" && (detail.can_act_as_author || detail.can_comment) && messageFiles}
+      </CardContent></Card>}
+      {canReply && <Card><CardContent>
+        <form className="resident-detail-content" onSubmit={send}>
+          <h2 id="resident-message-title">{kk ? "Сіздің хабарламаңыз" : "Ваше сообщение"}</h2>
+          <Textarea id="resident-message" aria-labelledby="resident-message-title" value={text} disabled={busy} maxLength={3000} onChange={event => {
             messageKey.current = crypto.randomUUID(); setText(event.target.value);
-          }} /></>}
-          <MediaPicker kk={kk} busy={busy} onPick={attach} />
-          <LocalMediaGallery files={files.map(item => item.file)} kk={kk} busy={busy} onRemove={index => {
-            messageKey.current = crypto.randomUUID();
-            setFiles(previous => previous.filter((_, i) => i !== index));
           }} />
-          {detail.state !== "draft" && <Button disabled={busy || (!text.trim() && !files.length)}>{kk ? "Жіберу" : "Отправить"}</Button>}
-        </form>}
-      </CardContent></Card>
+          {messageFiles}
+          <Button disabled={busy || (!text.trim() && !files.length)}>{kk ? "Жіберу" : "Отправить"}</Button>
+        </form>
+      </CardContent></Card>}
       {canCancel && <Card><CardContent className="resident-detail-content">
         <div className="actions justify-end">
           <Button variant="destructive" type="button" aria-expanded={cancelSelected} disabled={busy} onClick={() => {
@@ -348,7 +367,7 @@ export function ResidentRequestForm(props: FormProps) {
     let active = true;
     void apiFetch<Overview>(premisesPath).then(value => {
       if (!active) return;
-      setPremises(value.premises);
+      setPremises(sortAddressRows(value.premises, "code", "kind", "number"));
       if (!template) return;
       const expected = template.location_text.trim();
       const matches = value.premises.filter(item => template.premises_id

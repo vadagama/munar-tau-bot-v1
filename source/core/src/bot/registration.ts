@@ -8,6 +8,8 @@ import { BotTemplateError } from "./bot-errors.ts";
 import { loadTemplateStore, type TemplateStore } from "../templates/store.ts";
 import {
   buildingLabels,
+  compareBuildingAddresses,
+  sortAddressRows,
   formatBuildingAddress,
   formatPremisesAddress,
   label,
@@ -98,6 +100,8 @@ const ROLE_WORDS: Record<string, string> = {
   "жилец": "resident",
   "проживающий": "resident",
   "тұрғын": "resident",
+  "родственник": "other",
+  "туыс": "other",
   "другое": "other",
   "басқа": "other",
   tenant: "tenant",
@@ -172,7 +176,7 @@ async function registeredStatus(
   };
   if (connections.length) {
     vars.premises = safeBlock(
-      connections.map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
+      sortAddressRows(connections, "code", "number").map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
     );
   }
   const key = connections.length
@@ -401,6 +405,7 @@ export async function registrationStep(
       if (!rows.length && !invites.length) {
         return message(deps.templates, L, "registration.vydannyh_dostupov_net");
       }
+      rows.sort((a, b) => compareBuildingAddresses(String(a.number), String(b.number)));
       state.access_options = rows.map((r) => String(r.id));
       state.dispute_connection_options = rows.map(r => r.can_dispute ? String(r.id) : null);
       state.invite_options = invites.map((r) => String(r.id));
@@ -463,12 +468,13 @@ export async function registrationStep(
       if (!actor) {
         return save(registerPrompt(deps.templates, L));
       }
-      const rows = await exec.query<Row>(
+      const linked = await exec.query<Row>(
         // Показываем только подтверждённые связи: прекращённые (REG-08a) и
         // неподтверждённые (анкета ещё в работе) в списке жителя не участвуют.
         "select c.id,c.premises_id,c.role,c.status,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active'",
         [actor.person.id],
       );
+      const rows = sortAddressRows(linked, "code", "kind", "number");
       if (!rows.length) {
         // Пустой список — сразу путь добавления помещения отдельной анкетой.
         return save({
@@ -638,10 +644,11 @@ export async function registrationStep(
       }
       if (!parts[2]) {
         // Помещения, где актор — действующий собственник (как в /objects).
-        const rows = await exec.query<Row>(
+        const owned = await exec.query<Row>(
           "select c.premises_id,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.role='owner' and c.status='active'",
           [actor.person.id],
         );
+        const rows = sortAddressRows(owned, "code", "kind", "number");
         if (!rows.length) {
           return save(
             message(deps.templates, L, "message.registration.owner_only"),
@@ -944,16 +951,16 @@ export async function registrationStep(
         where c.person_id=$1 and c.status='pending' and p.status='active' and p.is_test=$2
         and not exists(select 1 from connection a where a.person_id=c.person_id and a.premises_id=c.premises_id and a.status='active')
         and not exists(select 1 from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state in ('pending_review','need_clarification','approved','disputed'))
-        order by b.code,p.number limit 20`,
+        order by b.code,p.number`,
         [actor.person.id, actor.person.isTest],
       );
       const seen = new Set<string>();
-      const options = rows.filter((r) => {
+      const options = sortAddressRows(rows, "code", "number").filter((r) => {
         const id = String(r.premises_id);
         if (seen.has(id)) return false;
         seen.add(id);
         return true;
-      });
+      }).slice(0, 20);
       if (!options.length) {
         return save(await askBuilding(exec, state, L, deps.templates));
       }
@@ -1425,7 +1432,7 @@ export async function registrationStep(
         );
         if (!premises) {
           const numbers = await exec.query<Row>(
-            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number limit 30",
+            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number",
             [state.building_id, state.kind, actor?.person.isTest ?? false],
           );
           if (numbers.length === 0) {
@@ -1499,7 +1506,7 @@ export async function registrationStep(
         );
         if (!premises) throw new ApiError("NOT_FOUND");
         state.role = (ROLE_OPTIONS[Number(input.trim()) - 1] ??
-          input.trim()) as string;
+          roleFromWord(input) ?? input.trim()) as string;
         state.step = "consent";
         return save(
           consentText(

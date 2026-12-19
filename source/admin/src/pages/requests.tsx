@@ -130,14 +130,14 @@ function RequestLocationFields({ form, buildings, premises, premisesLabel }: {
       <Select
         allowClear
         notFoundContent={buildingId ? "Нет доступных помещений в этом доме" : "Нет доступных помещений"}
-        options={availablePremises.map(premise => ({
+        options={sortBuildingOptions(availablePremises.map(premise => ({
           value: String(premise.id),
           label: formatPremisesAddress(
             buildingId ? undefined : premise.building_name ?? buildingNames.get(premise.building_id) ?? premise.building_code,
             premise.kind,
             premise.number,
           ),
-        }))}
+        })))}
       />
     </Form.Item>
   </>;

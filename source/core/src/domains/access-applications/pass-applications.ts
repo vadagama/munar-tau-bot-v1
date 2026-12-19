@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
@@ -38,13 +39,13 @@ export async function listPassPremises(exec: DbExecutor, actor: Actor, kind: Pas
         and (c.start_date is null or c.start_date<=(now() at time zone 'Asia/Almaty')::date)
         and (c.end_date is null or c.end_date>=(now() at time zone 'Asia/Almaty')::date)
       order by label,p.id`, [actor.person.id, actor.person.isTest, kind],
-  );
+  ).then(rows => sortAddressRows(rows, "label"));
 }
 
 export async function listPassBuildings(exec: DbExecutor, actor: Actor, kind: "entrance_pass" | "cleaning") {
   if (kind === "cleaning") return exec.query<{ id: string; label: string }>(
     "select id,name as label from building_with_address order by name,id",
-  );
+  ).then(rows => sortAddressRows(rows, "label"));
   return exec.query<{ id: string; label: string }>(
     `select distinct b.id,b.name as label from building_with_address b join premises p on p.building_id=b.id
       join connection c on c.premises_id=p.id
@@ -52,7 +53,7 @@ export async function listPassBuildings(exec: DbExecutor, actor: Actor, kind: "e
         and (c.start_date is null or c.start_date<=(now() at time zone 'Asia/Almaty')::date)
         and (c.end_date is null or c.end_date>=(now() at time zone 'Asia/Almaty')::date)
       order by label,b.id`, [actor.person.id, actor.person.isTest],
-  );
+  ).then(rows => sortAddressRows(rows, "label"));
 }
 
 export async function listPassRecipients(exec: DbExecutor, actor: Actor, targetId: string, kind: PassKind, byBuilding = false) {

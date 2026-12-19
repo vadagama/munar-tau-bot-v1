@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import { changeConstructionPhase, listConstructionPhases } from "../../core/src/domains/registry/construction-phases.ts";
 import { manageRegistration } from "../../core/src/domains/registrations/management.ts";
 import {ruleContract} from "../../core/src/domains/timing/contracts.ts";
@@ -123,7 +124,7 @@ routes.push(
     handler: async ctx => ({ body: { items: await ctx.deps.db.query(
       "select id,name,code,construction_phase from building_with_address where ($1::uuid[] is null or id=any($1::uuid[])) order by code",
       [registryScope(ctx.actor)],
-    ) } }),
+    ).then(rows => sortAddressRows(rows, "code")) } }),
   },
   {
     method: "GET",

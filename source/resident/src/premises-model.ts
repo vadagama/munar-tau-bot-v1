@@ -1,4 +1,4 @@
-import { formatBuildingAddress, label, premiseLabels } from "../../core/src/locales/registry";
+import { compareBuildingAddresses, formatBuildingAddress, label, premiseLabels } from "../../core/src/locales/registry";
 
 export type Lang = "ru" | "kk";
 export interface Premises {
@@ -31,7 +31,9 @@ export function premisesCards({ premises, applications }: Overview) {
     const card = cards.get(id);
     if (!card?.application) cards.set(id, { item: card?.item ?? application, application });
   }
-  return [...cards.values()];
+  return [...cards.values()].sort(({ item: a }, { item: b }) =>
+    compareBuildingAddresses(a.code, b.code) || compareBuildingAddresses(a.kind, b.kind) ||
+    compareBuildingAddresses(a.number, b.number));
 }
 
 export const path = "/v1/resident/premises";

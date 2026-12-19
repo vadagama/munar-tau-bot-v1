@@ -84,7 +84,7 @@ export async function changeFavorite(db: DbClient, actor: Actor, type: FavoriteT
           const saved = type === "request" ? requestTemplate(row as RequestRow) : applicationTemplate(row as GateCard);
           await exec.query(
             `insert into resident_favorite(profile_id,is_test,source_type,source_id,snapshot)
-             values ($1,$2,$3,$4,$5::jsonb) on conflict do nothing`,
+             values ($1,$2,$3,$4,$5::text::jsonb) on conflict do nothing`,
             [...params, JSON.stringify(saved)],
           );
         } else {

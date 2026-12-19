@@ -3,7 +3,7 @@ import { Alert, AlertDescription, Button, Card, CardContent, Input, Label, Texta
 import { Copy, Link2, MailPlus } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch } from "./api";
-import { label, roleLabels } from "../../core/src/locales/registry";
+import { label, roleLabels, sortAddressRows } from "../../core/src/locales/registry";
 import { address, path, type Lang, type Premises } from "./premises-model";
 
 interface Invitation { id: string; link: string; expires_at: string }
@@ -39,7 +39,7 @@ export function PremisesAccesses({ lang, reviewId, mode, onClose, openMode, open
         if (isCurrent()) setReview(result);
       } else {
         const result = await apiFetch<Accesses>(path + "/accesses");
-        if (isCurrent()) setData(result);
+        if (isCurrent()) setData({ ...result, rooms: sortAddressRows(result.rooms, "code", "kind", "number") });
       }
       if (isCurrent()) setError("");
     } catch {
@@ -186,10 +186,15 @@ export function PremisesAccesses({ lang, reviewId, mode, onClose, openMode, open
       <fieldset className="registration-panel" disabled={busy}>
         {action.kind === "bind" && <>
           <div><Label htmlFor="binding-candidate">{kk ? "Шақырылған тұрғын" : "Приглашённый жилец"}</Label>
-            <ResidentSelect id="binding-candidate" required value={candidate} onChange={e => { setCandidate(e.target.value); key.current = crypto.randomUUID(); }}>
+            <ResidentSelect id="binding-candidate" aria-describedby="binding-candidate-hint" required value={candidate} onChange={e => { setCandidate(e.target.value); key.current = crypto.randomUUID(); }}>
               <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>
               {data?.candidates.map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
-            </ResidentSelect></div>
+            </ResidentSelect>
+            <p id="binding-candidate-hint" className="pt-1.5 text-sm text-muted-foreground">
+              {kk ? "Мұнда тек сіздің шақыруыңызды қабылдаған тұрғындар көрсетіледі."
+                : "Здесь отображаются только жильцы, принявшие ваше приглашение."}
+            </p>
+          </div>
           <div><Label htmlFor="binding-room">{kk ? "Үй-жай" : "Помещение"}</Label>
             <ResidentSelect id="binding-room" required value={room} onChange={e => { setRoom(e.target.value); setRole("tenant"); key.current = crypto.randomUUID(); }}>
               <option value="">{kk ? "Таңдаңыз" : "Выберите"}</option>

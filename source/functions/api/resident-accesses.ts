@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import {
   disputableConnection,
   disputeResidentConnection,
@@ -110,8 +111,8 @@ export const RESIDENT_ACCESS_ROUTES = [
       ]);
     return {
       body: {
-        rooms,
-        connections,
+        rooms: sortAddressRows(rooms, "code", "kind", "number"),
+        connections: sortAddressRows(connections, "code", "number"),
         invitations: invitations.map((row) => inviteDto(ctx, row)),
         candidates,
         reviews,
