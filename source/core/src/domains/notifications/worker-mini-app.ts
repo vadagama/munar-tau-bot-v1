@@ -11,6 +11,14 @@ export const WORKER_MINI_APP_ORIGIN = "https://osi-worker.pages.dev";
 type TargetKind = "application" | "task" | "request";
 type Targets = Partial<Record<TargetKind, unknown>>;
 
+export function applicationStatusText(state: string, lang: Lang) {
+  return t(
+    undefined,
+    lang,
+    `access_application.${state === "new" ? "submitted" : state}`,
+  );
+}
+
 async function cardStatus(
   exec: DbExecutor,
   actor: Actor,
@@ -34,11 +42,7 @@ async function cardStatus(
     [id],
   );
   if (!card) return null;
-  return kind === "task" ? taskStateText(card.state, lang) : t(
-    undefined,
-    lang,
-    `access_application.${card.state === "new" ? "submitted" : card.state}`,
-  );
+  return kind === "task" ? taskStateText(card.state, lang) : applicationStatusText(card.state, lang);
 }
 
 const contextKey = "notices.worker_card.context";

@@ -1,16 +1,20 @@
 import type { TemplateDef } from "./types.ts";
 import { requestNoticeTemplates } from "./request-notices.ts";
+const cardContext = {
+  variables: [
+    { name: "date", description: "Дата и время события по Алматы", example: "14.12.2026 15:21" },
+    { name: "status", description: "Текущий статус карточки", example: "В работе" },
+  ],
+  ru: "Дата события: {date}\nТекущий статус: {status}",
+  kk: "Оқиға уақыты: {date}\nАғымдағы күйі: {status}",
+};
+
 export const noticesTemplates: readonly TemplateDef[] = [
   {
     key: "notices.worker_card.context", section: "notices", title: "Контекст карточки → сотруднику",
     description: "Дата события и текущий статус заявки, обращения или задания.",
     scenario: "Уведомления · Кабинет сотрудника",
-    variables: [
-      { name: "date", description: "Дата и время события по Алматы", example: "14.12.2026 15:21" },
-      { name: "status", description: "Текущий статус карточки", example: "В работе" },
-    ],
-    ru: "Дата события: {date}\nТекущий статус: {status}",
-    kk: "Оқиға уақыты: {date}\nАғымдағы күйі: {status}",
+    ...cardContext,
     buttons: [{ id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" }],
     examples: [{
       id: "default", title: "Заявка в работе",
@@ -26,6 +30,17 @@ export const noticesTemplates: readonly TemplateDef[] = [
     ru: "Подробности в приложении.", kk: "Толық ақпарат қолданбада.",
     buttons: [{ id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" }],
     examples: [{ id: "default", title: "Переход в карточку", ru: {}, kk: {}, buttons: [[{ id: "open" }]] }],
+  },
+  {
+    key: "notices.resident_card.context", section: "notices", title: "Контекст карточки → жителю",
+    description: "Дата события и текущий статус заявки или обращения.",
+    scenario: "Уведомления · Кабинет жителя",
+    ...cardContext,
+    examples: [{
+      id: "default", title: "Ожидает подтверждения",
+      ru: { date: "19.12.2026 22:39", status: "Ожидает подтверждения" },
+      kk: { date: "19.12.2026 22:39", status: "Растауды күтуде" },
+    }],
   },
   ...requestNoticeTemplates,
   {
