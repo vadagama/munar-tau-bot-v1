@@ -1,5 +1,5 @@
-import { ResidentBack, ResidentHeading, ResidentLink } from "./presentation";
-import { Button, Card, CardContent } from "@munar/ui";
+import { ResidentLink } from "./presentation";
+import { Button } from "@munar/ui";
 import { Bell, Building2, CircleHelp, ClipboardList, House, Link2, Plus, TicketCheck, TriangleAlert, UserRound } from "lucide-react";
 import { apiFetch } from "./api";
 import { useEffect, useState } from "react";
@@ -75,35 +75,6 @@ export function ResidentHome({ lang, name }: { lang: Lang; name?: string | null 
     </section>
     <aside className="resident-emergency"><TriangleAlert size={20} aria-hidden="true" /><div><strong>{kk ? "Шұғыл жағдай" : "Экстренная ситуация"}</strong>
       <p>{kk ? "Өмірге тікелей қауіп төнсе, " : "При непосредственной угрозе жизни звоните "}<a href="tel:112">112</a>.</p></div></aside>
-  </main>;
-}
-
-const helpSections = {
-  ru: [
-    ["Как обратиться в ОСИ", "Выберите вид обращения, укажите место и опишите ситуацию. После отправки откройте карточку в разделе «Мои обращения», чтобы следить за статусом, перепиской и результатом."],
-    ["Помещения и доступы", "Подайте анкету через «Добавить помещение». Собственник подтверждённого помещения может пригласить жильца и предоставить доступ."],
-    ["Заявки", "В разделе «Заявки» можно заказать уборку, запросить открытие шлагбаума или постоянный доступ. Для пропуска в подъезд нужна фотография получателя."],
-    ["Уведомления", "Откройте уведомление, чтобы перейти к обращению, документу, опросу или другой карточке. Язык и способ доставки выбираются в настройках."],
-  ],
-  kk: [
-    ["ОСИ-ге қалай өтініш беруге болады", "Өтініш түрін таңдаңыз, орнын көрсетіңіз және жағдайды сипаттаңыз. Жібергеннен кейін күйін, хат алмасуды және нәтижесін «Менің өтініштерім» бөлімінде бақылаңыз."],
-    ["Үй-жайлар және рұқсаттар", "«Үй-жай қосу» арқылы сауалнама жіберіңіз. Расталған үй-жайдың иесі тұрғынды шақырып, оған рұқсат бере алады."],
-    ["Өтінімдер", "«Өтінімдер» бөлімінде тазалауға тапсырыс беруге, шлагбаум ашуды немесе тұрақты рұқсат сұрауға болады. Кіреберіс рұқсаты үшін алушының фотосуреті қажет."],
-    ["Хабарламалар", "Өтінішке, құжатқа, сауалнамаға немесе басқа карточкаға өту үшін хабарламаны ашыңыз. Тілді және жеткізу тәсілін баптаулардан таңдаңыз."],
-  ],
-};
-
-export function ResidentHelp({ lang, fromProfile }: { lang: Lang; fromProfile: boolean }) {
-  const kk = lang === "kk";
-  return <main>
-    <ResidentBack lang={lang} href={fromProfile ? "#profile" : "#/"} />
-    <ResidentHeading title={kk ? "Анықтама" : "Справка"} />
-    {helpSections[lang].map(([title, detail]) => <Card key={title}><CardContent className="resident-detail-content">
-      <h2>{title}</h2><p>{detail}</p>
-    </CardContent></Card>)}
-    <aside className="resident-emergency"><TriangleAlert size={20} aria-hidden="true" /><div>
-      <p>{kk ? "Өмірге тікелей қауіп төнсе, " : "При непосредственной угрозе жизни звоните "}<a href="tel:112">112</a>.</p>
-    </div></aside>
   </main>;
 }
 

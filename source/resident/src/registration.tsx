@@ -1,7 +1,8 @@
 import { ResidentBack, ResidentLink, ResidentSelect, ResidentStartup } from "./presentation";
 import { ResidentCommunityCard } from "./community";
 import { PremisesInvite } from "./premises-invite";
-import { premisesLinks, ResidentHelp, ResidentHome, ResidentNav } from "./shell";
+import { ResidentHelp } from "./help";
+import { premisesLinks, ResidentHome, ResidentNav } from "./shell";
 import { ResidentNotices, useResidentNotices } from "./notices";
 import { ResidentSettings } from "./settings";
 import { ResidentPremises } from "./premises";
