@@ -1,3 +1,4 @@
+import { useCabinetIdentity } from "../lib/identity";
 import { staffActionLabels } from "../../../core/src/domains/audit/staff-actions";
 import { Button } from "../components/cabinet-button";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
@@ -83,6 +84,10 @@ function formatDateTime(iso: string): string {
 // пагинация. Область записей фильтрует сервер (председатель — всё,
 // администратор — свои дома, техадмин — технические события).
 export function AuditPage() {
+  const { identity } = useCabinetIdentity();
+  const language = identity?.me.profile.language ?? "ru";
+  const actionLabel = (code: string) => staffActionLabels[code]?.[language] ??
+    (language === "kk" ? "Қызметкердің әрекеті" : "Действие сотрудника");
   const [filter, setFilter] = useState<AuditFilter>({ range: null });
   const [entries, setEntries] = useState<AuditEntryJson[]>([]);
   const [grouped, setGrouped] = useState(false);
@@ -151,10 +156,11 @@ export function AuditPage() {
       render: (value: string) => formatDateTime(value),
     },
     {
-      title: "Действие",
+      title: language === "kk" ? "Әрекет" : "Действие",
       dataIndex: "action",
       width: 220,
-      render: (value: string) => staffActionLabels[value] ?? value,
+      render: actionLabel,
+      sorter: (a, b) => actionLabel(a.action).localeCompare(actionLabel(b.action), language),
     },
     {
       title: "Сущность",
@@ -184,7 +190,7 @@ export function AuditPage() {
   const groups = new Map<string, AuditEntryJson[]>();
   if (grouped) {
     for (const entry of entries) {
-      const label = staffActionLabels[entry.action] ?? entry.action;
+      const label = actionLabel(entry.action);
       const rows = groups.get(label);
       if (rows) rows.push(entry);
       else groups.set(label, [entry]);
@@ -198,13 +204,6 @@ export function AuditPage() {
         loading={loading}
         onLoadMore={!grouped && nextCursor ? () => void load(nextCursor) : undefined}
         loadMoreFailed={!!error}
-        expandable={{
-          expandedRowRender: (record: AuditEntryJson) => (
-            <pre style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap" }}>
-              {JSON.stringify({ before: record.before, after: record.after, meta: record.meta, scope_buildings: record.scope_buildings }, null, 2)}
-            </pre>
-          ),
-        }}
       />);
   return (
     <PageLayout title="Журнал действий" filters={<Space wrap>
@@ -242,7 +241,7 @@ export function AuditPage() {
       {error !== null && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
       {grouped && entries.length > 0 ? <>
-        {[...groups].sort(([a], [b]) => a.localeCompare(b, "ru")).map(([label, rows]) =>
+        {[...groups].sort(([a], [b]) => a.localeCompare(b, language)).map(([label, rows]) =>
           <section key={label}><h3>{label}</h3>{renderTable(rows)}</section>)}
         {nextCursor && <Button disabled={loading} onClick={() => void load(nextCursor)}>Загрузить ещё</Button>}
       </> : renderTable(entries)}
