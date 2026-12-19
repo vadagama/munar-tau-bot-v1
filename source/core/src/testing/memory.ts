@@ -4,6 +4,7 @@
 // MemoryDb — одновременно DbExecutor (бросает: SQL в фейках недоступен)
 // и DbTransactionRunner (пропускает вызов внутрь).
 
+import { staffActionLabels } from "../domains/audit/staff-actions.ts";
 import type { DbClient, DbExecutor } from "../db/client.ts";
 import type { AccessSessionRecord } from "../auth/session.ts";
 import type { AssignmentRow } from "../pdp/actor.ts";
@@ -339,6 +340,9 @@ export class MemoryAuditRepo implements AuditRepo {
     visibility: AuditVisibility,
   ): Promise<AuditPage> {
     let rows = this.entries.filter((entry) => isVisibleEntry(entry, visibility));
+    if (filter.staffActivity) rows = rows.filter(entry => entry.actorPersonId && entry.meta.staff_at_event === true &&
+      !entry.emulationSessionId && !entry.emulatedPersonId && entry.entityType !== "access" &&
+      Object.hasOwn(staffActionLabels, entry.action));
     if (filter.entityType !== undefined) rows = rows.filter((e) => e.entityType === filter.entityType);
     if (filter.entityId !== undefined) rows = rows.filter((e) => e.entityId === filter.entityId);
     if (filter.actorPersonId !== undefined) rows = rows.filter((e) => e.actorPersonId === filter.actorPersonId);

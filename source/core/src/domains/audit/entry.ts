@@ -21,6 +21,7 @@ export function collectScopeBuildings(actor: Actor): string[] {
 export function buildAuditInput(actor: Actor, input: AuditActionInput): AuditEntryInput {
   const emulation = actor.emulation;
   const meta: Record<string, unknown> = { ...input.meta };
+  if (!emulation && !actor.person.isTest) meta.staff_at_event = actor.assignments.length > 0;
   if (emulation) {
     meta.emulated_profile_id = actor.profile.id;
   }
