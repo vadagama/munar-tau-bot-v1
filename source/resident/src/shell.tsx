@@ -38,7 +38,7 @@ const overviewLinks = [
     detail: { ru: "Статусы, переписка и результаты", kk: "Күйлер, хабарлар, нәтижелер" }, Icon: ClipboardList },
   ...premisesLinks,
   { href: "#publications", ru: "Публикации", kk: "Жарияланымдар",
-    detail: { ru: "Объявления, отчёты о работе и финансах ОСИ", kk: "Мүлік иелері бірлестігінің хабарландырулары, жұмыс және қаржы есептері" }, Icon: Newspaper },
+    detail: { ru: "Объявления и отчёты о работе ОСИ", kk: "Мүлік иелері бірлестігінің хабарландырулары мен атқарған жұмысы туралы есептері" }, Icon: Newspaper },
 ] as const;
 
 export function ResidentHome({ lang, name }: { lang: Lang; name?: string | null }) {
