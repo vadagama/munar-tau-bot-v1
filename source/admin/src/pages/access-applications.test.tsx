@@ -54,7 +54,7 @@ it("показывает дату подачи по Алматы, текущее
   const process = within(drawer).getByRole("region", { name: "Сейчас по процессу" });
   expect(within(process).getByText("Исполнитель: Дежурный двора")).toBeInTheDocument();
   expect(within(process).getByText(/Срок обработки/)).toBeInTheDocument();
-  expect(within(process).getByRole("button", { name: "Передать результат" })).toBeEnabled();
+  expect(within(process).getByRole("button", { name: "Открыть шлагбаум" })).toBeEnabled();
   expect(within(process).queryByRole("button", { name: "Переназначить" })).toBeNull();
 
   expect(within(drawer).getByRole("button", { name: "Открыть фото Трек.png" })).toBeEnabled();
@@ -70,9 +70,7 @@ it("показывает дату подачи по Алматы, текущее
   expect(within(messages).getByText("Машина у въезда")).toBeInTheDocument();
 });
 
-it("подставляет текущее время открытия по Алматы и позволяет отредактировать его", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-12T19:09:54Z"));
+it("закрывает заявку одним нажатием без редактора результата", async () => {
   const card = {
     id: "gate-1", number: "ЗА-1", kind: "gate_opening", state: "in_work",
     version: 4, files: [], messages: [], actions: ["result"],
@@ -86,20 +84,10 @@ it("подставляет текущее время открытия по Ал�
     <Routes><Route path="/access-applications/:id?" element={<AccessApplicationsPage />} /></Routes>
   </MemoryRouter>);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Передать результат" }));
-  const editor = screen.getByRole("region", { name: "Передать результат" });
-  fireEvent.mouseDown(within(editor).getByRole("combobox", { name: "Результат открытия" }));
-  fireEvent.click(screen.getByText("Открыт", { selector: ".field-select-item-option-content" }));
-
-  const input = within(editor).getByRole("textbox", { name: "Время открытия" });
-  expect(input).toHaveValue("13.12.2026 00:09");
-  expect(within(editor).queryByRole("group", { name: "Быстрый выбор времени открытия" })).toBeNull();
-  fireEvent.change(input, { target: { value: "121220262359" } });
-  expect(input).toHaveValue("12.12.2026 23:59");
-  expect(apiFetch).not.toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.anything());
-  fireEvent.click(within(editor).getByRole("button", { name: "Передать результат" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Открыть шлагбаум" }));
+  expect(screen.queryByText("Передать результат")).toBeNull();
   expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/gate-1/actions", expect.objectContaining({
-    body: { action: "result", text: "", gate_outcome: "opened", gate_opened_at: "2026-12-12T23:59:00+05:00", expected_version: 4 },
+    body: { action: "result", text: "", gate_outcome: "opened", expected_version: 4 },
   }));
   await screen.findByRole("region", { name: "Сейчас по процессу" });
 });
