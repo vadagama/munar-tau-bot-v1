@@ -1,3 +1,4 @@
+import { residentFeed } from "../../core/src/domains/publications/resident-feed.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { publicationProblem } from "../../core/src/domains/publications/problems.ts";
 import {
@@ -43,6 +44,9 @@ export const FINANCIAL_ROUTES: Route[] = [
 ];
 export const PUBLICATION_ROUTES: Route[] = [
   ...FINANCIAL_ROUTES,
+  route("GET", "/v1/resident/community/publications", async c => ({
+    body: { items: await residentFeed(c.deps.db, c.actor) },
+  })),
   route(
     "POST",
     "/v1/publications/:id/problems",

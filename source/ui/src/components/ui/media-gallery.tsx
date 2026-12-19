@@ -53,7 +53,8 @@ function MediaPreview({ name, mime, url, kk, remote }: {
     {!failed && kind === "image" && <img src={url} alt={name} onError={failedPreview} />}
     {!failed && kind === "video" && <video controls playsInline src={url} aria-label={name} onError={failedPreview} />}
     {!failed && kind === "audio" && <audio controls src={url} aria-label={name} onError={failedPreview} />}
-    {(failed || kind === "file") && <p>{previewError(kk)}</p>}
+    {remote && mime === "application/pdf" && <iframe src={url} title={name} className="w-full h-[60vh]" />}
+    {(failed || (kind === "file" && !(remote && mime === "application/pdf"))) && <p>{previewError(kk)}</p>}
     <div className="actions">
       <Button asChild variant="outline">{remote
         ? <a href={url} target="_blank" rel="noopener noreferrer">{kk ? "Файлды ашу" : "Открыть файл"}</a>
