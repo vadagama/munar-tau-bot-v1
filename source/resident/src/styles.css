@@ -441,3 +441,16 @@
   .resident-help-body:not([hidden]) { grid-template-columns:1fr; }
   .resident-help-body a { max-width:320px; }
 }
+
+.resident-application-heading { display:grid; gap:6px; }
+.resident-application-title, .resident-application-process {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px;
+}
+.resident-application-title .resident-favorite-action { display:contents; }
+.resident-application-title .resident-favorite-action button { margin-inline-start:auto; }
+.resident-application-title .resident-favorite-action small { flex-basis:100%; }
+.resident-application-process { justify-content:space-between; }
+.resident-application-heading .resident-record-time { color:var(--muted-foreground); font-size:.9375rem; }
+.resident-application-detail { overflow-wrap:anywhere; }
+.resident-application-detail [data-slot=badge] { white-space:normal; height:auto; max-width:100%; }
+.resident-application-detail .resident-message { min-width:0; }

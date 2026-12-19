@@ -156,9 +156,8 @@ it("ZAY-01: клиент открывает заявку из бота с тем
   fireEvent.click(await screen.findByRole("link", { name: /ТЗА-26-00001/ }));
   expect(await screen.findByRole("heading", { name: "ТЗА-26-00001" })).toBeInTheDocument();
   expect(screen.getByText("Пропуск готов.")).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Подтвердить результат" })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Действие"), { target: { value: "confirm" } });
   fireEvent.click(screen.getByRole("button", { name: "Подтвердить результат" }));
+  fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/actions`,
     expect.objectContaining({ method: "POST", body: { action: "confirm", expected_version: 3, text: "" } })));
 });
@@ -261,4 +260,27 @@ it("подаёт новый пропуск с фотографией и повт
   const submissions = calls.filter(([path]) => path === submitPath);
   expect(submissions[0]?.[1]?.idempotencyKey).toBeTruthy();
   expect(submissions[1]?.[1]?.idempotencyKey).toBe(submissions[0]?.[1]?.idempotencyKey);
+});
+
+it("ZAY-03: показывает процесс, описание и переписку и отправляет ответ на уточнение", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => path.endsWith(exampleId) ? {
+    id: exampleId, kind: "gate_opening", number: "ЗА-26-00017", state: "need_clarification", version: 4,
+    submitted_at: "2026-12-19T16:52:00Z", reaction_due_at: "2026-12-19T16:57:00Z",
+    assignee_name: "Дежурный", barrier_name: "Шлагбаум 1", plate_number: "220 BK 05", files: [],
+    messages: [{ id: "question", author_name: "Дежурный", text: "Какой номер авто?", created_at: "2026-12-19T17:16:00Z" }],
+    actions: ["message", "answer"],
+  } : { favorited: false });
+  render(<ResidentApplications lang="ru" initialRoute={`#applications/${exampleId}`} />);
+  expect(await screen.findByText("Исполнитель: Дежурный")).toBeInTheDocument();
+  expect(screen.getByText(/21:52/)).toBeInTheDocument();
+  const process = within(screen.getByRole("region", { name: "Сейчас по процессу" }));
+  expect(process.getByText(/21:57/)).toBeInTheDocument();
+  expect(process.queryByRole("combobox")).toBeNull();
+  expect(screen.getByRole("region", { name: "Описание" })).toHaveTextContent("220 BK 05");
+  expect(screen.getByRole("region", { name: "Переписка" })).toHaveTextContent("22:16");
+  fireEvent.click(process.getByRole("button", { name: "Ответить на уточнение" }));
+  fireEvent.change(process.getByRole("textbox"), { target: { value: "220 BK 05" } });
+  fireEvent.click(process.getByRole("button", { name: "Отправить" }));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/actions`,
+    expect.objectContaining({ method: "POST", body: { action: "answer", expected_version: 4, text: "220 BK 05" } })));
 });
