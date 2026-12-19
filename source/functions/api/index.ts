@@ -15,7 +15,6 @@ import { can } from "../../core/src/pdp/evaluate.ts";
 import type { ResourceRef } from "../../core/src/pdp/types.ts";
 import type { Actor } from "../../core/src/pdp/types.ts";
 import { buildActorForProfile, findProfileForAuth } from "../../core/src/domains/admin/actor-service.ts";
-import { resolveEffectiveActor } from "../../core/src/domains/emulation/service.ts";
 import { buildAuditInput } from "../../core/src/domains/audit/entry.ts";
 import { recordAssistantUsage } from "../../core/src/domains/assistant/service.ts";
 import { defaultDeps, type ApiDeps } from "./deps.ts";
@@ -132,14 +131,7 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
 
     await deps.rateLimit?.(profile.id);
 
-    // ── Actor: реальный и эффективный (эмулированный, HLD 10.8) ────────────
-    const realActor = await buildActorForProfile(deps.admin, deps.db, profile, now);
-    const actor = await resolveEffectiveActor(
-      { admin: deps.admin, emulation: deps.emulation },
-      deps.db,
-      realActor,
-      now,
-    );
+    const actor = await buildActorForProfile(deps.admin, deps.db, profile, now);
 
     // ── Маршрут ─────────────────────────────────────────────────────────────
     const matched = matchRoute(request.method, path);
@@ -157,7 +149,7 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
       );
     }
 
-    return await dispatchAuthenticatedRoute(request, url, deps, actor, realActor, session, matched, cabinetOrigin);
+    return await dispatchAuthenticatedRoute(request, url, deps, actor, session, matched, cabinetOrigin);
   } catch (error) {
     return errorResponse(request, cabinetOrigin, error);
   }
@@ -168,7 +160,6 @@ export async function dispatchAuthenticatedRoute(
   url: URL,
   deps: ApiDeps,
   actor: Actor,
-  realActor: Actor,
   session: RouteContext["session"],
   matched: NonNullable<ReturnType<typeof matchRoute>>,
   cabinetOrigin: string | undefined,
@@ -178,22 +169,21 @@ export async function dispatchAuthenticatedRoute(
     url,
     deps,
     actor,
-    realActor,
+    realActor: actor,
     session,
     params: matched.params,
     body: await readBodyFor(request.method, request),
   };
 
-  // ── PDP (LLD-01 §3.1): оценка эффективным или реальным актором ─────────
+  // ── PDP (LLD-01 §3.1): проверка полномочий текущего профиля ─────────
   const resource: ResourceRef = matched.route.resource
     ? await matched.route.resource(routeCtx)
     : {};
-  const evaluateActor: Actor = matched.route.evaluateAs === "real" ? realActor : actor;
-  const decision = can(evaluateActor, matched.route.action, resource);
+  const decision = can(actor, matched.route.action, resource);
   if (!decision.allow) {
     // Отказ — событие журнала (AUD-01); сбой журнала не превращает 403 в 500.
     try {
-      await deps.audit.append(deps.db, buildAuditInput(evaluateActor, {
+      await deps.audit.append(deps.db, buildAuditInput(actor, {
         action: matched.route.action,
         entityType: "access",
         reason: decision.reason,

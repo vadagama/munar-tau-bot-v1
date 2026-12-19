@@ -6,7 +6,6 @@ import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import { SqlAssistantRepo } from "../../core/src/domains/assistant/repo.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import { SqlEmulationRepo } from "../../core/src/domains/emulation/repo.ts";
 import {
   buildActorForProfile,
   findProfileForAuth,
@@ -15,7 +14,6 @@ import {
   acceptInvite,
   createInvite,
 } from "../../core/src/domains/registrations/service.ts";
-import { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { createTestJwtKeyPair } from "../../core/src/testing/sign-jwt.ts";
 import { type ApiDeps, handleWithDeps } from "./index.ts";
 
@@ -41,8 +39,6 @@ Deno.test("APK и бот используют общие помещения, а�
       admin,
       audit: new SqlAuditRepo(),
       assistant: new SqlAssistantRepo(),
-      emulation: new SqlEmulationRepo(),
-      scenarios: new ScenarioRegistry(),
       jwtKeys: await buildJwtKeys(signer.jwksJson()),
       cabinetOrigin: undefined,
       residentRegistrationTerms: terms,
