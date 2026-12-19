@@ -148,7 +148,7 @@ it("ZAY-01: клиент открывает заявку из бота с тем
   vi.mocked(apiFetch).mockImplementation(async (path) => {
     if (path.endsWith(`/${exampleId}`)) return {
       ...item, version: 3, recipient_name: "Алия", entrance: "1", files: [],
-      actions: ["confirm", "return"], messages: [{ id: "result", author_name: "ОСИ", text: "Пропуск готов." }],
+      actions: ["message", "request_cancel", "confirm", "return"], messages: [{ id: "result", author_name: "ОСИ", text: "Пропуск готов." }],
     };
     return { items: [item], has_more: false };
   });
@@ -156,7 +156,13 @@ it("ZAY-01: клиент открывает заявку из бота с тем
   fireEvent.click(await screen.findByRole("link", { name: /ТЗА-26-00001/ }));
   expect(await screen.findByRole("heading", { name: "ТЗА-26-00001" })).toBeInTheDocument();
   expect(screen.getByText("Пропуск готов.")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Подтвердить результат" }));
+  const buttons = within(screen.getByRole("region", { name: "Сейчас по процессу" })).getAllByRole("button");
+  expect(buttons.map(button => button.textContent)).toEqual([
+    "Подтвердить результат", "Написать", "Запросить отмену", "Вернуть на доработку",
+  ]);
+  const confirmButton = screen.getByRole("button", { name: "Подтвердить результат" });
+  expect(confirmButton).toHaveAttribute("data-variant", "default");
+  fireEvent.click(confirmButton);
   fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/actions`,
     expect.objectContaining({ method: "POST", body: { action: "confirm", expected_version: 3, text: "" } })));
