@@ -103,7 +103,7 @@ can(actor: Actor, action: string, resource: ResourceRef): Decision
 - `storage`: приватные бакеты по аудиториям; реализация — `domains/requests/files.ts` (`SupabaseFileStorage`) и API файлов `/v1/files/*` (LLD-03 §2): подписанные URL только после PDP, проверки размера/количества/типа (FIL-01), отметка неполных вложений (FIL-02).
 - `audit` — домен `core/src/domains/audit` (`SqlAuditRepo`): append-only записи; для эмуляции — реальный актор + эмулируемая персона (AUD-01); тег области чтения (`scope_buildings`) для AUD-02.
 - `idempotency`: middleware `functions/api/http.ts` + таблица `idempotency_key` (endpoint включает person_id, тело хешируется канонически) — REQ-05, OPS-01.
-- `auth`: проверка JWT (ES256 по `SUPABASE_JWKS`), сборка профиля и Actor, контроль сеансов AUTH-06 (12 ч / 30 мин бездействия по `access_session`).
+- `auth`: проверка JWT (ES256 по `SUPABASE_JWKS`), сборка профиля и Actor, контроль сеансов AUTH-06 (12 ч / 120 мин бездействия по `access_session`).
 - `config` (`core/src/config/env.ts`): секреты (токены ботов, секреты вебхуков, `x-jobs-secret`) только из env сервера; в `admin` — publishable key (ADR-001/002).
 
 ## 4. Домены `core/domains`
@@ -143,7 +143,7 @@ can(actor: Actor, action: string, resource: ResourceRef): Decision
 
 > Актуализация (25.10.2026) — фактические маршруты (`admin/src/App.tsx`, React + Refine): сводка `/`; реестр — `/registry/buildings|premises|connections` (разделы с фильтрами), `/registry/phases` (этапы строительства), `/registry-import`, `/invites`, `/registrations` (анкеты и журнал), `/users/residents`, `/users/staff` (ADR-014); обращения — `/requests`, `/settings/requests` (категории); задания — `/tasks`, `/common-works`, `/job-templates`; `/incidents`, `/documents` (+обязанности), `/publications` (включая финансовые правила, пакеты, размещения, архив), `/polls`, `/initiatives` (+модерация), `/reports`; сервисные — `/time-rules`, `/templates` (каталог шаблонов сообщений, ADR-010/011), `/notifications/preferences` и `/notifications/failures`, `/audit`, `/emulation`, `/login`. Не реализованы экраны: финансы-каталог/сметы/заказы (VS-6), резервные копии (VS-9).
 - Mobile-first для приёма/назначения/ответа/смены статуса; таблицы и массовые действия — для большого экрана (UI-01).
-- Вход «Войти через Telegram» (ADR-001); сеанс ≤ 12 ч, бездействие 30 мин (AUTH-06) — контроль на сервере, UI лишь показывает остаток и предупреждает.
+- Вход «Войти через Telegram» (ADR-001); сеанс ≤ 12 ч, бездействие 120 мин (AUTH-06) — контроль на сервере, UI лишь показывает остаток и предупреждает.
 - Прямые ссылки на вложения в UI — только через `/v1/files/*` (короткоживущие URL после PDP); в сборке нет секретов и персональных данных (ADR-002).
 - Эмуляция: баннер режима, вход под эмулируемой ролью, «входящие» симулятора (HLD 10.8).
 

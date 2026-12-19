@@ -6,8 +6,8 @@ import type { Actor } from "../../pdp/types.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, text, type Row } from "../registry/validation.ts";
 import { idempotent } from "../requests/service.ts";
+import { barrierCoordinates, parseBarrierCoordinates } from "./barrier-coordinates.ts";
 import { parseGateId } from "./gate-input.ts";
-import { barrierAllowsCoordinates, barrierCoordinates } from "./barrier-coordinates.ts";
 import { BARRIER_KINDS, barrierNeedsBuilding, type ApplicationVariant, type BarrierKind } from "./settings-catalog.ts";
 
 interface Barrier {
@@ -19,7 +19,10 @@ interface Barrier {
   building_id: string | null;
   latitude: number | null;
   longitude: number | null;
+  description: string | null;
 }
+
+const barrierColumns = "id,name,location,kind,active,building_id,latitude,longitude,description";
 
 export function requireApplicationSettings(actor: Actor) {
   if (!can(actor, "access_application.configure").allow || actor.person.status !== "active") {
@@ -40,13 +43,15 @@ export async function listAvailableBarriers(exec: DbExecutor, actor: Actor, vari
 export async function listGateSettings(deps: RegistryDeps, actor: Actor) {
   requireApplicationSettings(actor);
   const [barriers, buildings] = await Promise.all([
-    deps.db.query<Barrier>("select id,name,location,kind,active,building_id,latitude,longitude from access_barrier order by name,id"),
+    deps.db.query<Barrier>(`select ${barrierColumns} from access_barrier order by name,id`),
     deps.db.query<{ id: string; name: string }>("select id,coalesce(nullif(trim(name),''),code) as name from building_with_address order by name,id"),
   ]);
   return {
     barriers: sortAddressRows(barriers, "name"),
     buildings: sortAddressRows(buildings, "name"),
     supports_coordinates: true,
+    supports_description: true,
+    supports_editing: true,
   };
 }
 
@@ -62,35 +67,81 @@ export async function listGateStaff(exec: DbExecutor) {
   );
 }
 
-export async function createGateBarrier(deps: RegistryDeps, actor: Actor, input: Row, key: unknown) {
-  requireApplicationSettings(actor);
-  const kind = input.kind === undefined ? "barrier" : input.kind;
+function barrierDetails(input: Row, kind: unknown) {
   if (typeof kind !== "string" || !Object.hasOwn(BARRIER_KINDS, kind)) invalid("Выберите тип ограждения");
   const buildingId = barrierNeedsBuilding(kind) ? parseGateId(input.building_id, "Выберите здание") : null;
-  const hasCoordinates = input.latitude != null || input.longitude != null;
-  const coordinates = hasCoordinates ? barrierCoordinates(input.latitude, input.longitude) : null;
-  if (hasCoordinates && !barrierAllowsCoordinates(kind)) invalid("Координаты доступны для шлагбаумов и калиток");
-  if (hasCoordinates && !coordinates) invalid("Укажите широту от −90 до 90 и долготу от −180 до 180");
-  const fields = {
-    ...coordinates,
-    ...(buildingId ? { building_id: buildingId } : {}),
+  const coordinates = barrierCoordinates(input.latitude, input.longitude);
+  if ((input.latitude != null || input.longitude != null) && !coordinates) {
+    invalid("Укажите широту от −90 до 90 и долготу от −180 до 180");
+  }
+  if (input.description != null && (typeof input.description !== "string" || input.description.length > 1000)) {
+    invalid("Описание должно содержать не более 1000 символов");
+  }
+  return {
     name: text(input, "name"),
+    kind,
+    building_id: buildingId,
+    latitude: coordinates?.latitude ?? null,
+    longitude: coordinates?.longitude ?? null,
+    description: (typeof input.description === "string" && input.description.trim()) || null,
+  };
+}
+
+async function requireBarrierBuilding(exec: DbExecutor, id: string | null) {
+  if (!id) return;
+  const [building] = await exec.query("select id from building_with_address where id=$1 for key share", [id]);
+  if (!building) invalid("Выберите существующее здание");
+}
+
+export async function createGateBarrier(deps: RegistryDeps, actor: Actor, input: Row, key: unknown) {
+  requireApplicationSettings(actor);
+  const details = barrierDetails(input, input.kind === undefined ? "barrier" : input.kind);
+  const { name, kind, building_id, latitude, longitude, description } = details;
+  const fields = {
+    ...(building_id ? { building_id } : {}),
+    name,
     location: input.location === undefined || input.location === "" ? "" : text(input, "location"),
     ...(input.kind === undefined ? {} : { kind }),
+    ...(latitude !== null ? { latitude, longitude } : {}),
+    ...(description ? { description } : {}),
   };
   return deps.db.transaction(exec => idempotent(exec, actor, "access-application.barrier.create", key, fields, async () => {
-    if (buildingId) {
-      const [building] = await exec.query("select id from building_with_address where id=$1 for key share", [buildingId]);
-      if (!building) invalid("Выберите существующее здание");
-    }
+    await requireBarrierBuilding(exec, building_id);
     const [barrier] = await exec.query<Barrier>(
-      "insert into access_barrier(name,location,kind,building_id,latitude,longitude) values($1,$2,$3,$4,$5,$6) returning id,name,location,kind,active,building_id,latitude,longitude",
-      [fields.name, fields.location, kind, buildingId, coordinates?.latitude ?? null, coordinates?.longitude ?? null],
+      `insert into access_barrier(name,location,kind,building_id,latitude,longitude,description)
+       values($1,$2,$3,$4,$5,$6,$7) returning ${barrierColumns}`,
+      [name, fields.location, kind, building_id, latitude, longitude, description],
     );
     await recordAudit(deps, exec, actor, "access_application.barrier.create", "access_barrier",
-      barrier!.id, buildingId ? [buildingId] : [], null, fields);
+      barrier!.id, building_id ? [building_id] : [], null, fields);
     return barrier!;
   }));
+}
+
+export async function updateGateBarrierDetails(deps: RegistryDeps, actor: Actor, id: string, input: Row) {
+  requireApplicationSettings(actor);
+  const details = barrierDetails(input, input.kind);
+  return deps.db.transaction(async exec => {
+    const [before] = await exec.query<Barrier>(
+      `select ${barrierColumns} from access_barrier where id=$1 for update`, [id],
+    );
+    if (!before) throw new ApiError("NOT_FOUND");
+    const { name, kind, building_id, latitude, longitude, description } = details;
+    const location = parseBarrierCoordinates(before.location)
+      ? (latitude === null ? "" : `${latitude}, ${longitude}`)
+      : before.location;
+    const changes = { ...details, location };
+    if ((Object.keys(changes) as (keyof typeof changes)[]).every(key => before[key] === changes[key])) return before;
+    await requireBarrierBuilding(exec, building_id);
+    const [after] = await exec.query<Barrier>(
+      `update access_barrier set name=$2,kind=$3,building_id=$4,latitude=$5,longitude=$6,description=$7,location=$8
+       where id=$1 returning ${barrierColumns}`,
+      [id, name, kind, building_id, latitude, longitude, description, location],
+    );
+    const buildings = [...new Set([before.building_id, building_id].filter((value): value is string => value !== null))];
+    await recordAudit(deps, exec, actor, "access_application.barrier.update", "access_barrier", id, buildings, before, after!);
+    return after!;
+  });
 }
 
 export async function setGateBarrierActive(deps: RegistryDeps, actor: Actor, id: string, active: unknown) {
@@ -98,7 +149,7 @@ export async function setGateBarrierActive(deps: RegistryDeps, actor: Actor, id:
   if (typeof active !== "boolean") invalid("Укажите доступность ограждения");
   return deps.db.transaction(async exec => {
     const [barrier] = await exec.query<Barrier>(
-      "select id,name,location,kind,active,building_id,latitude,longitude from access_barrier where id=$1 for update", [id],
+      `select ${barrierColumns} from access_barrier where id=$1 for update`, [id],
     );
     if (!barrier) throw new ApiError("NOT_FOUND");
     if (barrier.active === active) return barrier;

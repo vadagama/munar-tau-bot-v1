@@ -254,7 +254,7 @@ Deno.test("meta/me председателя — роли, null-область (�
   assertEquals(body.assignments[0].role, "chairman");
   assertEquals(body.assignments[0].scope_building_ids, null);
   assertEquals(body.session.total_limit_seconds, 43200);
-  assertEquals(body.session.idle_limit_seconds, 1800);
+  assertEquals(body.session.idle_limit_seconds, 7200);
   assertEquals(body.emulation, null);
 });
 
@@ -276,12 +276,11 @@ Deno.test("meta/me сотрудника без назначений — 200, р�
 
 // ── Сеанс AUTH-06 ──────────────────────────────────────────────────────────
 
-Deno.test("пределы сеанса: бездействие 30 минут — 401 SESSION_EXPIRED", async () => {
+Deno.test("пределы сеанса: бездействие более 120 минут — 401 SESSION_EXPIRED", async () => {
   const { deps, admin } = makeDeps();
   const chairman = makeTestActor("chairman", [], { personId: "p-chair" });
   seedIdentity(admin, { sub: "sub-chair", sessionId: "s-old", personId: "p-chair", profileId: "prof-chair", actor: chairman });
-  // Сеанс существует и бездействует дольше 30 минут (AUTH-06).
-  const stale = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+  const stale = new Date(Date.now() - 121 * 60 * 1000).toISOString();
   admin.sessions.set("s-old", {
     id: "s-old",
     profileId: "prof-chair",

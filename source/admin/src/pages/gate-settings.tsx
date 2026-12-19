@@ -1,5 +1,5 @@
 import { ListFilter, Plus } from "lucide-react";
-import { barrierAllowsCoordinates, parseBarrierCoordinates } from "../../../core/src/domains/access-applications/barrier-coordinates";
+import { parseBarrierCoordinates } from "../../../core/src/domains/access-applications/barrier-coordinates";
 import { BARRIER_KINDS, barrierNeedsBuilding, type BarrierKind } from "../../../core/src/domains/access-applications/settings-catalog";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/cabinet-button";
@@ -12,17 +12,30 @@ import { apiFetch, type ApiRequest } from "../lib/api";
 import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import { CardDrawer } from "./card-drawer";
 
-interface Barrier { id: string; name: string; location: string; kind?: BarrierKind; building_id?: string | null; latitude?: number | null; longitude?: number | null; active: boolean }
-interface GateSettings { barriers: Barrier[]; buildings?: { id: string; name: string }[]; supports_coordinates?: boolean }
+interface Barrier { id: string; name: string; location: string; kind?: BarrierKind; building_id?: string | null; latitude?: number | null; longitude?: number | null; description?: string | null; active: boolean }
+interface GateSettings {
+  barriers: Barrier[];
+  buildings?: { id: string; name: string }[];
+  supports_coordinates?: boolean;
+  supports_description?: boolean;
+  supports_editing?: boolean;
+}
 
 const url = "/v1/access-applications/barriers";
 const required = [{ required: true, message: "Заполните это поле" }];
 const kinds = Object.entries(BARRIER_KINDS).map(([value, label]) => ({ value, label }));
 const barrierKind = (barrier: Barrier) => barrier.kind ?? "barrier";
+function coordinatesLabel(barrier: Barrier) {
+  if (barrier.latitude != null && barrier.longitude != null) return `${barrier.latitude}, ${barrier.longitude}`;
+  return parseBarrierCoordinates(barrier.location ?? "") ? barrier.location : "";
+}
+
+const normalizeLabel = (value: string) => value.trim().replace(/\s+/gu, " ").toLocaleLowerCase("ru");
 
 export function GateSettingsPage() {
   const [data, setData] = useState<GateSettings>();
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState<"create" | Barrier>();
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dialogError, setDialogError] = useState("");
@@ -31,9 +44,12 @@ export function GateSettingsPage() {
   const [form] = Form.useForm();
   const formKind = Form.useWatch("kind", form);
   const needsBuilding = barrierNeedsBuilding(formKind);
-  const allowsCoordinates = barrierAllowsCoordinates(formKind);
   const coordinateText = (Form.useWatch("coordinates", form) as string | undefined)?.trim();
-  const coordinatesUnavailable = allowsCoordinates && !!coordinateText && !data?.supports_coordinates;
+  const descriptionText = (Form.useWatch("description", form) as string | undefined)?.trim();
+  const coordinatesUnavailable = !!coordinateText && !data?.supports_coordinates;
+  const descriptionUnavailable = !!descriptionText && !data?.supports_description;
+  const editing = typeof dialog === "object" ? dialog : undefined;
+  const editUnavailable = !!editing && !data?.supports_editing;
   const [previewBuildings, setPreviewBuildings] = useState<GateSettings["buildings"]>();
   const requestKey = useRef("");
   const inFlight = useRef(false);
@@ -48,11 +64,18 @@ export function GateSettingsPage() {
   };
   useEffect(() => { void reload().catch(e => setError(e instanceof Error ? e.message : "Ошибка загрузки")); }, []);
 
-  function open() {
+  function open(barrier?: Barrier) {
     setDialogError("");
+    setDirty(false);
     requestKey.current = crypto.randomUUID();
     form.resetFields();
-    setDialog(true);
+    if (barrier) {
+      form.setFieldsValue({
+        name: barrier.name, kind: barrierKind(barrier), building_id: barrier.building_id ?? undefined,
+        coordinates: coordinatesLabel(barrier), description: barrier.description ?? "",
+      });
+    }
+    setDialog(barrier ?? "create");
   }
 
   async function change(path: string, request: ApiRequest, inDialog = false) {
@@ -63,8 +86,8 @@ export function GateSettingsPage() {
     showError("");
     try {
       await apiFetch(path, request);
-      if (inDialog) setDialog(false);
-      await reload();
+      if (inDialog) setDialog(undefined);
+      await reload().catch(e => setError(e instanceof Error ? e.message : "Ошибка загрузки"));
     } catch (e) {
       showError(e instanceof Error ? e.message : "Ошибка сохранения");
     } finally {
@@ -75,31 +98,32 @@ export function GateSettingsPage() {
 
   async function save() {
     const fields = await form.validateFields().catch(() => null);
-    if (!fields || !dialog || coordinatesUnavailable) return;
-    const coordinates = barrierAllowsCoordinates(fields.kind)
-      ? parseBarrierCoordinates(String(fields.coordinates ?? "")) : null;
-    await change(url, { method: "POST", idempotencyKey: requestKey.current,
-      body: {
-        name: fields.name, kind: fields.kind,
-        ...coordinates,
-        ...(barrierNeedsBuilding(fields.kind) ? { building_id: fields.building_id } : {}),
-      } }, true);
+    if (!fields || !dialog || editUnavailable || coordinatesUnavailable || descriptionUnavailable) return;
+    const coordinates = parseBarrierCoordinates(String(fields.coordinates ?? ""));
+    const description = (fields.description as string | undefined)?.trim();
+    const body = {
+      name: fields.name, kind: fields.kind,
+      ...coordinates,
+      ...(description ? { description } : {}),
+      ...(barrierNeedsBuilding(fields.kind) ? { building_id: fields.building_id } : {}),
+    };
+    if (editing) await change(`${url}/${editing.id}/details`, { method: "PUT", body }, true);
+    else await change(url, { method: "POST", idempotencyKey: requestKey.current, body }, true);
   }
 
   const buildings = sortBuildingOptions((data?.buildings ?? previewBuildings ?? []).map(b => ({ value: b.id, label: b.name })));
   const addresses = new Map(buildings.map(b => [b.value, b.label]));
-  const location = (barrier: Barrier) => (barrier.building_id && addresses.get(barrier.building_id)) || barrier.location;
-  const coordinatesLabel = (barrier: Barrier) =>
-    barrier.latitude != null && barrier.longitude != null ? `${barrier.latitude}, ${barrier.longitude}` : "";
+  const location = (barrier: Barrier) => (barrier.building_id && addresses.get(barrier.building_id))
+    || (parseBarrierCoordinates(barrier.location ?? "") ? "" : barrier.location);
   const query = search.trim().toLocaleLowerCase("ru");
   const visible = (data?.barriers ?? []).filter(barrier =>
     (!kind || barrierKind(barrier) === kind) &&
-    `${barrier.name} ${location(barrier) ?? ""} ${coordinatesLabel(barrier)}`.toLocaleLowerCase("ru").includes(query));
+    `${barrier.name} ${location(barrier) ?? ""} ${coordinatesLabel(barrier)} ${barrier.description ?? ""}`.toLocaleLowerCase("ru").includes(query));
   return (
     <PageLayout title="Ограждения"
-      actions={<Button type="primary" icon={<Plus aria-hidden />} disabled={busy} onClick={open}>Добавить ограждение</Button>}
+      actions={<Button type="primary" icon={<Plus aria-hidden />} disabled={busy} onClick={() => open()}>Добавить ограждение</Button>}
       filters={<Space wrap>
-        <PageSearch aria-label="Поиск ограждений" placeholder="Название или местоположение" value={search}
+        <PageSearch aria-label="Поиск ограждений" placeholder="Название, местоположение или описание" value={search}
           onChange={event => setSearch(event.target.value)} />
         <Select prefix={<ListFilter aria-hidden />} aria-label="Тип ограждения" placeholder="Все типы" allowClear
           value={kind} onChange={setKind} options={kinds} />
@@ -109,11 +133,18 @@ export function GateSettingsPage() {
         loading={!data && !error} dataSource={visible} scroll={{ x: 870 }}
         locale={{ emptyText: data?.barriers.length ? "По выбранным условиям ничего не найдено" : "Ограждений пока нет" }}
         columns={[
-          { title: "Название", dataIndex: "name", render: (_, barrier) => <>
-            <Typography.Text strong>{barrier.name}</Typography.Text>
-            {location(barrier) && <div><Typography.Text type="secondary">{location(barrier)}</Typography.Text></div>}
-            {coordinatesLabel(barrier) && <div><Typography.Text type="secondary">{coordinatesLabel(barrier)}</Typography.Text></div>}
-          </> },
+          { title: "Название", dataIndex: "name", render: (_, barrier) => {
+            const address = location(barrier);
+            const coordinates = coordinatesLabel(barrier);
+            return <div className="flex min-w-0 flex-col items-start gap-0.5 [overflow-wrap:anywhere]">
+              <Button type="link" className="h-auto min-h-6 max-w-full justify-start px-0 py-0 text-left font-semibold whitespace-normal"
+                disabled={busy} onClick={() => open(barrier)}>{barrier.name}</Button>
+              {address && normalizeLabel(address) !== normalizeLabel(barrier.name) &&
+                <Typography.Text type="secondary" className="text-xs">{address}</Typography.Text>}
+              {coordinates && <Typography.Text type="secondary" className="text-xs tabular-nums">{coordinates}</Typography.Text>}
+              {barrier.description && <Typography.Text type="secondary" className="text-xs whitespace-pre-wrap">{barrier.description}</Typography.Text>}
+            </div>;
+          } },
           { title: "Тип", dataIndex: "kind", render: (_, barrier) => BARRIER_KINDS[barrierKind(barrier)] },
           { title: "Состояние", dataIndex: "active", render: (_, barrier) =>
             <Tag>{barrier.active ? "Включён" : "Выключен"}</Tag> },
@@ -124,25 +155,20 @@ export function GateSettingsPage() {
             </Button>
           },
         ]} />
-      <CardDrawer open={!!dialog} title="Новое ограждение"
-        onClose={() => setDialog(false)} closeDisabled={busy}
+      <CardDrawer open={!!dialog} title={editing ? "Редактирование ограждения" : "Новое ограждение"}
+        onClose={() => setDialog(undefined)} closeDisabled={busy}
+        hasUnsavedChanges={() => !!editing && dirty}
         footer={close => <Space wrap>
           <Button disabled={busy} onClick={close}>Отмена</Button>
-          <Button type="primary" loading={busy} disabled={(needsBuilding && !data?.buildings) || coordinatesUnavailable} onClick={() => void save()}>Сохранить</Button>
+          <Button type="primary" loading={busy} disabled={editUnavailable || (needsBuilding && !data?.buildings) || coordinatesUnavailable || descriptionUnavailable} onClick={() => void save()}>Сохранить</Button>
         </Space>}>
         {dialogError && <Alert type="error" message={dialogError} />}
-        <Form form={form} layout="vertical">
+        {editUnavailable && <Alert type="warning" message="Редактирование станет доступно после обновления сервера." />}
+        <Form form={form} layout="vertical" onValuesChange={() => setDirty(true)}>
           <Form.Item name="name" label="Название" rules={required}><Input maxLength={300} /></Form.Item>
           <Form.Item name="kind" label="Тип ограждения" rules={required}>
-            <Select options={kinds} onChange={() => form.setFieldsValue({ building_id: undefined, coordinates: undefined })} />
+            <Select options={kinds} onChange={() => form.setFieldsValue({ building_id: undefined })} />
           </Form.Item>
-          {allowsCoordinates && <Form.Item name="coordinates" label="Координаты" preserve={false}
-            extra={coordinatesUnavailable ? "Сохранение координат станет доступно после обновления сервера." : "Широта, долгота"}
-            rules={[{ validator: (_, value: string | undefined) => !value?.trim() || parseBarrierCoordinates(value)
-              ? Promise.resolve()
-              : Promise.reject(new Error("Укажите широту от −90 до 90 и долготу от −180 до 180 через запятую")) }]}>
-            <Input placeholder="43.238949, 76.889709" maxLength={80} />
-          </Form.Item>}
           {needsBuilding && (
             <Form.Item name="building_id" label="Здание" rules={required} preserve={false}
               extra={data && !data.buildings ? "Сохранение привязки станет доступно после обновления сервера." : undefined}>
@@ -150,6 +176,17 @@ export function GateSettingsPage() {
                 loading={!data?.buildings && !previewBuildings && !error} notFoundContent="Здание не найдено" />
             </Form.Item>
           )}
+          <Form.Item name="coordinates" label="Координаты"
+            extra={coordinatesUnavailable ? "Сохранение координат станет доступно после обновления сервера." : "Широта, долгота"}
+            rules={[{ validator: (_, value: string | undefined) => !value?.trim() || parseBarrierCoordinates(value)
+              ? Promise.resolve()
+              : Promise.reject(new Error("Укажите широту от −90 до 90 и долготу от −180 до 180 через запятую")) }]}>
+            <Input placeholder="43.238949, 76.889709" maxLength={80} />
+          </Form.Item>
+          <Form.Item name="description" label="Описание"
+            extra={descriptionUnavailable ? "Сохранение описания станет доступно после обновления сервера." : undefined}>
+            <Input.TextArea rows={3} maxLength={1000} />
+          </Form.Item>
         </Form>
       </CardDrawer>
     </PageLayout>

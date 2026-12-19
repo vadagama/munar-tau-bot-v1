@@ -1,5 +1,5 @@
 // Политика сеансов AUTH-06 (LLD-03 §1, LLD-02 §13): сеанс ≤ 12 часов от старта,
-// 30 минут бездействия; обновление токенов Auth пределы не продлевает.
+// 120 минут бездействия; обновление токенов Auth пределы не продлевает.
 // Активность — все аутентифицированные вызовы /v1, кроме GET /v1/meta/*
 // (согласовано 16.10.2026, М-2/AQ-03).
 
@@ -30,7 +30,7 @@ export function checkSessionLimits(session: Pick<AccessSessionRecord, "startedAt
   }
   const lastActivityAt = new Date(session.lastActivityAt).getTime();
   if (now.getTime() - lastActivityAt > SESSION_IDLE_LIMIT_MS) {
-    return { ok: false, reason: "Сеанс завершён после 30 минут бездействия (AUTH-06)" };
+    return { ok: false, reason: `Сеанс завершён после ${SESSION_IDLE_LIMIT_MS / 60_000} минут бездействия (AUTH-06)` };
   }
   return { ok: true };
 }
