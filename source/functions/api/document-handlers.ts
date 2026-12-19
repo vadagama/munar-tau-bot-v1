@@ -1,6 +1,6 @@
 import type { Route, RouteContext } from "./handlers.ts";
 import { databaseValidation } from "../../core/src/domains/registry/validation.ts";
-import { createDocument, addDocumentVersion, transitionDocumentVersion, publishDocument, listDocuments, getDocument } from "../../core/src/domains/documents/service.ts";
+import { deleteDocument, createDocument, addDocumentVersion, transitionDocumentVersion, publishDocument, listDocuments, getDocument } from "../../core/src/domains/documents/service.ts";
 import { listDocumentVersionOptions } from "../../core/src/domains/documents/version-options.ts";
 import { listTaskAssignees } from "../../core/src/domains/tasks/assignees.ts";
 import { can } from "../../core/src/pdp/evaluate.ts";
@@ -18,6 +18,7 @@ export const DOCUMENT_ROUTES: Route[] = [
   }),
   route("GET", "/v1/documents", async c => ({ body: await listDocuments(deps(c), c.actor, Number(c.url.searchParams.get("offset") ?? 0)) })),
   route("POST", "/v1/documents", async c => ({ status: 201, body: await createDocument(deps(c), c.actor, c.body, key(c)) })),
+  route("POST", "/v1/documents/:id/delete", async c => ({ body: await deleteDocument(deps(c), c.actor, c.params.id!, c.body, key(c)) })),
   route("GET", "/v1/documents/:id", async c => ({ body: await getDocument(deps(c), c.actor, c.params.id!) })),
   route("POST", "/v1/documents/:id/versions", async c => ({ status: 201, body: await addDocumentVersion(deps(c), c.actor, c.params.id!, c.body, key(c)) })),
   ...["submit", "approve", "return", "needs-fix"].map(action => route("POST", `/v1/documents/:id/versions/:v/${action}`, async c => ({

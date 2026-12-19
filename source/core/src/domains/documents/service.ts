@@ -174,8 +174,19 @@ export async function getDocument(deps: RegistryDeps, actor: Actor, id: string) 
 export async function listDocuments(deps: RegistryDeps, actor: Actor, offset = 0, limit = 50) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid("Некорректная страница");
   // Пагинация после PDP: количество и границы страниц не раскрывают скрытые документы.
-  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 order by created_at desc,id", [actor.person.isTest]);
+  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 and deleted_at is null order by created_at desc,id", [actor.person.isTest]);
   const resources = await documentResources(deps.db, actor, rows);
-  const allowed = rows.filter((_, i) => can(actor, "document.read", resources[i]).allow);
-  return { items: allowed.slice(offset, offset + limit).map(r => ({ id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+  const allowed = rows.flatMap((row, i) => can(actor, "document.read", resources[i]).allow
+    ? [{ ...row, can_delete: can(actor, "document.manage", resources[i]).allow }] : []);
+  return { items: allowed.slice(offset, offset + limit).map(r => ({ can_delete: r.can_delete, id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+}
+
+export async function deleteDocument(deps: RegistryDeps, actor: Actor, id: string, input: Row, key: unknown) {
+  return deps.db.transaction(exec => idempotent(exec, actor, `document.delete:${id}`, key, input, async () => {
+    const row = await requireDocument(exec, actor, id, "document.manage", true);
+    checkVersion(row.version, input.expected_version);
+    await exec.query("update document set deleted_at=now() where id=$1", [id]);
+    await log(deps, exec, actor, row, "deleted", "Удаление документа");
+    return { id };
+  }));
 }

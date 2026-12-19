@@ -1,5 +1,6 @@
 import { sortBuildingOptions } from "../lib/building-options";
-import { FolderOpen } from "lucide-react";
+import { Popconfirm } from "../interactive-ui";
+import { Trash2 } from "lucide-react";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
@@ -111,6 +112,14 @@ export function DocumentsPage() {
       } else fail(e);
     } finally { setBusy(false); }
   }
+  async function remove(row: Row) {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/v1/documents/${row.id}/delete`, { method: "POST", body: { expected_version: row.version }, idempotencyKey: crypto.randomUUID() });
+      await load(0, rows.length);
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
   async function download(id: string) {
     setBusy(true); setError(null);
     try { const result = await apiFetch<{ url: string }>(`/v1/files/${id}/url`); window.open(result.url, "_blank", "noopener,noreferrer"); }
@@ -119,10 +128,13 @@ export function DocumentsPage() {
   const close = () => { setCard(null); setAction(null); void load(); };
   return <PageLayout title="Документы" actions={<Space wrap>{manager && <Button type="primary" onClick={() => void begin("create")} disabled={busy}>Новый документ</Button>}</Space>}>
     {error && !card && !action && <Alert type="error" showIcon message={error} />}
-    <ConfigurableTable onMobileRowClick={busy ? undefined : r => void open(String(r.id))} rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !action ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
-      { title: "Название", dataIndex: "title" }, { title: "Тип", dataIndex: "kind", render: (v: string) => kinds[v] ?? v },
+    <ConfigurableTable rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !action ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card && !action} locale={{ emptyText: "Документов нет" }} scroll={{ x: 650 }} columns={[
+      { title: "Название", dataIndex: "title", render: (title, r) => <Button type="link" onClick={() => void open(String(r.id))} disabled={busy}>{String(title)}</Button> }, { title: "Тип", dataIndex: "kind", render: (v: string) => kinds[v] ?? v },
       { title: "Дата", dataIndex: "document_date", render: (v: string) => v ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(v)) : "—" },
-      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => <RowActionButton label="Открыть" icon={FolderOpen} onClick={() => void open(String(r.id))} disabled={busy} /> },
+      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => r.can_delete === true && (
+        <Popconfirm title={`Удалить документ «${r.title}»?`} okText="Удалить" cancelText="Отмена" okButtonProps={{ danger: true }} onConfirm={() => void remove(r)}>
+          <RowActionButton label={`Удалить документ «${r.title}»`} icon={Trash2} danger disabled={busy} />
+        </Popconfirm>) },
     ]} />
     <CardDrawer open={!!card || action === "create"} title={card?.title ?? "Новый документ"} onClose={close} closeDisabled={busy}>
       {error && !action && <Alert type="error" showIcon message={error} />}

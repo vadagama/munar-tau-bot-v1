@@ -96,6 +96,7 @@ export const staffActionLabels: Readonly<Record<string, { ru: string; kk: string
   "registry.premises.delete": { ru: "Удаление помещения", kk: "Үй-жайды жою" },
   "registry.rules.edit": { ru: "Настройка реестра", kk: "Тізілімді баптау" },
   "settings.cabinet_appearance.edit": { ru: "Изменение оформления кабинета", kk: "Кабинеттің безендірілуін өзгерту" },
+  "document.deleted": { ru: "Удаление документа", kk: "Құжатты жою" },
   "document.created": { ru: "Создание документа", kk: "Құжат жасау" },
   "document.version_created": { ru: "Создание версии документа", kk: "Құжаттың жаңа нұсқасын жасау" },
   "document.submit": { ru: "Передача документа на проверку", kk: "Құжатты тексеруге жіберу" },
