@@ -151,18 +151,18 @@
   },
   {
     "key": "notices.publications_service_broadcast_publication_1",
-    "ru": "{row_title}\n{row_body}",
-    "kk": "{row_title}\n{row_body}"
+    "ru": "{row_title}\n{row_body}\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_pending",
-    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено",
-    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады"
+    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_restored",
-    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}",
-    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}"
+    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.locales_notifications_author_reminder_1",

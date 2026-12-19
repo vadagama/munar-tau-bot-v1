@@ -819,6 +819,7 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
     "command": "/publication",
     "legacyKeys": [],
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "title",
         "description": "Название",
@@ -830,18 +831,20 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
         "example": "Проводятся работы",
       },
     ],
-    "ru": "{title}\n{body}",
-    "kk": "{title}\n{body}",
+    "ru": "{title}\n{body}\n\nДата публикации: {published_at}",
+    "kk": "{title}\n{body}\n\nЖарияланған күні: {published_at}",
     "buttons": [],
     "examples": [
       {
         "id": "default",
         "title": "Пример сообщения",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
         },
@@ -857,6 +860,7 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
     "command": "/publication",
     "legacyKeys": [],
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "title",
         "description": "Название",
@@ -868,8 +872,8 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
         "example": "Проводятся работы",
       },
     ],
-    "ru": "{title}\n{body}",
-    "kk": "{title}\n{body}",
+    "ru": "{title}\n{body}\n\nДата публикации: {published_at}",
+    "kk": "{title}\n{body}\n\nЖарияланған күні: {published_at}",
     "buttons": [
       {
         "id": "problem",
@@ -882,10 +886,12 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
         "id": "default",
         "title": "Пример сообщения",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
         },
@@ -913,6 +919,7 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
       "incidents.vosstanovlenie_poka_ne_podtverzhdeno",
     ],
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "title",
         "description": "Название",
@@ -930,19 +937,21 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{title}\n{body}\nПлан: {interval}\nВосстановление пока не подтверждено",
-    "kk": "{title}\n{body}\nЖоспар: {interval}\nҚалпына келтіру әлі расталмады",
+      "{title}\n{body}\nПлан: {interval}\nВосстановление пока не подтверждено\n\nДата публикации: {published_at}",
+    "kk": "{title}\n{body}\nЖоспар: {interval}\nҚалпына келтіру әлі расталмады\n\nЖарияланған күні: {published_at}",
     "buttons": [],
     "examples": [
       {
         "id": "default",
         "title": "Пример сообщения",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
           "interval": "18.10.2026 12:00–18:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
           "interval": "18.10.2026 12:00–18:00",
@@ -963,6 +972,7 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
       "incidents.vosstanovlenie_poka_ne_podtverzhdeno",
     ],
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "title",
         "description": "Название",
@@ -984,20 +994,22 @@ export const otherMessageTemplates: readonly TemplateDef[] = [
         "example": "18.10.2026 17:00",
       },
     ],
-    "ru": "{title}\n{body}\nПлан: {interval}\nВосстановление: {restored_at}",
-    "kk": "{title}\n{body}\nЖоспар: {interval}\nҚалпына келтіру: {restored_at}",
+    "ru": "{title}\n{body}\nПлан: {interval}\nВосстановление: {restored_at}\n\nДата публикации: {published_at}",
+    "kk": "{title}\n{body}\nЖоспар: {interval}\nҚалпына келтіру: {restored_at}\n\nЖарияланған күні: {published_at}",
     "buttons": [],
     "examples": [
       {
         "id": "default",
         "title": "Пример сообщения",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
           "interval": "18.10.2026 12:00–18:00",
           "restored_at": "18.10.2026 17:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "title": "Отключение воды",
           "body": "Проводятся работы",
           "interval": "18.10.2026 12:00–18:00",

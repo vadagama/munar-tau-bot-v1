@@ -7,7 +7,7 @@ import { digestText } from "../notifications/digest.ts";
 import { renderNotice } from "../../templates/notice.ts";
 function fixture(owner = B1, published = true) {
   const db: DbExecutor = { async query<T>(sql: string): Promise<T[]> {
-    if (sql.includes("from financial_publication_version")) return (published ? [{ id: "v2", publication_id: "pub", version: 2, title: "<b>Отчёт</b>", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: [B1], correction_note: "Уточнение <данных>", published_at: "2026-10-01" }] : []) as T[];
+    if (sql.includes("from financial_publication_version")) return (published ? [{ id: "v2", publication_id: "pub", version: 2, title: "<b>Отчёт</b>", body: "Оплачены работы", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: [B1], correction_note: "Уточнение <данных>", published_at: "2026-09-30T20:00:00Z" }] : []) as T[];
     if (sql.includes("from publication where")) return [{ id: "pub", kind: "financial_report", state: "draft" }] as T[];
     if (sql.includes("select distinct p.building_id")) return [{ building_id: owner }] as T[];
     if (sql.includes("from notification_pref")) return [{ mode: "immediate" }] as T[];
@@ -23,6 +23,8 @@ it("уведомление исправления хранит конкретн�
     const text = renderNotice(notice.text, language);
     expect(text).toContain("&lt;b&gt;Отчёт&lt;/b&gt;");
     expect(text).toContain("Уточнение &lt;данных&gt;");
+    expect(text).toContain("Оплачены работы");
+    expect(text).toContain("01.10.2026 01:00");
     expect(text).not.toContain("/fv");
   }
 });

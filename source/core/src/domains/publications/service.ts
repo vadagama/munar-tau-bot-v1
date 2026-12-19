@@ -292,7 +292,13 @@ export async function broadcastPublication(exec: DbExecutor, row: Publication) {
   await queueBroadcast(exec, {
     key: `publication:${row.id}:${row.version}`,
     type: row.kind === "work_report" ? "work.report" : "publication",
-    text: templateNotice(row.kind === "outage" ? row.restored_at ? "notices.publications_service_broadcast_publication_1_restored" : "notices.publications_service_broadcast_publication_1_pending" : "notices.publications_service_broadcast_publication_1", {row_title:row.title,row_body:row.body,interval:row.kind === "outage" ? fmtInterval(row.planned_start,row.planned_end) : "",restored_at:row.restored_at ? fmtDate(row.restored_at) : ""}),
+    text: templateNotice(row.kind === "outage" ? row.restored_at ? "notices.publications_service_broadcast_publication_1_restored" : "notices.publications_service_broadcast_publication_1_pending" : "notices.publications_service_broadcast_publication_1", {
+      row_title: row.title,
+      row_body: row.body,
+      published_at: fmtDate(row.published_at),
+      interval: row.kind === "outage" ? fmtInterval(row.planned_start, row.planned_end) : "",
+      restored_at: row.restored_at ? fmtDate(row.restored_at) : "",
+    }),
     scope,
     isTest: row.is_test,
     publicationId: row.id,
