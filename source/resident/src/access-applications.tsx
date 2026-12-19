@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../core/src/locales/registry";
 import { FavoriteForm, FavoriteList, FavoriteStar, FavoriteTabs } from "./favorites";
 import type { ApplicationTemplate } from "../../core/src/domains/resident-favorites/model";
 import { ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
@@ -344,7 +345,10 @@ function ApplicationKinds({ lang }: { lang: Lang }) {
   const displayedKinds = kindGroups.flatMap(group => [...group.kinds]);
   const options = [
     ...displayedKinds.map(kind => ({
-      kind, label: context?.names?.[kind] ?? display(lang, kinds[kind]), id: "",
+      kind, id: "",
+      label: kind === "gate_opening" && lang === "ru"
+        ? "Заявка на открытие шлагбаума"
+        : context?.names?.[kind] ?? display(lang, kinds[kind]),
       needsAssignment: !context?.kinds.includes(kind),
     })),
     ...(context?.variants ?? []).map(item => ({ kind: item.kind, label: item.name, id: item.id, needsAssignment: false })),
@@ -415,7 +419,12 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, template,
     void apiFetch<Context>(`${base}/context`, { query: { kind, premises_id: premises, target_building_id: building, ...(variantId ? { variant_id: variantId } : {}) } })
       .then(value => {
         if (current) {
-          setContext(value);
+          setContext({
+            ...value,
+            premises: sortAddressRows(value.premises, "label"),
+            buildings: value.buildings && sortAddressRows(value.buildings, "label"),
+            barriers: sortAddressRows(value.barriers, "name"),
+          });
           setPlateOwner(value.self_id);
         }
       })

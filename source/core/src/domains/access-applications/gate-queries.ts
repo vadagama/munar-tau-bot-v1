@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -29,7 +30,7 @@ export async function listApplicationPremises(exec: DbExecutor, actor: Actor) {
         and (c.end_date is null or c.end_date >= (now() at time zone 'Asia/Almaty')::date)
       order by label,p.id`,
     [actor.person.id, actor.person.isTest],
-  );
+  ).then(rows => sortAddressRows(rows, "label"));
 }
 
 export async function listAssignedApplicationKinds(exec: DbExecutor, actor: Actor) {

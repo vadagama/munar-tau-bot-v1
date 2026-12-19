@@ -2,7 +2,7 @@ import { ResidentBack, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
-import { label, premiseLabels, roleLabels } from "../../core/src/locales/registry";
+import { compareBuildingAddresses, label, premiseLabels, roleLabels, sortAddressRows } from "../../core/src/locales/registry";
 import { CONNECTION_ROLES, PREMISES_KINDS } from "../../core/src/domains/registry/validation";
 import { address, path, type Application, type Lang, type Premises } from "./premises-model";
 
@@ -64,7 +64,12 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
         id ? apiFetch<Editable>(applicationPath) : null,
       ]);
       if (!isCurrent()) return;
-      setOptions(available); setRow(existing);
+      setOptions({
+        ...available,
+        buildings: sortAddressRows(available.buildings, "construction_phase", "code"),
+        suggestions: sortAddressRows(available.suggestions, "code", "kind", "number"),
+      });
+      setRow(existing);
       if (!preserve && existing) {
         setFullName(existing.full_name ?? ""); setPhone(existing.phone_e164 ?? ""); setFormLang(existing.language || lang);
       }
@@ -93,7 +98,7 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
     setNumberError(false);
     setNumberLoading(true);
     void apiFetch<{ items: string[] }>(path + "/numbers", { query: { building_id: house, kind } })
-      .then(result => { if (current) setNumbers(result.items); })
+      .then(result => { if (current) setNumbers([...result.items].sort(compareBuildingAddresses)); })
       .catch(() => { if (current) setNumberError(true); })
       .finally(() => { if (current) setNumberLoading(false); });
     return () => { current = false; };

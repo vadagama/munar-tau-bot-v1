@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import { listStaffRequests } from "../../core/src/domains/requests/staff-queries.ts";
 import { staffTimeline, markStaffRead, type TimelineSection } from "../../core/src/domains/requests/staff-timeline.ts";
 import type { Route, RouteContext } from "./handlers.ts";
@@ -93,7 +94,7 @@ export const REQUEST_ROUTES: Route[] = [
       premises: await ctx.deps.db.query(
         `select p.id,p.number,p.kind,p.building_id,b.name building_name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.is_test=$2 and p.status='active' order by b.name,p.number`,
         [ctx.actor.person.id, ctx.actor.person.isTest],
-      ),
+      ).then(rows => sortAddressRows(rows, "building_name", "number")),
       staff: await ctx.deps.db.query(
         `select distinct n.id,n.full_name from person n join staff_assignment a on a.person_id=n.id where n.is_test=$1 and n.status='active' and a.status='active' and (exists(select 1 from connection c where c.person_id=$2 and c.status='active') or $3::boolean) and a.role in ('chairman','administrator','deputy','executor','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
         [
@@ -106,7 +107,7 @@ export const REQUEST_ROUTES: Route[] = [
       ),
       buildings: await ctx.deps.db.query(
         "select id,name,code from building_with_address order by code",
-      ),
+      ).then(rows => sortAddressRows(rows, "code")),
     },
   })),
   route("GET", "/v1/requests/:id/share-candidates", async (ctx) => {

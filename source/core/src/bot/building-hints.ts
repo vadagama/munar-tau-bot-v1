@@ -1,4 +1,4 @@
-import { compareBuildingAddresses, formatBuildingAddress } from "../locales/registry.ts";
+import { compareBuildingAddresses, formatBuildingAddress, sortAddressRows } from "../locales/registry.ts";
 import { message, safeBlock } from "../templates/message.ts";
 import type { TemplateStore } from "../templates/store.ts";
 import type { Row } from "../domains/registry/validation.ts";
@@ -85,10 +85,7 @@ export function premiseHints(
   botUsername = "munar_tau_user_bot",
 ): string {
   const username = residentUsername(botUsername);
-  const collator = new Intl.Collator("ru", { numeric: true });
-  const links = rows.sort((a, b) =>
-    collator.compare(String(a.number), String(b.number))
-  ).map((premises) =>
+  const links = sortAddressRows(rows, "number").slice(0, 30).map((premises) =>
     `<a href="https://t.me/${username}?start=premise_${esc(premises.id)}_${
       esc(token)
     }">${esc(premises.number)}</a>`

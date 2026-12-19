@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { can } from "../../pdp/evaluate.ts";
@@ -33,7 +34,7 @@ export async function listAvailableBarriers(exec: DbExecutor, actor: Actor, vari
        (case when cardinality($1::uuid[])>0 then b.id=any($1::uuid[]) else b.kind='barrier' end)
        order by b.name,b.id`,
     [variant?.barrier_ids ?? []],
-  );
+  ).then(rows => sortAddressRows(rows, "name"));
 }
 
 export async function listGateSettings(deps: RegistryDeps, actor: Actor) {
@@ -42,7 +43,11 @@ export async function listGateSettings(deps: RegistryDeps, actor: Actor) {
     deps.db.query<Barrier>("select id,name,location,kind,active,building_id,latitude,longitude from access_barrier order by name,id"),
     deps.db.query<{ id: string; name: string }>("select id,coalesce(nullif(trim(name),''),code) as name from building_with_address order by name,id"),
   ]);
-  return { barriers, buildings, supports_coordinates: true };
+  return {
+    barriers: sortAddressRows(barriers, "name"),
+    buildings: sortAddressRows(buildings, "name"),
+    supports_coordinates: true,
+  };
 }
 
 export async function listGateStaff(exec: DbExecutor) {

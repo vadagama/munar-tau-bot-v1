@@ -1,3 +1,4 @@
+import { compareBuildingAddresses, sortAddressRows } from "../../core/src/locales/registry.ts";
 import { buildingCodeMatches } from "../../core/src/bot/text.ts";
 import type { DbExecutor } from "../../core/src/db/client.ts";
 import { lockAudience } from "../../core/src/domains/registry/audience-lock.ts";
@@ -162,7 +163,7 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
         order by r.updated_at desc,r.id`,
       params,
     );
-    return { body: { premises, applications } };
+    return { body: { premises: sortAddressRows(premises, "code", "kind", "number"), applications } };
   }),
   residentRoute("GET", "/numbers", async (ctx) => {
     const building = uuid(ctx.url.searchParams.get("building_id"));
@@ -176,24 +177,25 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
         order by p.number`,
       [building, kind, isTest, personId],
     );
-    return { body: { items: items.map(({ number }) => number) } };
+    return { body: { items: items.map(({ number }) => number).sort(compareBuildingAddresses) } };
   }),
   residentRoute("GET", "/options", async (ctx) => {
     const params = ownerParams(ctx);
-    const [suggestions, buildings] = await Promise.all([
+    const [suggestions, buildingRows] = await Promise.all([
       ctx.deps.db.query(
         `select distinct on (p.id) c.id,c.role,${details}
            from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id
           where ${suggested} order by p.id,c.created_at,c.id`,
         params,
       ),
-      ctx.deps.db.query<{ id: string; code: string }>(
+      ctx.deps.db.query<{ id: string; code: string; construction_phase: number | null }>(
         `select b.id,b.code,b.name,b.construction_phase from building b
           where exists(select 1 from premises p where p.building_id=b.id and p.is_test=$1 and p.status='active')
           order by b.construction_phase nulls last,b.code,b.id`,
         [params[1]],
       ),
     ]);
+    const buildings = sortAddressRows(buildingRows, "construction_phase", "code");
     const search = ctx.url.searchParams.get("building")?.trim() ?? "";
     if (search.length > 100) throw new ApiError("VALIDATION_FAILED");
     const matches = search
@@ -205,7 +207,7 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
       body: {
         buildings,
         matches,
-        suggestions,
+        suggestions: sortAddressRows(suggestions, "code", "kind", "number"),
         terms: ctx.deps.residentRegistrationTerms ?? null,
       },
     };

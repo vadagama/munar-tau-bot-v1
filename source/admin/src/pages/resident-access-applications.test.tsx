@@ -33,7 +33,7 @@ it.each([false, true])("группирует заявки и показывае�
   render(<ApplicationsRoute />);
 
   const temporary = within(await screen.findByRole("region", { name: "Временный доступ" }));
-  expect(temporary.getByRole("link", { name: "Открыть шлагбаум" })).toBeInTheDocument();
+  expect(temporary.getByRole("link", { name: "Заявка на открытие шлагбаума" })).toBeInTheDocument();
   const permanent = within(screen.getByRole("region", { name: "Постоянный доступ" }));
   expect(permanent.getByRole("link", { name: "Постоянный доступ в ЖК" })).toBeInTheDocument();
   expect(permanent.getByRole("link", { name: "Постоянный доступ в подъезд" })).toBeInTheDocument();
@@ -57,7 +57,7 @@ it("отображает все базовые виды без назначен�
   render(<ApplicationsRoute />);
 
   const labels = [
-    "Открыть шлагбаум", "Постоянный доступ в ЖК", "Постоянный доступ на паркинг",
+    "Заявка на открытие шлагбаума", "Постоянный доступ в ЖК", "Постоянный доступ на паркинг",
     "Постоянный доступ в подъезд", "Клининг",
   ];
   for (const name of labels) {

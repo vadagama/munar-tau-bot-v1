@@ -149,11 +149,11 @@ export const registrationTemplates: readonly TemplateDef[] = [
     "key":
       "registration.priglasit_zhiltsa_arendator_prozhivayuschiy_ili_drugoe",
     "section": "registration",
-    "title": "пригласить жильца: арендатор, проживающий или другое",
+    "title": "пригласить жильца: арендатор, проживающий или родственник",
     "description": "Реплика registration",
     "variables": [],
-    "ru": "пригласить жильца: арендатор, проживающий или другое",
-    "kk": "тұрғынды шақыру: жалға алушы, тұрғын немесе басқа",
+    "ru": "пригласить жильца: арендатор, проживающий или родственник",
+    "kk": "тұрғынды шақыру: жалға алушы, тұрғын немесе туыс",
   },
   {
     "key": "registration.ukazhite_nomer_iz_spiska",
@@ -176,11 +176,11 @@ export const registrationTemplates: readonly TemplateDef[] = [
   {
     "key": "registration.ukazhite_rol_arendator_prozhivayuschiy_ili_drugoe",
     "section": "registration",
-    "title": "Укажите роль: арендатор, проживающий или другое",
+    "title": "Укажите роль: арендатор, проживающий или родственник",
     "description": "Реплика registration",
     "variables": [],
-    "ru": "Укажите роль: арендатор, проживающий или другое",
-    "kk": "Рөлді көрсетіңіз: жалға алушы, тұрғын немесе басқа",
+    "ru": "Укажите роль: арендатор, проживающий или родственник",
+    "kk": "Рөлді көрсетіңіз: жалға алушы, тұрғын немесе туыс",
     "buttons": [{
       "id": "role",
       "ru": "{label}",

@@ -1458,7 +1458,7 @@ describe("бот: приглашение и привязка жильца (ADR-0
       buttons: [
         [{ text: "Арендатор", data: "/bind 1 1 tenant" }],
         [{ text: "Проживающий", data: "/bind 1 1 resident" }],
-        [{ text: "Пользователь", data: "/bind 1 1 other" }],
+        [{ text: "Родственник", data: "/bind 1 1 other" }],
       ],
     });
     const done = await registrationStep(h.deps, "100", "/bind 1 1 tenant");

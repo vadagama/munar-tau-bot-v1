@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import { t } from "../../templates/store.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import type { Actor } from "../../pdp/types.ts";
@@ -434,5 +435,9 @@ export async function incidentContext(deps: RegistryDeps, actor: Actor) {
     "select id,building_id,kind,number from premises where building_id in (select id from building_with_address) and is_test=$1 and ($2::uuid[] is null or building_id=any($2::uuid[])) order by building_id,number",
     [actor.person.isTest, scope],
   );
-  return { persons, buildings, premises };
+  return {
+    persons,
+    buildings: sortAddressRows(buildings, "code"),
+    premises: sortAddressRows(premises, "building_id", "number"),
+  };
 }

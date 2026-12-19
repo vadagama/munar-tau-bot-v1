@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { recipientActor } from "../notifications/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
@@ -22,7 +23,12 @@ export async function listApplicationSettings(deps: RegistryDeps, actor: Actor) 
       join building_with_address b on b.id=p.building_id where p.status='active' and p.kind='parking_slot' order by b.name,p.number,p.id`),
     deps.db.query("select kind,name,reaction_seconds from access_application_kind_settings order by kind"),
   ]);
-  return { assignments, staff, variants, barriers, buildings, premises, kinds };
+  return {
+    assignments, staff, variants, kinds,
+    barriers: sortAddressRows(barriers, "name"),
+    buildings: sortAddressRows(buildings, "name"),
+    premises: sortAddressRows(premises, "name"),
+  };
 }
 
 export async function configureApplicationAssignment(deps: RegistryDeps, actor: Actor, input: Row) {

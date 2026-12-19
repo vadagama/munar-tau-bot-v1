@@ -22,7 +22,7 @@ export const roleLabels: Record<string, Loc> = {
   owner: { ru: "Собственник", kk: "Меншік иесі" },
   tenant: { ru: "Арендатор", kk: "Жалға алушы" },
   resident: { ru: "Проживающий", kk: "Тұрғын" },
-  other: { ru: "Пользователь", kk: "Пайдаланушы" },
+  other: { ru: "Родственник", kk: "Туыс" },
 };
 export const stateLabels: Record<string, Loc> = {
   pending_review: { ru: "Ожидает проверки", kk: "Тексеруді күтуде" },
