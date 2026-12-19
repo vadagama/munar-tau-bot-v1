@@ -9,6 +9,7 @@
     "core",
     "admin",
     "resident",
+    "worker",
     "landing",
     "assistant",
     "ui"

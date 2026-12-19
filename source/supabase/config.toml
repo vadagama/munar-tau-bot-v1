@@ -25,3 +25,7 @@ verify_jwt = true
 [functions.resident-telegram]
 entrypoint = "./functions/resident-telegram/index.ts"
 verify_jwt = false
+
+[functions.worker-telegram]
+entrypoint = "./functions/worker-telegram/index.ts"
+verify_jwt = false

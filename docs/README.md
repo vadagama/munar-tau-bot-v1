@@ -47,6 +47,7 @@
 
 ## Принятые архитектурные решения
 
+- [ADR-029. Кабинет сотрудника и сеанс Telegram Mini App](decisions/029-worker-mini-app-session.md). [SPEC-0005](specs/SPEC-0005-worker-web-telegram/capability-map.md).
 - [ADR-028. Cloudflare R2 для файлов демонстрационного стенда](decisions/028-r2-attachments.md).
 
 - [ADR-001: вход сотрудников через Telegram и Supabase Auth](decisions/001-telegram-auth.md).
