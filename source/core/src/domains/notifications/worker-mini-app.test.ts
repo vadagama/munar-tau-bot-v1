@@ -8,9 +8,9 @@ const at = new Date("2026-12-14T10:21:00Z");
 const origin = WORKER_MINI_APP_ORIGIN;
 const templates = new Map();
 
-test("уведомление о заявке содержит текущий статус, исполнителя и единственную кнопку Mini App", async () => {
+test("уведомление о заявке содержит дату, текущий статус и единственную кнопку Mini App", async () => {
   const exec: DbExecutor = {
-    query: async <T>() => [{ state: "new", assignee_name: "Аида <А>" }] as T[],
+    query: async <T>() => [{ state: "new" }] as T[],
   };
   const notice = await workerCardNotice(
     exec,
@@ -23,7 +23,7 @@ test("уведомление о заявке содержит текущий с�
   );
   expect(notice).toEqual({
     text:
-      "Новая заявка ЗА-26-00009\n\nДата события: 14.12.2026 15:21\nИсполнители: Аида &lt;А&gt;\nТекущий статус: Новая",
+      "Новая заявка ЗА-26-00009\n\nДата события: 14.12.2026 15:21\nТекущий статус: Новая",
     markup: {
       inline_keyboard: [[{
         text: "Открыть в приложении",
@@ -33,22 +33,22 @@ test("уведомление о заявке содержит текущий с�
   });
 });
 
-test("задание без исполнителя получает контекст и кнопку на языке профиля", async () => {
+test("задание со старым шаблоном получает дату, статус и кнопку на языке профиля", async () => {
   const actor = makeTestActor("deputy", [B1]);
   const exec: DbExecutor = {
-    query: async <T>() => [{ state: "on_review", assignee_name: null }] as T[],
+    query: async <T>() => [{ state: "on_review" }] as T[],
   };
   const notice = await workerCardNotice(
     exec,
     { ...actor, profile: { ...actor.profile, language: "kk" } },
-    templates,
+    new Map([["notices.worker_card.context", { ru: "{assignee}", kk: "Орындаушылар: {assignee}" }]]),
     origin,
     { task: id, request: id },
     at,
     "Есеп жіберілді",
   );
-  expect(notice?.text).toContain(
-    "Орындаушылар: Тағайындалмаған\nАғымдағы күйі: Тексеруде",
+  expect(notice?.text).toBe(
+    "Есеп жіберілді\n\nОқиға уақыты: 14.12.2026 15:21\nАғымдағы күйі: Тексеруде",
   );
   expect(notice?.markup.inline_keyboard).toEqual([[{
     text: "Қолданбада ашу",
@@ -56,14 +56,12 @@ test("задание без исполнителя получает контек
   }]]);
 });
 
-test("исполнители обращения доступны только управляющему в области обращения", async () => {
-  const query = vi.fn(async (sql: string) =>
-    sql.includes("from task")
-      ? [{ full_name: "Айдана" }, { full_name: "Руслан" }]
-      : [{ state: "reviewing", building_id: B1, is_test: false }]
+test("уведомление об обращении доступно только управляющему в области обращения", async () => {
+  const query = vi.fn(async () =>
+    [{ state: "reviewing", building_id: B1, is_test: false }]
   );
   const exec: DbExecutor = {
-    query: async <T>(sql: string) => await query(sql) as T[],
+    query: async <T>() => await query() as T[],
   };
   const denied = await workerCardNotice(
     exec,
@@ -85,8 +83,8 @@ test("исполнители обращения доступны только у
     at,
     "Обращение",
   );
-  expect(allowed?.text).toContain(
-    "Исполнители: Айдана, Руслан\nТекущий статус: На рассмотрении",
+  expect(allowed?.text).toBe(
+    "Обращение\n\nДата события: 14.12.2026 15:21\nТекущий статус: На рассмотрении",
   );
   expect(allowed?.markup.inline_keyboard[0]?.[0]?.web_app.url).toBe(
     `${origin}/?target=request_${id}`,

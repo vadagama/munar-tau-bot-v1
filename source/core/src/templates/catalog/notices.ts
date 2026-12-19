@@ -3,29 +3,21 @@ import { requestNoticeTemplates } from "./request-notices.ts";
 export const noticesTemplates: readonly TemplateDef[] = [
   {
     key: "notices.worker_card.context", section: "notices", title: "Контекст карточки → сотруднику",
-    description: "Дата события, текущий статус и исполнители заявки, обращения или задания.",
+    description: "Дата события и текущий статус заявки, обращения или задания.",
     scenario: "Уведомления · Кабинет сотрудника",
     variables: [
       { name: "date", description: "Дата и время события по Алматы", example: "14.12.2026 15:21" },
-      { name: "assignee", description: "Назначенные исполнители", example: "Айдана Серикова" },
       { name: "status", description: "Текущий статус карточки", example: "В работе" },
     ],
-    ru: "Дата события: {date}\nИсполнители: {assignee}\nТекущий статус: {status}",
-    kk: "Оқиға уақыты: {date}\nОрындаушылар: {assignee}\nАғымдағы күйі: {status}",
+    ru: "Дата события: {date}\nТекущий статус: {status}",
+    kk: "Оқиға уақыты: {date}\nАғымдағы күйі: {status}",
     buttons: [{ id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" }],
     examples: [{
       id: "default", title: "Заявка в работе",
-      ru: { date: "14.12.2026 15:21", assignee: "Айдана Серикова", status: "В работе" },
-      kk: { date: "14.12.2026 15:21", assignee: "Айдана Серікова", status: "Жұмыста" },
+      ru: { date: "14.12.2026 15:21", status: "В работе" },
+      kk: { date: "14.12.2026 15:21", status: "Жұмыста" },
       buttons: [[{ id: "open" }]],
     }],
-  },
-  {
-    key: "notices.worker_card.unassigned", section: "notices", title: "Исполнитель не назначен → сотруднику",
-    description: "Значение поля «Исполнители» в контексте карточки.",
-    scenario: "Уведомления · Кабинет сотрудника", variables: [],
-    ru: "Не назначены", kk: "Тағайындалмаған",
-    examples: [{ id: "default", title: "Без исполнителей", ru: {}, kk: {} }],
   },
   {
     key: "notices.resident_card.open", section: "notices", title: "Переход в приложение → жителю",
