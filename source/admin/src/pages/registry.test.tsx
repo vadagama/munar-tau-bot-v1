@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistryPage } from "./registry";
 import { ApiClientError, apiFetch } from "../lib/api";
+import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
 
 vi.mock("../lib/api", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/api")>(),
@@ -90,6 +91,20 @@ it("загружает жителей, если сервер ещё не под�
   expect(await screen.findByText("Иван Петров", { selector: "td" })).toBeInTheDocument();
   expect(apiFetch).toHaveBeenCalledWith("/v1/registry/buildings");
   expect(screen.queryByText("Маршрут не найден")).toBeNull();
+});
+
+it("жители: после 429 показывает ошибку загрузки и восстанавливает реестр при обновлении", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.mocked(apiFetch).mockRejectedValueOnce(new ApiClientError("RATE_LIMITED", "Превышен лимит запросов", 429))
+    .mockImplementation(async path => ({
+      items: path.endsWith("/persons") ? [{ id: "resident", full_name: "Иван Петров" }] : [],
+    }));
+  render(<MemoryRouter><RegistryPage users="residents" /></MemoryRouter>);
+  expect(await screen.findByText("Слишком много запросов к кабинету. Реестр обновится автоматически.")).toBeInTheDocument();
+  expect(screen.getByText("Не удалось загрузить записи")).toBeInTheDocument();
+  expect(screen.queryByText("Записей пока нет")).toBeNull();
+  window.dispatchEvent(new Event(PAGE_REFRESH_EVENT));
+  expect(await screen.findByText("Иван Петров", { selector: "td" })).toBeInTheDocument();
 });
 
 it("сотрудники загружаются отдельно, включая сотрудников без помещения", async () => {
