@@ -105,7 +105,6 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
       "update document_version set state=$2,reviewed_by=case when $3 then reviewed_by else $4 end,reviewed_at=case when $3 then reviewed_at else now() end,review_comment=$5 where id=$1 returning *",
       [version.id, state, preparing, actor.person.id, reason]);
     await log(deps, exec, actor, row, action, reason, version.id);
-    if (action === "needs_fix") await exec.query("update document_obligation set completed_at=null,reminded_at=null,escalated_at=null,version=version+1 where document_version_id=$1", [version.id]);
     const labels: Record<string, [string, string]> = {
       on_review: ["На проверке", "Тексеруде"], approved: ["Проверен", "Тексерілді"],
       returned: ["Возвращён", "Қайтарылды"], needs_fix: ["Требует исправления", "Түзету қажет"],

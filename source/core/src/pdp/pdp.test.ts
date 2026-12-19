@@ -71,7 +71,6 @@ describe("реестр действий", () => {
       "assistant.use",
       "audit.read",
       "document.manage",
-      "document.obligations",
       "document.prepare",
       "document.read",
       "document.review",

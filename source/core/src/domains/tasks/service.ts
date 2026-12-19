@@ -30,8 +30,6 @@ import {
   type TaskRow,
 } from "./access.ts";
 import { nextTaskState } from "./fsm.ts";
-import { documentObligationSnapshot } from "../documents/snapshot.ts";
-import { applyTaskDocumentRules, documentRulesInput } from "../documents/rules.ts";
 import {
   type EvidenceRequirement,
   validateEvidenceAcceptance,
@@ -244,8 +242,6 @@ export async function createTaskInTransaction(
         templateVersion = Number(template.version);
       }
       const required = evidenceInput(definition.required_evidence);
-      const documentRules = documentRulesInput(definition.document_requirements);
-      const documentRequired = input.document_required === true || documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance");
       const assignee = input.assignee_person_id
         ? content(input.assignee_person_id)
         : null;
@@ -253,14 +249,11 @@ export async function createTaskInTransaction(
         invalid("Условия платных услуг подключаются в VS-6");
       }
       for (
-        const name of ["is_required", "access_required", "document_required"]
+        const name of ["is_required", "access_required"]
       ) {
         if (input[name] !== undefined && typeof input[name] !== "boolean") {
           invalid(`Некорректное ${name}`);
         }
-      }
-      if (documentRequired && input.is_required === false) {
-        invalid("Задание с обязательным актом входит в необходимый объём");
       }
       const dependencyId = input.depends_on_task_id
         ? content(input.depends_on_task_id)
@@ -283,8 +276,8 @@ export async function createTaskInTransaction(
         }
       }
       const [saved] = await exec.query<TaskRow>(
-        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version,document_required)
-      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13,$14) returning *`,
+        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version)
+      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13) returning *`,
         [
           request?.id ?? null,
           content(definition.title),
@@ -299,7 +292,6 @@ export async function createTaskInTransaction(
           work?.id ?? null,
           templateId,
           templateVersion,
-          documentRequired,
         ],
       );
       let row = {
@@ -319,7 +311,6 @@ export async function createTaskInTransaction(
           state: "awaiting_acceptance",
         };
       }
-      if (documentRules.length) row = await applyTaskDocumentRules(deps, exec, actor, row.id, documentRules, "Документальные требования утверждённой методички");
       await taskLog(
         deps,
         exec,
@@ -574,7 +565,6 @@ export async function transitionTask(
           if (!canAcceptTaskReport(actor, row, report.created_by)) {
             throw new ApiError("FORBIDDEN", "Обратитесь к председателю ОСИ или к уполномоченному сотруднику, который не выполнял задание и не отправлял отчёт");
           }
-          const documentVersions = await documentObligationSnapshot(exec, null, [id], row.document_required ? [id] : []);
           if (input.result_checked !== true) {
             invalid("Подтвердите проверку результата и чек-листа");
           }
@@ -594,7 +584,7 @@ export async function transitionTask(
             normalized,
           );
           reviewMeta = {
-            document_versions: documentVersions,
+            document_versions: [],
             report_id: report.id,
             report_version: report.version,
             evidence_decisions: normalized,
@@ -671,7 +661,6 @@ export async function transitionTask(
           row.template_version === template.version
         ) invalid("Эта версия уже применена");
         const definition = jsonValue<Row>(template.blueprint);
-        const documentRules = documentRulesInput(definition.document_requirements);
         await exec.query(
           "update task set title=$2,instruction=$3,required_evidence=$4::text::jsonb,template_id=$5,template_version=$6 where id=$1",
           [
@@ -683,8 +672,6 @@ export async function transitionTask(
             template.version,
           ],
         );
-        if (documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance")) await exec.query("update task set document_required=true,is_required=true where id=$1", [id]);
-        await applyTaskDocumentRules(deps, exec, actor, id, documentRules, String(reason));
         reviewMeta = {
           previous_template_id: row.template_id ?? null,
           previous_template_version: row.template_version ?? null,

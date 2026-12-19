@@ -15,7 +15,6 @@ import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
-import { DocumentObligations } from "./document-obligations";
 type Row = Record<string, unknown>;
 interface Version extends Row { id: string; version: number; state: string; attachment_id: string; signed_attachment_id?: string }
 interface Card extends Row { id: string; title: string; version: number; versions: Version[]; history: Row[]; can_prepare: boolean; can_review: boolean; can_manage: boolean }
@@ -121,7 +120,6 @@ export function DocumentsPage() {
       { title: "Дата", dataIndex: "document_date", render: (v: string) => v ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(v)) : "—" },
       { title: "Действия", key: "actions", rowActions: true, render: (_, r) => <RowActionButton label="Открыть" icon={FolderOpen} onClick={() => void open(String(r.id))} disabled={busy} /> },
     ]} />
-    {roles.some(r => r !== "tech_admin") && <DetailSection title="Документальные обязательства"><DocumentObligations manager={manager} /></DetailSection>}
     <CardDrawer open={!!card || action === "create"} title={card?.title ?? "Новый документ"} onClose={close} closeDisabled={busy}>
       {error && !action && <Alert type="error" showIcon message={error} />}
       {card && <>

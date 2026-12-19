@@ -4,14 +4,13 @@ import type { RegistryDeps } from "../domains/registry/service.ts";
 import { content } from "../domains/requests/service.ts";
 import type { Row } from "../domains/registry/validation.ts";
 import { addDocumentVersion, getDocument, listDocuments, transitionDocumentVersion } from "../domains/documents/service.ts";
-import { listObligations } from "../domains/documents/obligations.ts";
 import { prepareFile, fileUrl } from "../domains/requests/files.ts";
 import { loadDialog, saveDialog } from "./dialog.ts";
 import { actorForTelegram } from "./registration.ts";
 import { btn, type BotReply, type InlineButton } from "./keyboard.ts";
-import { esc, fmtDate } from "./text.ts";
+import { esc } from "./text.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
-export const DOCUMENT_COMMANDS = ["/documents", "/doc", "/dc", "/docform", "/docduties"];
+export const DOCUMENT_COMMANDS = ["/documents", "/doc", "/dc", "/docform"];
 interface Form { token: string; document_id: string; expected_version: number; action: string; document_version: number; step: string; values: Row }
 const nonce = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 
@@ -27,28 +26,16 @@ export async function documentStep(deps: RegistryDeps, telegram: string, input: 
   const args = input.trim().split(/\s+/), command = args[0]!;
   if (command === "/start" && args[1]?.startsWith("doc_")) return documentStep(deps, telegram, `/doc ${args[1].slice(4)}`, actor);
   let form = state.document_form as Form | undefined;
-  if (command === "/documents" || command === "/docduties") {
+  if (command === "/documents") {
     delete state.document_form; delete state.document_id; delete state.document_token;
     await save();
-    if (command === "/docduties") {
-      if (bot !== "worker") throw new ApiError("FORBIDDEN");
-      const offset = Number(args[1] ?? 0);
-      if (!Number.isSafeInteger(offset) || offset < 0) throw new ApiError("VALIDATION_FAILED");
-      const result = await listObligations(deps, actor);
-      const own = result.items.filter(o => !o.completed_at && (o.prepared_by === actor.person.id || o.reviewer_id === actor.person.id));
-      const paging: InlineButton[] = [];
-      if (offset > 0) paging.push(button("prev", `/docduties ${Math.max(0, offset - 10)}`));
-      if (offset + 10 < own.length) paging.push(button("next", `/docduties ${offset + 10}`));
-      return { text: text("duties", { items: safeBlock(own.slice(offset, offset + 10).map(o => `${esc(o.source_number)}: ${esc(o.basis)} · ${esc(fmtDate(String(o.due_at)))}`).join("\n")) }) + "\n" + text("duty_help"), buttons: [...(paging.length ? [paging] : []), [button("list", "/documents")]] };
-    }
     const offset = Number(args[1] ?? 0), result = await listDocuments(deps, actor, offset, 10);
     const buttons = result.items.slice(0, 10).map(d => [btn(messageButton(deps.templates, lang, "documents.controls", "open", { title: d.title }), `/doc ${d.id}`)]);
     const paging: InlineButton[] = [];
     if (offset > 0) paging.push(button("prev", `/documents ${Math.max(0, offset - 10)}`));
     if (offset + 10 < result.total) paging.push(button("next", `/documents ${offset + 10}`));
     if (paging.length) buttons.push(paging);
-    if (bot === "worker") buttons.push([button("duties", "/docduties")]);
-    else buttons.push([button("request", "/newrequest")]);
+    if (bot === "resident") buttons.push([button("request", "/newrequest")]);
     return { text: (result.items.length ? text("list", { items: safeBlock("") }) : text("empty")) + (bot === "resident" ? "\n" + text("access_help") : ""), buttons };
   }
   if (command === "/doc") {
