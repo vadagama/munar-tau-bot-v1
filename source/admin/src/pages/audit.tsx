@@ -251,7 +251,7 @@ export function AuditPage() {
           value={filter.entityType}
           onChange={(value) => changeFilter({ entityType: value })}
         />
-        <Button aria-pressed={grouped} onClick={() => setGrouped(value => !value)}>Группировать по виду действия</Button>
+        <Button aria-pressed={grouped} onClick={() => setGrouped(value => !value)}>{language === "kk" ? "Әрекет бойынша" : "По действию"}</Button>
         <DatePicker.RangePicker
           onChange={(value) =>
             changeFilter({
