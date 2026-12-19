@@ -3,6 +3,7 @@ import type { Actor, ResourceRef } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Row } from "../registry/validation.ts";
+import { taskInstruction } from "./instruction.ts";
 import type { TaskState } from "./fsm.ts";
 import { isManager, type RequestRow } from "../requests/access.ts";
 import { canAskRequestClarification } from "../requests/fsm.ts";
@@ -21,6 +22,12 @@ export function taskResource(row: TaskRow): ResourceRef {
     requestAccess: row.territory_request ?? undefined };
 }
 export function publicTask({ territory_request: _territoryRequest, ...row }: TaskRow): TaskRow {
+  if (typeof row.instruction === "string" && typeof row.title === "string") {
+    const { object, description } = taskInstruction({
+      instruction: row.instruction, title: row.title, request_id: row.request_id, template_id: row.template_id,
+    });
+    if (object) return { ...row, instruction: object + "\n\n" + description };
+  }
   return row;
 }
 

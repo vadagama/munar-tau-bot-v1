@@ -93,3 +93,13 @@ it("назначает задание по общей территории бе�
   expect(result.task).toMatchObject({ state: "awaiting_acceptance", assignee_person_id: "admin", building_ids: [] });
   expect(transitionRequestInTransaction).toHaveBeenCalledOnce();
 });
+it("сохраняет адрес один раз, если житель указал то же помещение без запятой", async () => {
+  vi.mocked(requireRequest).mockResolvedValue({
+    id: "r", number: "З-1", version: 4, building_id: "b", premises_id: "p",
+    location_text: "100/12 корпус 1 квартира 4",
+  } as never);
+  await startRequestWork(deps, actor, "r", input, "duplicate-address");
+  expect(createTaskInTransaction).toHaveBeenCalledWith(deps, exec, actor, expect.objectContaining({
+    instruction: "100/12 корпус 1, квартира 4\n\nУстранить течь",
+  }));
+});

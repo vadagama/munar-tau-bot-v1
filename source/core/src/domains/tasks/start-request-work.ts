@@ -1,3 +1,4 @@
+import { taskLocation } from "./instruction.ts";
 import { formatPremisesAddress } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
@@ -26,7 +27,7 @@ async function startWork(
         [request.building_id, request.premises_id],
       );
       const address = formatPremisesAddress(place?.building_name, place?.kind, place?.number);
-      const location = [address, request.location_text].filter(Boolean).join(", ");
+      const location = taskLocation(address, request.location_text);
       const task = await createTaskInTransaction(deps, exec, actor, {
         request_id: id,
         title: `Обращение ${request.number}`,
