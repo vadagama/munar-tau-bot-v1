@@ -4,7 +4,7 @@ import type { ApplicationTemplate } from "../../core/src/domains/resident-favori
 import { ResidentBack, ResidentHeading, ResidentSelect } from "./presentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, LoadingPlaceholder, LocalMediaGallery, MediaPicker, SavedMediaGallery } from "@munar/ui";
-import { CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleX, MessageSquare, Reply, Send, TicketCheck, Undo2, UserRound, CarFront, ChevronRight, Clock, DoorOpen, Fence, MapPin, ParkingSquare, Plus, Sparkles } from "lucide-react";
 import { residentDate } from "./record-date";
 import { apiFetch } from "./api";
 import { getResidentMediaUrl, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
@@ -35,7 +35,10 @@ const actions: Record<string, Display> = {
   cancel: ["Отменить заявку", "Өтінімнен бас тарту"], request_cancel: ["Запросить отмену", "Бас тартуды сұрау"],
 };
 type Item = { id: string; kind: Kind; number: string | null; state: string; variant_name?: string | null; created_at?: string; barrier_name?: string | null; target_building_name?: string | null; plate_number?: string | null };
+const actionIcons = { message: MessageSquare, answer: Reply, confirm: CircleCheck, return: Undo2,
+  cancel: CircleX, request_cancel: CircleX };
 interface Detail extends Item {
+  submitted_at?: string | null; assignee_name?: string | null;
   target_building_id?: string | null; target_building_name?: string | null;
   variant_id?: string | null; applicant_comment?: string | null;
   version: number; premises_id: string | null; barrier_id: string | null; barrier_name: string | null;
@@ -213,28 +216,80 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
       if (preparedId) { open(preparedId); refresh(v => v + 1); }
       else { setEditor(undefined); if (selectedKind) window.location.hash = "#applications/new"; }
     }} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
-  return <main>
+  const status = card && display(lang, states[card.state] ?? [card.state, card.state]);
+  const created = card?.submitted_at ?? card?.created_at;
+  const available = card?.actions.filter((key): key is keyof typeof actionIcons => Object.hasOwn(actionIcons, key)) ?? [];
+  const needsText = action !== "confirm" && action !== "cancel";
+  const date = (value: string) => residentDate(value, lang === "kk");
+  const processTitle = say("Сейчас по процессу", "Қазіргі кезең");
+  const descriptionTitle = say("Описание", "Сипаттама");
+  return <main className={id ? "resident-application-detail" : undefined}>
     {id ? <>
-      <ResidentBack lang={lang} onClick={() => open()} />
-      <ResidentHeading title={card?.number ?? say("Заявка", "Кіру өтінімі")}
-        action={card && card.state !== "draft" && <FavoriteStar key={card.id} lang={lang} type="application" id={card.id} />} />
+      <button type="button" className="resident-back" onClick={() => open()}>
+        <ArrowLeft size={16} aria-hidden />{say("К списку", "Тізімге")}
+      </button>
+      <header className="resident-application-heading">
+        <div className="resident-application-title">
+          <h1>{card?.number ?? say("Заявка", "Кіру өтінімі")}</h1>
+          {card && card.state !== "draft" && <>
+            <Badge variant="secondary">{status}</Badge>
+            <FavoriteStar key={card.id} lang={lang} type="application" id={card.id} />
+          </>}
+        </div>
+        {card && <p className="resident-record-time"><TicketCheck size={14} aria-hidden />{card.variant_name ?? display(lang, kinds[card.kind])}</p>}
+        {created && <time className="resident-record-time" dateTime={created}><Clock size={14} aria-hidden />{date(created)}</time>}
+        {card?.assignee_name && <p className="resident-record-time"><UserRound size={14} aria-hidden />
+          {say("Исполнитель", "Орындаушы")}: {card.assignee_name}</p>}
+      </header>
     </> : <ResidentHeading title={say("Заявки", "Өтінімдер")}
       description={say("Проезд, постоянные пропуска и клининг", "Кіру, тұрақты рұқсаттар және тазалау")}
       action={<Button onClick={() => { setError(""); window.location.hash = "#applications/new"; }}><Plus size={17} aria-hidden="true" />{say("Новая заявка", "Жаңа өтінім")}</Button>} />}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {id ? <>
       {!card && !error && <LoadingPlaceholder label={say("Загрузка заявки", "Өтінім жүктелуде")} />}
-      {card && <Card><CardContent className="resident-app-stack">
-        <h2>{card.variant_name ?? display(lang, kinds[card.kind])}</h2>
-        {card.state !== "draft" && <p>{display(lang, states[card.state] ?? [card.state, card.state])}</p>}
-        {card.applicant_comment && <p>{say("Комментарий", "Пікір")} — {card.applicant_comment}</p>}
+      {card && <>
+        {card.state !== "draft" && <Card><CardContent className="resident-detail-content resident-app-stack">
+          <section aria-label={processTitle} className="resident-detail-content">
+            <div className="resident-application-process">
+              <h2>{processTitle}</h2><Badge variant="secondary">{status}</Badge>
+            </div>
+            {card.processing_due_at && <p>{say("Срок обработки", "Өңдеу мерзімі")} · {date(card.processing_due_at)}</p>}
+            {card.reaction_due_at && card.reaction_due_at !== card.processing_due_at &&
+              <p>{say("Срок реакции", "Жауап беру мерзімі")} · {date(card.reaction_due_at)}</p>}
+            {available.length > 0 && <div className="actions">
+              {available.map(key => {
+                const Icon = actionIcons[key];
+                return <Button key={key} type="button" variant={action === key ? "default" : "outline"}
+                  disabled={busy} aria-expanded={action === key}
+                  onClick={() => { setAction(action === key ? "" : key); setBody(""); }}>
+                  <Icon size={16} aria-hidden />{display(lang, actions[key]!)}
+                </Button>;
+              })}
+            </div>}
+            {action && <form className="resident-detail-content" onSubmit={event => {
+              event.preventDefault();
+              if (!busy && (!needsText || body.trim())) void send("actions");
+            }}>
+              {needsText ? <label>{action === "answer" ? say("Ваш ответ", "Жауабыңыз")
+                : action === "message" ? say("Ваше сообщение", "Хабарламаңыз") : say("Причина", "Себеп")}
+                <textarea required value={body} onChange={e => setBody(e.target.value)} maxLength={10000} disabled={busy} />
+              </label> : <p>{action === "confirm" ? say("Подтвердить результат?", "Нәтижені растайсыз ба?")
+                : say("Отменить заявку?", "Өтінімнен бас тартасыз ба?")}</p>}
+              <Button type="submit" disabled={busy || (needsText && !body.trim())}>
+                {needsText && <Send size={16} aria-hidden />}
+                {needsText ? say("Отправить", "Жіберу") : action === "confirm" ? say("Подтвердить", "Растау") : say("Да, отменить", "Иә, бас тарту")}
+              </Button>
+            </form>}
+          </section>
+        </CardContent></Card>}
+        <Card><CardContent role="region" aria-label={descriptionTitle} className="resident-detail-content resident-app-stack">
+        <h2>{descriptionTitle}</h2>
+        {card.applicant_comment && <p className="resident-pre-wrap">{say("Комментарий", "Пікір")} — {card.applicant_comment}</p>}
         {card.target_building_name && <p>{card.target_building_name}</p>}
         {card.barrier_name && <p>{card.barrier_name}</p>}
         {card.plate_number && <p>{say("Госномер", "Мемлекеттік нөмір")} — {card.plate_number}</p>}
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
         {card.recipient_name && <p>{say("Получатель", "Алушы")} — {card.recipient_name}</p>}
-        {card.processing_due_at && <p>{say("Срок обработки по Алматы", "Алматы уақытымен өңдеу мерзімі")} — {localDateTime(card.processing_due_at).replace("T", " ")}</p>}
-        {card.reaction_due_at && card.reaction_due_at !== card.processing_due_at && <p>{say("Срок реакции по Алматы", "Алматы уақытымен әрекет ету мерзімі")} — {localDateTime(card.reaction_due_at).replace("T", " ")}</p>}
         {card.track_url && /^https?:\/\//i.test(card.track_url) && <a href={card.track_url}>{say("Открыть трек", "Бағытты ашу")}</a>}
         <SavedMediaGallery kk={lang === "kk"} resolveUrl={getResidentMediaUrl}
           files={card.files.filter(file => file.status === "complete").map(file => ({ ...file, mime: file.mime ?? "image/*" }))} />
@@ -262,29 +317,18 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
           <Button disabled={busy || card.kind === "entrance_pass" && !upload && !card.files.some(file => file.status === "complete")}
             onClick={() => void send("submit")}>{say("Отправить заявку", "Өтінімді жіберу")}</Button>
         </div>}
-        {card.messages.length > 0 && <section aria-label={say("Переписка", "Хат алмасу")}>
-          <h3>{say("Переписка", "Хат алмасу")}</h3>
-          {card.messages.map(item => <article key={item.id}><strong>{item.author_name}</strong>
-            {item.gate_opened_at && <p>{say("Шлагбаум открыт", "Шлагбаум ашылды")} · {localDateTime(item.gate_opened_at).replace("T"," ")}</p>}
+        </CardContent></Card>
+        {card.messages.length > 0 && <Card><CardContent role="region" aria-label={say("Переписка", "Хат алмасу")} className="resident-detail-content">
+          <h2>{say("Переписка", "Хат алмасу")}</h2>
+          {card.messages.map(item => <article className="resident-message" key={item.id}>
+            <strong>{item.author_name}</strong>
+            {item.gate_opened_at && <p>{say("Шлагбаум открыт", "Шлагбаум ашылды")} · {date(item.gate_opened_at)}</p>}
             {item.gate_outcome === "not_opened" && <p>{say("Шлагбаум не открыт", "Шлагбаум ашылмады")}</p>}
-            {item.text && <p>{item.text}</p>}
+            {item.text && <p className="resident-pre-wrap">{item.text}</p>}
+            {item.created_at && <time dateTime={item.created_at}>{date(item.created_at)}</time>}
           </article>)}
-        </section>}
-        {card.actions.length > 0 && <label>{say("Действие", "Әрекет")}
-          <ResidentSelect value={action} onChange={e => { setAction(e.target.value); setBody(""); }} disabled={busy}>
-            <option value="">{say("Выберите действие", "Әрекетті таңдаңыз")}</option>
-            {card.actions.filter(value => value in actions).map(value =>
-              <option key={value} value={value}>{display(lang, actions[value]!)}</option>)}
-          </ResidentSelect>
-        </label>}
-        {action && <>
-          {action !== "confirm" && action !== "cancel" && <label>{say("Сообщение или причина", "Хабарлама немесе себеп")}
-            <textarea value={body} onChange={e => setBody(e.target.value)} maxLength={10000} disabled={busy} />
-          </label>}
-          <Button disabled={busy || (!body.trim() && action !== "confirm" && action !== "cancel")}
-            onClick={() => void send("actions")}>{display(lang, actions[action]!)}</Button>
-        </>}
-      </CardContent></Card>}
+        </CardContent></Card>}
+      </>}
     </> : <>
       <FavoriteTabs lang={lang} value={favorites ? "favorites" : archive ? "archive" : "active"} onChange={value => {
         setError("");
