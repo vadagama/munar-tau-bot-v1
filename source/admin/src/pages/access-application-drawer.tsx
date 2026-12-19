@@ -1,7 +1,4 @@
 import { LoadingPlaceholder } from "@munar/ui";
-import dayjs from "dayjs";
-import utc from "dayjs/plugin/utc";
-import timezone from "dayjs/plugin/timezone";
 import {
   Check, CircleCheck, ClipboardCheck, FileText, MessageSquare, RotateCcw, UserRoundCog, type LucideIcon,
 } from "lucide-react";
@@ -10,7 +7,7 @@ import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
 import { ProcessActions, ProcessOverview } from "../components/process-card";
 import { Alert, Descriptions, List, Typography } from "../display-ui";
-import { CalendarInput, Input, Select } from "../forms-ui";
+import { Input, Select } from "../forms-ui";
 import { Modal } from "../interactive-ui";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
@@ -20,9 +17,6 @@ import {
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
 import { FileGrid, SavedFileTile, type SavedFile } from "./publication-report-files";
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
 const actionNames: Record<string, string> = {
   message: "Написать",
@@ -123,7 +117,9 @@ export function AccessApplicationDrawer({ id, onChange, onClose }: {
   const step = card && processSteps[card.state];
   const guidance = {
     title: step?.title ?? "Текущее состояние заявки",
-    description: step?.description ?? "",
+    description: card?.kind === "gate_opening" && card.actions.includes("result")
+      ? "После открытия шлагбаума заявка закроется автоматически."
+      : step?.description ?? "",
     waitingFor: "",
   };
 
@@ -143,6 +139,13 @@ export function AccessApplicationDrawer({ id, onChange, onClose }: {
             {card.can_accept && <Button key="accept" icon={<Check aria-hidden />} loading={saving}
               onClick={() => void save("accept", { body: { expected_version: card.version } })}>Принять в работу</Button>}
             {card.actions.filter(value => value !== "message").map(value => {
+              if (value === "result" && card.kind === "gate_opening") {
+                return <Button key={value} icon={<CircleCheck aria-hidden />} loading={saving}
+                  onClick={() => void save("actions", {
+                    idempotencyKey: crypto.randomUUID(),
+                    body: { action: "result", text: "", gate_outcome: "opened", expected_version: card.version },
+                  })}>Открыть шлагбаум</Button>;
+              }
               const Icon = actionIcons[value];
               return <Button key={value} icon={Icon && <Icon aria-hidden />}
                 onClick={() => beginAction(value)}>{actionNames[value] ?? value}</Button>;
@@ -226,16 +229,11 @@ function ApplicationActionPanel({ card, action, busy, error, onSave, onCancel }:
   const [assigneesError, setAssigneesError] = useState("");
   const [assignee, setAssignee] = useState("");
   const [text, setText] = useState("");
-  const [gateOutcome, setGateOutcome] = useState("");
-  const [gateOpenedAt, setGateOpenedAt] = useState("");
   const reassign = action === "reassign";
-  const gateResult = action === "result" && card.kind === "gate_opening";
-  const opened = gateResult && gateOutcome === "opened";
-  const needsText = action !== "confirm" && action !== "cancel" && !opened;
+  const needsText = action !== "confirm" && action !== "cancel";
   const title = actionNames[action] ?? action;
   const submitLabel = reassign ? "Сохранить назначение" : action === "message" ? "Отправить" : title;
-  const canSave = (!needsText || !!text.trim()) && (!reassign || !!assignee) &&
-    (!gateResult || (!!gateOutcome && (!opened || !!gateOpenedAt)));
+  const canSave = (!needsText || !!text.trim()) && (!reassign || !!assignee);
 
   useEffect(() => {
     if (!reassign) return;
@@ -249,16 +247,11 @@ function ApplicationActionPanel({ card, action, busy, error, onSave, onCancel }:
   }, [card.id, reassign]);
 
   return <ActionPanel open full title={title} error={error || assigneesError} busy={busy} onCancel={onCancel}
-    hasUnsavedChanges={() => !!(assignee || text || gateOutcome || gateOpenedAt)}>
+    hasUnsavedChanges={() => !!(assignee || text)}>
     <form className="flex flex-col gap-4" onSubmit={event => {
       event.preventDefault();
       if (!canSave || busy) return;
-      const body = reassign ? { reason: text, person_id: assignee } : {
-        action, text, ...(gateResult ? {
-          gate_outcome: gateOutcome,
-          gate_opened_at: opened ? `${gateOpenedAt}:00+05:00` : undefined,
-        } : {}),
-      };
+      const body = reassign ? { reason: text, person_id: assignee } : { action, text };
       void onSave(reassign ? "reassign" : "actions", {
         idempotencyKey: crypto.randomUUID(), body: { ...body, expected_version: card.version },
       });
@@ -270,19 +263,6 @@ function ApplicationActionPanel({ card, action, busy, error, onSave, onCancel }:
           value={assignee || undefined} onChange={setAssignee} disabled={!assignees?.length}
           placeholder={assignees && !assignees.length ? "Нет доступных исполнителей" : "Выберите исполнителя"}
           options={assignees?.map(person => ({ value: person.id, label: person.full_name })) ?? []} />
-      </div>}
-      {gateResult && <div className="flex flex-col gap-2">
-        <label htmlFor={`${fieldId}-outcome`}>Результат открытия</label>
-        <Select id={`${fieldId}-outcome`} aria-label="Результат открытия" value={gateOutcome || undefined}
-          onChange={value => {
-            setGateOutcome(value);
-            setGateOpenedAt(value === "opened" ? dayjs().tz("Asia/Almaty").format("YYYY-MM-DDTHH:mm") : "");
-          }}
-          placeholder="Выберите результат" options={[{ value: "opened", label: "Открыт" }, { value: "not_opened", label: "Не открыт" }]} />
-      </div>}
-      {opened && <div className="flex flex-col gap-2">
-        <label htmlFor={`${fieldId}-opened`}>Время открытия</label>
-        <CalendarInput id={`${fieldId}-opened`} showTime value={gateOpenedAt} onChange={setGateOpenedAt} />
       </div>}
       <div className="flex flex-col gap-2">
         <label htmlFor={`${fieldId}-text`}>

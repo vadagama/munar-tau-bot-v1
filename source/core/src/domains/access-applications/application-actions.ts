@@ -30,8 +30,9 @@ export function applicationActions(actor: Actor, card: GateCard): ApplicationAct
     canHandleGateApplication(actor, card.building_id, actor.person.isTest, card.kind === "gate_opening");
   if (!manages && !assigned) return [];
   const actions: ApplicationAction[] = ["message"];
-  if ((state === "in_work" || state === "rework") && assigned) actions.push("clarify", "result");
-  if (manages && state !== "awaiting_confirmation") actions.push("reject");
+  const processing = (state === "in_work" || state === "rework") && assigned;
+  if (processing) actions.push("clarify", "result");
+  if ((manages && state !== "awaiting_confirmation") || (processing && card.kind === "gate_opening")) actions.push("reject");
   if (manages && state === "awaiting_confirmation" && card.manager_review_due) actions.push("admin_close");
   if (chairman || (manages && card.cancellation_requested)) actions.push("cancel");
   if (manages && card.cancellation_requested) actions.push("decline_cancel");
@@ -74,14 +75,16 @@ export async function performApplicationAction(
         }
         gateOutcome = details.gate_outcome;
         if (gateOutcome === "opened") {
-          openedAt = parseGateDateTime(details.gate_opened_at, "Укажите время открытия шлагбаума");
+          openedAt = details.gate_opened_at === undefined ? new Date().toISOString()
+            : parseGateDateTime(details.gate_opened_at, "Укажите время открытия шлагбаума");
           if (Date.parse(openedAt) > Date.now()) throw new ApiError("VALIDATION_FAILED", "Время открытия ещё не наступило");
         }
       }
-      const state = action === "answer" ? card.clarification_state ?? "in_work" : nextState[action] ?? card.state;
+      const state = openingRecorded ? "closed"
+        : action === "answer" ? card.clarification_state ?? "in_work" : nextState[action] ?? card.state;
       const clarification = action === "clarify" ? card.state : state === "need_clarification" ? card.clarification_state : null;
       const cancelRequested = action === "request_cancel" ||
-        (card.cancellation_requested && !["confirm","cancel","reject","decline_cancel","admin_close"].includes(action));
+        (card.cancellation_requested && !openingRecorded && !["confirm","cancel","reject","decline_cancel","admin_close"].includes(action));
       const resultVersion = card.result_version + (action === "result" ? 1 : 0);
       if (body || gateOutcome) await exec.query(
         `insert into access_application_message(application_id,author_person_id,action,text,result_version,gate_outcome,gate_opened_at)
@@ -93,7 +96,7 @@ export async function performApplicationAction(
           result_version=$5,version=version+1 where id=$1`,
         [id, state, clarification, cancelRequested, resultVersion],
       );
-      if (action === "result") {
+      if (action === "result" && state === "awaiting_confirmation") {
         await startTimer(exec, "author_reminder", id, "access-application:author");
         await startTimer(exec, "request_admin_close_wait", id, "access-application:manager");
       } else if (card.state === "awaiting_confirmation" && state !== card.state) {
@@ -112,8 +115,8 @@ export async function performApplicationAction(
           personId: partner, key: `access-application:${id}:${card.version + 1}`, type: "access_application",
           accessApplicationId: id, isTest: actor.person.isTest, audience: staff ? "staff" : "resident",
           bot: staff ? "worker" : "resident",
-          template: !staff && action === "result"
-            ? "notices.access_application.result"
+          template: openingRecorded ? "notices.access_application.gate_opened"
+            : !staff && action === "result" ? "notices.access_application.result"
             : "notices.access_application.updated",
           vars: { number: card.number },
         }]);
