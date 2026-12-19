@@ -193,7 +193,7 @@ export function AuditPage() {
       },
     },
     {
-      title: "Сотрудник",
+      title: language === "kk" ? "Пайдаланушы" : "Пользователь",
       dataIndex: "actor_person_id",
       width: 220,
       sorter: (a, b) => actorLabel(a).localeCompare(actorLabel(b), "ru"),

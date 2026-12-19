@@ -20,6 +20,7 @@ it.each([["ru", "Завершение сеанса"], ["kk", "Сеансты а�
     }], next_cursor: null });
   render(<AuditPage />);
   expect(await screen.findByRole("cell", { name: person.full_name })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: lang === "kk" ? /Пайдаланушы/ : /Пользователь/ })).toBeInTheDocument();
   expect(screen.getByRole("cell", {name:label})).toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Развернуть запись"})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", {name:"Группировать по виду действия"}));
