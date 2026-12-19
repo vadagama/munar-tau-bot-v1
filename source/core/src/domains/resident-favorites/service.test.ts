@@ -33,7 +33,12 @@ it("повтор добавления после снятия звезды не 
     if (sql.includes("from access_application")) return [card];
     if (sql.includes("from idempotency_key")) return keys.has(params[0]) ? [keys.get(params[0])] : [];
     if (sql.includes("insert into idempotency_key")) keys.set(params[0], { request_hash: params[2], response: params[3] });
-    if (sql.includes("insert into resident_favorite")) present = true;
+    if (sql.includes("insert into resident_favorite")) {
+      // postgres.js повторно сериализует строку при прямом приведении к jsonb.
+      expect(sql).toContain("$5::text::jsonb");
+      expect(JSON.parse(String(params[4]))).toMatchObject({ type: "application", kind: card.kind });
+      present = true;
+    }
     if (sql.includes("delete from resident_favorite")) present = false;
     if (sql.includes("select 1 from resident_favorite")) return present ? [{}] : [];
     return [];
