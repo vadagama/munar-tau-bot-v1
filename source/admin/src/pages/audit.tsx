@@ -258,7 +258,7 @@ export function AuditPage() {
             })
           }
         />
-        <label className="inline-flex items-center gap-2">
+        <label className="flex min-h-[var(--filter-control-height)] items-center gap-2">
           <Switch checked={grouped} onChange={setGrouped} />
           {language === "kk" ? "Әрекеттер бойынша" : "По действиям"}
         </label>
