@@ -218,7 +218,9 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
     }} onSave={itemId => { open(itemId); refresh(v => v + 1); }} />;
   const status = card && display(lang, states[card.state] ?? [card.state, card.state]);
   const created = card?.submitted_at ?? card?.created_at;
-  const available = card?.actions.filter((key): key is keyof typeof actionIcons => Object.hasOwn(actionIcons, key)) ?? [];
+  const available = (card?.actions ?? [])
+    .filter((key): key is keyof typeof actionIcons => Object.hasOwn(actionIcons, key))
+    .sort((a, b) => Number(b === "confirm") - Number(a === "confirm"));
   const needsText = action !== "confirm" && action !== "cancel";
   const date = (value: string) => residentDate(value, lang === "kk");
   const processTitle = say("Сейчас по процессу", "Қазіргі кезең");
@@ -259,7 +261,7 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
             {available.length > 0 && <div className="actions">
               {available.map(key => {
                 const Icon = actionIcons[key];
-                return <Button key={key} type="button" variant={action === key ? "default" : "outline"}
+                return <Button key={key} type="button" variant={key === "confirm" || action === key ? "default" : "outline"}
                   disabled={busy} aria-expanded={action === key}
                   onClick={() => { setAction(action === key ? "" : key); setBody(""); }}>
                   <Icon size={16} aria-hidden />{display(lang, actions[key]!)}
