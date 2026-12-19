@@ -8,7 +8,7 @@ import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DatePicker, Select } from "../forms-ui";
+import { DatePicker, Select, Switch } from "../forms-ui";
 import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
@@ -251,7 +251,6 @@ export function AuditPage() {
           value={filter.entityType}
           onChange={(value) => changeFilter({ entityType: value })}
         />
-        <Button aria-pressed={grouped} onClick={() => setGrouped(value => !value)}>{language === "kk" ? "Әрекет бойынша" : "По действию"}</Button>
         <DatePicker.RangePicker
           onChange={(value) =>
             changeFilter({
@@ -259,6 +258,10 @@ export function AuditPage() {
             })
           }
         />
+        <label className="inline-flex items-center gap-2">
+          <Switch checked={grouped} onChange={setGrouped} />
+          {language === "kk" ? "Әрекеттер бойынша" : "По действиям"}
+        </label>
       </Space>}>
       {error !== null && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 

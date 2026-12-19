@@ -23,10 +23,18 @@ it.each([["ru", "Завершение сеанса"], ["kk", "Сеансты а�
   expect(screen.getByRole("columnheader", { name: lang === "kk" ? /Пайдаланушы/ : /Пользователь/ })).toBeInTheDocument();
   expect(screen.getByRole("cell", {name:label})).toBeInTheDocument();
   expect(screen.queryByRole("button", {name:"Развернуть запись"})).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name:lang === "kk" ? "Әрекет бойынша" : "По действию"}));
+  const grouping = screen.getByRole("switch", { name: lang === "kk" ? "Әрекеттер бойынша" : "По действиям" });
+  const endDate = screen.getByRole("textbox", { name: "Конец периода" });
+  expect(endDate.compareDocumentPosition(grouping) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(grouping).not.toBeChecked();
+  fireEvent.click(grouping);
+  expect(grouping).toBeChecked();
   expect(await screen.findByRole("heading", {name:label})).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "Сеансы" })).toBeInTheDocument();
   expect(screen.queryByText(/internal/)).not.toBeInTheDocument();
+  fireEvent.click(grouping);
+  expect(grouping).not.toBeChecked();
+  expect(screen.queryByRole("heading", { name: label })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Сотрудник" }));
   fireEvent.click(await screen.findByText(person.full_name, { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/audit", {
