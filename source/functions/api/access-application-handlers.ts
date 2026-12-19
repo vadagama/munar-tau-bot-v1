@@ -7,7 +7,7 @@ import { archiveApplicationVariant, filterVariantPremises, listResidentVariants,
 import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
 import { listApplicationPremises, listAssignedApplicationKinds, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
-import { createGateBarrier, listAvailableBarriers, listGateSettings, setGateBarrierActive } from "../../core/src/domains/access-applications/gate-settings.ts";
+import { createGateBarrier, listAvailableBarriers, listGateSettings, setGateBarrierActive, updateGateBarrierDetails } from "../../core/src/domains/access-applications/gate-settings.ts";
 import { listApplicationFiles, listApplicationMessages, listStaffApplications, requireGateCard } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { applicationActions, applicationAssignees, isOpenApplication, performApplicationAction, reassignApplication, type ApplicationAction } from "../../core/src/domains/access-applications/application-actions.ts";
 import { canManageGate } from "../../core/src/domains/access-applications/gate-access.ts";
@@ -240,6 +240,15 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     evaluateAs: "effective",
     handler: ctx => databaseValidation(async () => ({
       status: 201, body: await createGateBarrier(deps(ctx), ctx.actor, ctx.body, key(ctx)),
+    })),
+  },
+  {
+    method: "PUT",
+    path: "/v1/access-applications/barriers/:id/details",
+    action: "access_application.configure",
+    evaluateAs: "effective",
+    handler: ctx => databaseValidation(async () => ({
+      body: await updateGateBarrierDetails(deps(ctx), ctx.actor, parseGateId(ctx.params.id, "Выберите ограждение"), ctx.body),
     })),
   },
   {
