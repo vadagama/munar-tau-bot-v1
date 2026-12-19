@@ -10,7 +10,7 @@ export async function consumeRateLimit(
  on conflict(profile_id) do update set
  count=case when api_rate_limit.window_at<date_trunc('minute',now()) then 1 else api_rate_limit.count+1 end,
  window_at=date_trunc('minute',now())
- where api_rate_limit.window_at<date_trunc('minute',now()) or api_rate_limit.count<100 returning count`,
+ where api_rate_limit.window_at<date_trunc('minute',now()) or api_rate_limit.count<500 returning count`,
     [profileId],
   );
   if (!rows.length) throw new ApiError("RATE_LIMITED");
