@@ -4,11 +4,11 @@ import { acceptGateApplication } from "../../core/src/domains/access-application
 import { createPassDraft, listPassBuildings, listPassPremises, listPassRecipients, passKind, submitPassDraft } from "../../core/src/domains/access-applications/pass-applications.ts";
 import { configureApplicationAssignment, listApplicationSettings } from "../../core/src/domains/access-applications/application-settings.ts";
 import { archiveApplicationVariant, filterVariantPremises, listResidentVariants, loadVariant } from "../../core/src/domains/access-applications/application-variants.ts";
-import { parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
+import { parseGateDateTime, parseGateId } from "../../core/src/domains/access-applications/gate-input.ts";
 import { listApplicationPremises, listAssignedApplicationKinds, listOwnApplications } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { createGateBarrier, listAvailableBarriers, listGateSettings, setGateBarrierActive, updateGateBarrierDetails } from "../../core/src/domains/access-applications/gate-settings.ts";
-import { listApplicationFiles, listApplicationMessages, listStaffApplications, requireGateCard } from "../../core/src/domains/access-applications/gate-queries.ts";
+import { listApplicationFiles, listApplicationMessages, listStaffApplicationBuildings, listStaffApplications, requireGateCard } from "../../core/src/domains/access-applications/gate-queries.ts";
 import { applicationActions, applicationAssignees, isOpenApplication, performApplicationAction, reassignApplication, type ApplicationAction } from "../../core/src/domains/access-applications/application-actions.ts";
 import { canManageGate } from "../../core/src/domains/access-applications/gate-access.ts";
 import { databaseValidation } from "../../core/src/domains/registry/validation.ts";
@@ -16,6 +16,12 @@ import type { Route, RouteContext } from "./handlers.ts";
 
 const deps = (ctx: RouteContext) => ({ db: ctx.deps.db, audit: ctx.deps.audit });
 const key = (ctx: RouteContext) => ctx.request.headers.get("idempotency-key");
+
+function applicationFilterDate(value: string | null) {
+  if (!value) return undefined;
+  parseGateDateTime(value + "T00:00:00Z", "Укажите корректную дату регистрации");
+  return value;
+}
 
 export const ACCESS_APPLICATION_ROUTES: Route[] = [
   {
@@ -167,9 +173,19 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     action: "access_application.use",
     evaluateAs: "effective",
     async handler(ctx) {
-      const page = Number(ctx.url.searchParams.get("page") ?? 0);
-      const rows = await listStaffApplications(ctx.deps.db, ctx.actor, ctx.url.searchParams.get("archive") === "true",
-        Number.isSafeInteger(page) && page > 0 && page <= 2500 ? page * 40 : 0);
+      const query = ctx.url.searchParams;
+      const page = Number(query.get("page") ?? 0);
+      const building = query.get("building_id");
+      const from = applicationFilterDate(query.get("from"));
+      const to = applicationFilterDate(query.get("to"));
+      if (from && to && from > to) throw new ApiError("VALIDATION_FAILED", "Дата начала периода позже даты окончания");
+      const rows = await listStaffApplications(ctx.deps.db, ctx.actor, query.get("archive") === "true",
+        Number.isSafeInteger(page) && page > 0 && page <= 2500 ? page * 40 : 0, {
+          search: query.get("search")?.trim().slice(0, 300) || undefined,
+          buildingId: building ? parseGateId(building, "Выберите здание") : undefined,
+          state: query.get("state") || undefined,
+          from, to,
+        });
       return { body: { items: rows.slice(0, 40), has_more: rows.length > 40 } };
     },
   },
@@ -179,6 +195,13 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
     action: "access_application.configure",
     evaluateAs: "effective",
     handler: async ctx => ({ body: await listGateSettings(deps(ctx), ctx.actor) }),
+  },
+  {
+    method: "GET",
+    path: "/v1/access-applications/building-options",
+    action: "access_application.use",
+    evaluateAs: "effective",
+    handler: async ctx => ({ body: { items: await listStaffApplicationBuildings(ctx.deps.db, ctx.actor) } }),
   },
   {
     method: "GET",
