@@ -10,7 +10,7 @@ import { invalid, type Row } from "../registry/validation.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { documentInput, versionInput } from "./input.ts";
-import { documentResource, documentResources, internalDocumentReader, requireDocument, requireDocumentAccess } from "./access.ts";
+import { documentResource, documentResources, documentVersionReadable, internalDocumentReader, requireDocument, requireDocumentAccess } from "./access.ts";
 import { documentTransition } from "./fsm.ts";
 import type { DocumentRow, DocumentVersionRow } from "./types.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
@@ -177,8 +177,22 @@ export async function listDocuments(deps: RegistryDeps, actor: Actor, offset = 0
   const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 and deleted_at is null order by created_at desc,id", [actor.person.isTest]);
   const resources = await documentResources(deps.db, actor, rows);
   const allowed = rows.flatMap((row, i) => can(actor, "document.read", resources[i]).allow
-    ? [{ ...row, can_delete: can(actor, "document.manage", resources[i]).allow }] : []);
-  return { items: allowed.slice(offset, offset + limit).map(r => ({ can_delete: r.can_delete, id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+    ? [{ ...row, resource: resources[i]!, can_delete: can(actor, "document.manage", resources[i]).allow }] : []);
+  const page = allowed.slice(offset, offset + limit);
+  const resourceById = new Map(page.map(row => [row.id, row.resource]));
+  const latestFile = new Map<string, string>();
+  if (page.length) {
+    const versions = await deps.db.query<Pick<DocumentVersionRow, "id" | "document_id" | "state" | "was_published" | "attachment_id">>(
+      "select id,document_id,state,was_published,attachment_id from document_version where document_id=any($1::uuid[]) order by document_id,version desc",
+      [page.map(row => row.id)]);
+    for (const version of versions) {
+      const resource = resourceById.get(version.document_id);
+      if (resource && !latestFile.has(version.document_id) && documentVersionReadable(actor, resource, version)) {
+        latestFile.set(version.document_id, version.attachment_id);
+      }
+    }
+  }
+  return { items: page.map(r => ({ attachment_id: latestFile.get(r.id) ?? null, can_delete: r.can_delete, id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
 }
 
 export async function deleteDocument(deps: RegistryDeps, actor: Actor, id: string, input: Row, key: unknown) {

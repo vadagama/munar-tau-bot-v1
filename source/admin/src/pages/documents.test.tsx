@@ -159,3 +159,15 @@ it("выбирает дома по очереди, убирает файл и п
   expect(versions).toBe(2);
   expect(apiFetch).toHaveBeenCalledWith("/v1/files/file/upload", { method: "POST", file });
 });
+
+it("открывает вложение из реестра без права удаления", async () => {
+  const replace = vi.fn();
+  vi.stubGlobal("open", vi.fn(() => ({ location: { replace } })));
+  vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/files/f/url"
+    ? { url: "https://example.org/file.pdf" }
+    : { items: [{ id: "d", title: "План", attachment_id: "f" }, { id: "e", title: "Без файла" }], total: 2 });
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Открыть файл «План»" }));
+  await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("https://example.org/file.pdf"));
+  expect(screen.queryByRole("button", { name: "Открыть файл «Без файла»" })).toBeNull();
+});
