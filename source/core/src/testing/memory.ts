@@ -29,12 +29,6 @@ import {
   type AuditVisibility,
 } from "../domains/audit/port.ts";
 import { decodeAuditCursor, encodeAuditCursor, isVisibleEntry } from "../domains/audit/logic.ts";
-import {
-  type EmulationRepo,
-  type EmulationSessionRecord,
-  type TestPersonRecord,
-} from "../domains/emulation/port.ts";
-
 /** Пустой исполнитель: тесты работают на фейках, SQL-запросы не выполняются. */
 export class MemoryDb implements DbClient {
   public readonly outbox: unknown[] = [];
@@ -359,94 +353,5 @@ export class MemoryAuditRepo implements AuditRepo {
       entries: page,
       nextCursor: rows.length > filter.limit && last ? encodeAuditCursor(last) : null,
     };
-  }
-}
-
-/** Фейк эмуляции: тестовые персоны с синтетикой и сеансы. */
-export class MemoryEmulationRepo implements EmulationRepo {
-  public readonly testPersons: TestPersonRecord[] = [];
-  public readonly sessions = new Map<string, EmulationSessionRecord>();
-  private seq = 0;
-
-  public async listTestPersons(_exec: DbExecutor): Promise<TestPersonRecord[]> {
-    return this.testPersons.map((record) => ({
-      person: { ...record.person },
-      profile: { ...record.profile },
-    }));
-  }
-
-  public async createTestPerson(
-    _exec: DbExecutor,
-    input: { fullName: string },
-  ): Promise<TestPersonRecord> {
-    this.seq += 1;
-    const person: PersonRecord = {
-      id: crypto.randomUUID(),
-      fullName: input.fullName,
-      phoneE164: `+7${String(this.seq).padStart(11, "0")}`,
-      status: "active",
-      isTest: true,
-      comment: "Тестовая персона (эмуляция)",
-    };
-    const profile: ProfileRecord = {
-      id: crypto.randomUUID(),
-      personId: person.id,
-      telegramUserId: String(-this.seq),
-      supabaseUserId: null,
-      language: "ru",
-      isTest: true,
-      archivedAt: null,
-    };
-    this.testPersons.push({ person, profile });
-    return { person: { ...person }, profile: { ...profile } };
-  }
-
-  public async getActiveSessionByTechProfile(
-    _exec: DbExecutor,
-    techAdminProfileId: string,
-  ): Promise<EmulationSessionRecord | null> {
-    for (const session of this.sessions.values()) {
-      if (session.techAdminProfileId === techAdminProfileId && session.state === "active") {
-        return { ...session };
-      }
-    }
-    return null;
-  }
-
-  public async getSession(
-    _exec: DbExecutor,
-    sessionId: string,
-  ): Promise<EmulationSessionRecord | null> {
-    const session = this.sessions.get(sessionId);
-    return session ? { ...session } : null;
-  }
-
-  public async startSession(
-    _exec: DbExecutor,
-    input: { techAdminProfileId: string; emulatedProfileId: string },
-    now: Date,
-  ): Promise<EmulationSessionRecord> {
-    const session: EmulationSessionRecord = {
-      id: crypto.randomUUID(),
-      techAdminProfileId: input.techAdminProfileId,
-      emulatedProfileId: input.emulatedProfileId,
-      startedAt: iso(now),
-      endedAt: null,
-      state: "active",
-    };
-    this.sessions.set(session.id, session);
-    return { ...session };
-  }
-
-  public async endSession(
-    _exec: DbExecutor,
-    sessionId: string,
-    now: Date,
-  ): Promise<EmulationSessionRecord | null> {
-    const session = this.sessions.get(sessionId);
-    if (!session || session.state !== "active") return null;
-    session.state = "ended";
-    session.endedAt = iso(now);
-    return { ...session };
   }
 }

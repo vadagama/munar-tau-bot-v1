@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { canSeeAudit, canSeeTasks, canUseEmulation } from "./identity";
+import { canSeeAudit, canSeeTasks } from "./identity";
 
 describe("canSeeAudit (AUD-02)", () => {
   it.each<[string[], boolean]>([
@@ -15,17 +15,6 @@ describe("canSeeAudit (AUD-02)", () => {
     [[], false],
   ])("%j → %p", (roles, expected) => {
     expect(canSeeAudit(roles)).toBe(expected);
-  });
-});
-
-describe("canUseEmulation (раздел 10.8 HLD)", () => {
-  it.each<[string[], boolean]>([
-    [["tech_admin"], true],
-    [["chairman"], false],
-    [["administrator"], false],
-    [[], false],
-  ])("%j → %p", (roles, expected) => {
-    expect(canUseEmulation(roles)).toBe(expected);
   });
 });
 

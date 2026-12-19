@@ -5,7 +5,7 @@ import { navigationReply } from "./navigation.ts";
 import { loadDialog, readDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
-import { loadTemplateStore, type TemplateStore } from "../templates/store.ts";
+import type { TemplateStore } from "../templates/store.ts";
 import {
   buildingLabels,
   compareBuildingAddresses,
@@ -36,7 +36,6 @@ import {
   submitRegistration,
 } from "../domains/registrations/service.ts";
 import { manageRegistration, withdrawUnconfirmedRegistration } from "../domains/registrations/management.ts";
-import { ScenarioRegistry } from "./registry.ts";
 import { menuCommand, registrationHelp, welcomeText } from "./help.ts";
 import { type BotReply, btn, copyBtn, type InlineButton } from "./keyboard.ts";
 import {
@@ -1765,32 +1764,4 @@ function consentText(
       btn(messageButton(store, lang, key, "cancel"), "/cancel"),
     ]],
   };
-}
-
-export function registrationScenarios(deps: RegistryDeps): ScenarioRegistry {
-  const scenarios = new ScenarioRegistry();
-  scenarios.register({
-    id: "registration",
-    description: "REG: регистрация, объекты и приглашения",
-    run: async (input, ctx) => {
-      const [profile] = await (ctx.executor ?? deps.db).query<{
-        telegram_user_id: string | number;
-      }>("select telegram_user_id from profile where id=$1 and is_test=true", [
-        ctx.profileId,
-      ]);
-      if (!profile || !ctx.actor?.emulation) throw new ApiError("FORBIDDEN");
-      const templates = await loadTemplateStore(ctx.executor ?? deps.db);
-      const reply = await registrationStep(
-        {
-          ...(ctx.executor ? scopedDeps(deps, ctx.executor) : deps),
-          templates,
-        },
-        String(profile.telegram_user_id),
-        input,
-        ctx.actor,
-      );
-      return navigationReply(reply,"registration",ctx.actor.profile.language,templates,input);
-    },
-  });
-  return scenarios;
 }

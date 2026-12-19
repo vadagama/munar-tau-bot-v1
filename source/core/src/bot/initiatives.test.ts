@@ -2,7 +2,6 @@ import { queueInitiativePhoto } from "./initiative-files.ts";
 import { actorForTelegram } from "./registration.ts";
 import { listInitiativePhotos,discardInitiativePhoto } from "../domains/initiatives/files.ts";
 import { beforeEach,expect,it,vi } from "vitest";
-import { botScenarios } from "./scenarios.ts";
 import { initiativeStep } from "./initiatives.ts";
 import { getInitiative,listInitiatives,initiativeSubmissionOptions,getModerationAction,listModerationActions } from "../domains/initiatives/queries.ts";
 import { submitInitiative } from "../domains/initiatives/service.ts";
@@ -89,13 +88,6 @@ it("пустой выбор дома и неверная кнопка не со�
  const h=fixture(),actor=makeTestActor("executor",[B1]);await initiativeStep(h.deps,"123","/inew",actor);await initiativeStep(h.deps,"123","Название",actor);await initiativeStep(h.deps,"123","Описание",actor);const houses=await initiativeStep(h.deps,"123","Место",actor);
  await expect(initiativeStep(h.deps,"123",buttons(houses).find(b=>b.data.endsWith(" review"))!.data,actor)).rejects.toMatchObject({code:"VALIDATION_FAILED"});
  await expect(initiativeStep(h.deps,"123",`/ia ${h.state().idea_token} h 99`,actor)).rejects.toMatchObject({code:"VALIDATION_FAILED"});expect(submitInitiative).not.toHaveBeenCalled();
-});
-
-it("симулятор запускает тот же сценарий с тестовой персоной и точными кнопками",async()=>{
- const h=fixture(),actor=makeTestActor("executor",[B1],{isTest:true});actor.emulation={sessionId:"session",realPersonId:"real",realProfileId:"real-profile"};
- const scenario=botScenarios(h.deps).get("initiatives")!;expect(scenario).toBeDefined();
- const reply=await scenario.run(`/initiative ${id}`,{actor,profileId:actor.profile.id,personId:actor.person.id,fullName:actor.person.fullName,bot:"resident"});
- expect(replyText(reply)).toContain("&lt;b&gt;Освещение&lt;/b&gt;");expect(buttons(reply).some(b=>b.data.endsWith(" support"))).toBe(true);
 });
 
 it("фото: удаление привязано к версии/nonce, worker только читает",async()=>{

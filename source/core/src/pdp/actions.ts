@@ -50,13 +50,7 @@ export type ActionKey =
   | "admin.assignment.create"
   | "admin.assignment.update"
   | "admin.session.list"
-  | "admin.session.revoke"
-  | "emulation.person.list"
-  | "emulation.person.create"
-  | "emulation.person.role.revoke"
-  | "emulation.session.start"
-  | "emulation.session.end"
-  | "emulation.simulate";
+  | "admin.session.revoke";
 
 export interface ActionSpec {
   /** AUTH-03: кабинет-only; после пилота — дополнительно TOTP (AQ-02). */
@@ -163,15 +157,6 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "admin.session.list": { privileged: false, roles: ["chairman", "tech_admin"] },
   "admin.session.revoke": { privileged: false, roles: ["chairman", "tech_admin"], allowOwn: true },
 
-  // Эмуляция — только техадмин, только тестовые персоны (HLD 10.8).
-  "emulation.person.list": { privileged: false, roles: ["tech_admin"] },
-  "emulation.person.create": { privileged: false, roles: ["tech_admin"] },
-  // Снятие роли с тестовой персоны — управление пилотом эмуляции реальным
-  // техадмином (не эмулированной персоной); выдача ролей остаётся у председателя.
-  "emulation.person.role.revoke": { privileged: false, roles: ["tech_admin"] },
-  "emulation.session.start": { privileged: false, roles: ["tech_admin"] },
-  "emulation.session.end": { privileged: false, roles: ["tech_admin"] },
-  "emulation.simulate": { privileged: false, roles: ["tech_admin"] },
 };
 
 export function isActionKey(value: string): value is ActionKey {

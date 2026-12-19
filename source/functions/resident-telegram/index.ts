@@ -126,7 +126,7 @@ export async function handle(request: Request, env: EnvSource): Promise<Response
     const actor = await residentActor(deps, deps.db, session.telegram_id);
     if (!actor) throw new ApiError("NO_PROFILE");
     await deps.rateLimit?.(actor.profile.id);
-    return await dispatchAuthenticatedRoute(request, url, deps, actor, actor, {
+    return await dispatchAuthenticatedRoute(request, url, deps, actor, {
       id: session.id,
       profileId: actor.profile.id,
       startedAt: session.started_at,

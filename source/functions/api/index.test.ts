@@ -7,15 +7,13 @@ import { assertEquals, assertExists } from "@std/assert";
 
 import { buildJwtKeys } from "../../core/src/auth/jwt.ts";
 import { createTestJwtKeyPair } from "../../core/src/testing/sign-jwt.ts";
-import { MemoryAdminRepo, MemoryAuditRepo, MemoryDb, MemoryEmulationRepo } from "../../core/src/testing/memory.ts";
+import { MemoryAdminRepo, MemoryAuditRepo, MemoryDb } from "../../core/src/testing/memory.ts";
 import { MemoryAssistantRepo } from "../../core/src/testing/assistant.ts";
-import { B1, B2, assignmentRow, makeTestActor } from "../../core/src/testing/actors.ts";
+import { B1, B2, makeTestActor } from "../../core/src/testing/actors.ts";
 import { buildActor } from "../../core/src/pdp/actor.ts";
 import type { Actor } from "../../core/src/pdp/types.ts";
 import type { PersonRecord, ProfileRecord } from "../../core/src/domains/admin/port.ts";
 import { revokeAssignment } from "../../core/src/domains/admin/service.ts";
-import type { TestPersonRecord } from "../../core/src/domains/emulation/port.ts";
-import { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { handle, handleWithDeps, type ApiDeps } from "./index.ts";
 import { matchRoute } from "./handlers.ts";
 
@@ -61,12 +59,10 @@ function makeDeps(): {
   deps: ApiDeps;
   admin: MemoryAdminRepo;
   audit: MemoryAuditRepo;
-  emulation: MemoryEmulationRepo;
   assistant: MemoryAssistantRepo;
 } {
   const admin = new MemoryAdminRepo();
   const audit = new MemoryAuditRepo();
-  const emulation = new MemoryEmulationRepo();
   const assistant = new MemoryAssistantRepo();
   const deps: ApiDeps = {
     jwtKeys: JWT_KEYS,
@@ -74,13 +70,11 @@ function makeDeps(): {
     db: new AssistantApiTestDb(),
     admin,
     audit,
-    emulation,
     assistant,
     assistantSecret: "test-assistant-secret",
     keySecret: undefined,
-    scenarios: new ScenarioRegistry(),
   };
-  return { deps, admin, audit, emulation, assistant };
+  return { deps, admin, audit, assistant };
 }
 
 function seedIdentity(
@@ -389,16 +383,14 @@ Deno.test("неизвестный маршрут с валидным токен�
   assertEquals((await response.json()).error.code, "NOT_FOUND");
 });
 
-Deno.test("маршруты удаления реестра и снятия роли зарегистрированы (PDP-акции верны)", () => {
+Deno.test("удаление объектов реестра доступно через API, маршруты эмуляции отключены", () => {
   const building = matchRoute("DELETE", "/v1/registry/buildings/11111111-1111-1111-1111-111111111111");
   assertEquals(building?.route.action, "registry.write");
   assertEquals(building?.route.evaluateAs, "effective");
   const premises = matchRoute("DELETE", "/v1/registry/premises/11111111-1111-1111-1111-111111111111");
   assertEquals(premises?.route.action, "registry.write");
-  const revoke = matchRoute("POST", "/v1/emulation/assignments/a-1/revoke");
-  assertEquals(revoke?.route.action, "emulation.person.role.revoke");
-  assertEquals(revoke?.route.evaluateAs, "real");
-  assertEquals(revoke?.params.id, "a-1");
+  assertEquals(matchRoute("POST", "/v1/emulation/sessions"), null);
+  assertEquals(matchRoute("POST", "/v1/emulation/simulate"), null);
   // Лица и связи удалению не подлежат — маршрута нет.
   assertEquals(matchRoute("DELETE", "/v1/registry/persons/x"), null);
   assertEquals(matchRoute("DELETE", "/v1/registry/connections/x"), null);
@@ -456,279 +448,6 @@ Deno.test("администратор выдаёт спецправа — 403 (R
 });
 
 // ── Эмуляция (HLD 10.8) — критерий среза ───────────────────────────────────
-
-function seedTestPersona(
-  fakes: { admin: MemoryAdminRepo; emulation: MemoryEmulationRepo },
-  input: { sub?: string; sessionId?: string } = {},
-): TestPersonRecord {
-  const { admin, emulation } = fakes;
-  const record: TestPersonRecord = {
-    person: {
-      id: "p-persona",
-      fullName: "Тестовая Персона",
-      phoneE164: "+700000000001",
-      status: "active",
-      isTest: true,
-      comment: null,
-    },
-    profile: {
-      id: "prof-persona",
-      personId: "p-persona",
-      telegramUserId: "-1",
-      supabaseUserId: input.sub ?? null,
-      language: "ru",
-      isTest: true,
-      archivedAt: null,
-    },
-  };
-  admin.persons.set(record.person.id, record.person);
-  admin.profiles.set(record.profile.id, record.profile);
-  // Персона — администратор дома B1: увидит записи своей области (AUD-02).
-  admin.assignments.set("a-persona", {
-    ...assignmentRow({ id: "a-persona", role: "administrator", scopeBuildingIds: [B1] }),
-    personId: record.person.id,
-    personFullName: record.person.fullName,
-    assignedBy: null,
-    revokedBy: null,
-    createdAt: T0,
-  });
-  admin.scopes.set("a-persona", [B1]);
-  emulation.testPersons.push(record);
-  return record;
-}
-
-function seedTechAdmin(
-  admin: MemoryAdminRepo,
-): { actor: Actor; sub: string; sessionId: string } {
-  const tech = makeTestActor("tech_admin", [], { personId: "p-tech" });
-  const sub = "sub-tech";
-  const sessionId = "s-tech";
-  seedIdentity(admin, { sub, sessionId, personId: "p-tech", profileId: "prof-tech", actor: tech });
-  return { actor: tech, sub, sessionId };
-}
-
-Deno.test("эмуляция: старт техадмином, meta/me с пометкой, чтение журнала под персоной — по области, запись с реальным актором и персоной", async () => {
-  const { deps, admin, audit, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const persona = seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  // Технические записи журнала: своя область и чужая.
-  audit.entries.push(
-    {
-      id: 1,
-      at: T0,
-      actorPersonId: "p-someone",
-      actorProfileId: null,
-      emulationSessionId: null,
-      emulatedPersonId: null,
-      action: "admin.assignment.create",
-      entityType: "staff_assignment",
-      entityId: "a-1",
-      before: null,
-      after: {},
-      reason: null,
-      scopeBuildings: [B1],
-      meta: {},
-    },
-    {
-      id: 2,
-      at: T0,
-      actorPersonId: "p-someone",
-      actorProfileId: null,
-      emulationSessionId: null,
-      emulatedPersonId: null,
-      action: "admin.assignment.create",
-      entityType: "staff_assignment",
-      entityId: "a-2",
-      before: null,
-      after: {},
-      reason: null,
-      scopeBuildings: [B2],
-      meta: {},
-    },
-  );
-
-  // Старт эмуляции (PDP по реальному актору — техадмину).
-  const start = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  assertEquals(start.status, 201);
-  const startBody = await start.json();
-  assertEquals(startBody.session.state, "active");
-
-  // meta/me под эмуляцией: персона с пометкой эмуляции.
-  const me = await call(deps, "/v1/meta/me", { token: techJwt });
-  assertEquals(me.status, 200);
-  const meBody = await me.json();
-  assertEquals(meBody.person.id, "p-persona");
-  assertEquals(meBody.emulation.session_id, startBody.session.id);
-  assertEquals(meBody.emulation.real_person_id, "p-tech");
-  assertEquals(meBody.emulation.real_person_full_name, "Персона tech_admin");
-
-  // Чтение журнала под персоной-администратором: только своя область (AUD-02).
-  const auditRead = await call(deps, "/v1/audit", { token: techJwt });
-  assertEquals(auditRead.status, 200);
-  const auditBody = await auditRead.json();
-  assertEquals(auditBody.entries.length, 1);
-  assertEquals(auditBody.entries[0].scope_buildings, [B1]);
-
-  // Запись о чтении: реальный актор + эмулируемая персона (критерий среза).
-  const readEntry = audit.entries[audit.entries.length - 1]!;
-  assertEquals(readEntry.action, "audit.read");
-  assertEquals(readEntry.actorPersonId, "p-tech");
-  assertEquals(readEntry.emulatedPersonId, "p-persona");
-  assertEquals(readEntry.emulationSessionId, startBody.session.id);
-});
-
-Deno.test("эмуляция: privileged-действие под персоной — 403 (HLD 10.8)", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const persona = seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const start = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  assertEquals(start.status, 201);
-
-  const response = await call(deps, "/v1/admin/assignments", {
-    token: techJwt,
-    method: "POST",
-    body: { person_id: "p-tech", role: "executor" },
-  });
-  assertEquals(response.status, 403);
-  assertEquals((await response.json()).error.code, "FORBIDDEN");
-});
-
-Deno.test("эмуляция не-тестового профиля — 403 FORBIDDEN", async () => {
-  const { deps, admin } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-  admin.profiles.set("prof-real", {
-    id: "prof-real",
-    personId: "p-tech",
-    telegramUserId: "200",
-    supabaseUserId: null,
-    language: "ru",
-    isTest: false,
-    archivedAt: null,
-  });
-
-  const response = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: "prof-real" },
-  });
-  assertEquals(response.status, 403);
-});
-
-Deno.test("симулятор: без эмуляции — 400, неизвестный сценарий — 404", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const withoutEmulation = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt,
-    method: "POST",
-    body: { scenario: "menu" },
-  });
-  assertEquals(withoutEmulation.status, 400);
-  assertEquals((await withoutEmulation.json()).error.code, "VALIDATION_FAILED");
-
-  const persona = seedTestPersona({ admin, emulation }, {});
-  await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  const unknown = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt,
-    method: "POST",
-    body: { scenario: "нет-такого" },
-  });
-  assertEquals(unknown.status, 404);
-  assertEquals((await unknown.json()).error.code, "NOT_FOUND");
-});
-
-Deno.test("симулятор жителя возвращает текст и inline-кнопки", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-  const persona = seedTestPersona({ admin, emulation }, {});
-  await call(deps, "/v1/emulation/sessions", {
-    token: techJwt, method: "POST", body: { emulated_profile_id: persona.profile.id },
-  });
-  const buttons = [[{ text: "Русский", data: "ru" }]];
-  deps.scenarios.register({ id: "registration", description: "REG", run: () => Promise.resolve({ text: "Язык", buttons }) });
-  const response = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt, method: "POST", body: { scenario: "registration", input: "/register" },
-  });
-  assertEquals(response.status, 200);
-  assertEquals(await response.json(), { scenario_id: "registration", reply: "Язык", buttons });
-});
-
-Deno.test("эмуляция: техадмин снимает роль тестовой персоны — назначение отозвано, аудит и уведомление", async () => {
-  const { deps, admin, audit, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const response = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: techJwt,
-    method: "POST",
-    body: { reason: "Роль больше не нужна" },
-  });
-  assertEquals(response.status, 200);
-  const body = await response.json();
-  assertEquals(body.assignment.status, "revoked");
-  assertEquals(admin.assignments.get("a-persona")?.status, "revoked");
-
-  const entry = audit.entries.find((e) => e.action === "emulation.person.role.revoke");
-  assertExists(entry);
-  assertEquals(entry.entityId, "a-persona");
-  assertEquals(entry.actorPersonId, "p-tech");
-  assertEquals(entry.after, { roles: [] });
-
-  // Уведомление о смене полномочий поставлено в outbox той же транзакцией.
-  assertExists((deps.db as MemoryDb).outbox.find((params) =>
-    JSON.stringify(params).includes("emulation:a-persona:revoke"),
-  ));
-});
-
-Deno.test("эмуляция: снятие роли без техадмина — 403, без причины — 400", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const noReason = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: techJwt,
-    method: "POST",
-    body: { reason: "   " },
-  });
-  assertEquals(noReason.status, 400);
-  assertEquals((await noReason.json()).error.code, "VALIDATION_FAILED");
-  assertEquals(admin.assignments.get("a-persona")?.status, "active");
-
-  // Не техадмин: PDP-отказ по реальному актору.
-  const executor = makeTestActor("executor", [B1], { personId: "p-exec" });
-  seedIdentity(admin, { sub: "sub-exec", sessionId: "s-exec", personId: executor.person.id, profileId: executor.profile.id, actor: executor });
-  const execJwt = await token({ sub: "sub-exec", sessionId: "s-exec" });
-  const forbidden = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: execJwt,
-    method: "POST",
-    body: { reason: "Причина" },
-  });
-  assertEquals(forbidden.status, 403);
-  assertEquals(admin.assignments.get("a-persona")?.status, "active");
-});
-
-// ── CORS и заголовки приватности ───────────────────────────────────────────
 
 Deno.test("preflight OPTIONS — 204 с CORS-заголовками для localhost (без CABINET_ORIGIN)", async () => {
   const { deps } = makeDeps();
