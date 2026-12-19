@@ -255,3 +255,35 @@ it.each([
     inline_keyboard: [[button]],
   }]]);
 });
+
+it("публикация из прежней очереди получает дату выпуска и ссылку на карточку", async () => {
+  const sent: unknown[][] = [];
+  const db: DbClient = {
+    close: async () => {},
+    transaction: fn => fn(db),
+    async query<T>(sql: string, params: readonly unknown[] = []) {
+      let rows: unknown[] = [];
+      if (sql.startsWith("select id,payload from outbox")) rows = [{
+        id: "legacy", payload: {
+          personId: "p", key: "legacy", publicationId: B1, type: "publication", audience: "publication",
+          template: "notices.publications_service_broadcast_publication_1",
+          vars: { row_title: "Собрание", row_body: "Начало в 19:00" },
+        },
+      }];
+      else if (sql.startsWith("select p.id from profile")) rows = [{ id: "profile" }];
+      else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language: "ru", is_test: true, archived_at: null }];
+      else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: true }];
+      else if (sql.startsWith("select id,kind,state from publication")) rows = [{ id: B1, kind: "announcement", state: "published" }];
+      else if (sql.startsWith("select exists(select 1 from connection")) rows = [{ ok: true }];
+      else if (sql.startsWith("select published_at from publication")) rows = [{ published_at: "2026-12-18T20:00:00Z" }];
+      else if (sql.startsWith("insert into notification(")) sent.push([...params]);
+      return rows as T[];
+    },
+  };
+  await dispatchNotices({ db } as RegistryDeps);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]![1]).toBe("Собрание\nНачало в 19:00\n\nДата публикации: 19.12.2026 01:00");
+  expect(JSON.parse(String(sent[0]![11]))).toEqual({
+    inline_keyboard: [[{ text: "Открыть в приложении", web_app: { url: "https://osi-resident.pages.dev/?open=publication_" + B1 } }]],
+  });
+});

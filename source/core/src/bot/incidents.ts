@@ -1,3 +1,4 @@
+import { publicationButton } from "./publication-button.ts";
 import { getTask } from "../domains/tasks/service.ts";
 import { FINANCIAL_COMMANDS, financialStep } from "./financial-publications.ts";
 import { getRequest } from "../domains/requests/service.ts";
@@ -275,6 +276,7 @@ async function incidentPlainStep(
       text: message(deps.templates, L, template, {
         title: p.title,
         body: p.body,
+        published_at: fmtDate(p.published_at),
         interval: fmtInterval(p.planned_start, p.planned_end),
         restored_at: fmtDate(p.restored_at),
       }),
@@ -291,6 +293,9 @@ async function incidentPlainStep(
           `/workproblem ${id}`,
         ),
       ]];
+    }
+    if (bot === "resident") {
+      reply.buttons = [[publicationButton(deps.templates, L, id)], ...(reply.buttons ?? [])];
     }
     return reply;
   }

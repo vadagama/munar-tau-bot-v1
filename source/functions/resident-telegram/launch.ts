@@ -1,11 +1,9 @@
+import { residentCardRoute } from "../../core/src/bot/resident-card-route.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 
 const encoder = new TextEncoder();
-const uuidPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-
 export function telegramStartRoute(startParam: string | null): string {
-  const match = startParam?.match(new RegExp(`^(request|application)_(${uuidPattern})$`, "i"));
-  return match ? `#${match[1]!.toLowerCase()}s/${match[2]!.toLowerCase()}` : "#/";
+  return residentCardRoute(startParam) || "#/";
 }
 
 export function hex(bytes: Uint8Array): string {

@@ -1512,6 +1512,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Публикация → подписчику. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1523,18 +1524,20 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Работы завершены",
       },
     ],
-    "ru": "{row_title}\n{row_body}",
-    "kk": "{row_title}\n{row_body}",
+    "ru": "{row_title}\n{row_body}\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
         },
@@ -1548,6 +1551,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановление ожидается → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1565,20 +1569,22 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено",
+      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено\n\nДата публикации: {published_at}",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады",
+      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
@@ -1593,6 +1599,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановлено → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1615,21 +1622,23 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}",
+      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}\n\nДата публикации: {published_at}",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}",
+      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
           "restored_at": "18.10.2026 12:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",

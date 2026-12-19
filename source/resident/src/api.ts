@@ -1,3 +1,4 @@
+import { residentCardRoute } from "../../core/src/bot/resident-card-route";
 import { ApiClientError, apiFetch as oidcFetch, requestJson, type ApiRequest } from "../../admin/src/lib/api";
 import { appEnv } from "../../admin/src/lib/env";
 
@@ -13,8 +14,7 @@ interface TelegramWebApp {
 export const telegram = (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
 export const miniApp = Boolean(telegram?.initData);
 const open = new URLSearchParams(window.location.search).get("open");
-const target = open?.match(/^(request|application)_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i);
-export const linkedRoute = target ? `#${target[1]!.toLowerCase()}s/${target[2]!.toLowerCase()}` : "";
+export const linkedRoute = residentCardRoute(open);
 let token: string | null = null;
 
 function telegramApi(): string {

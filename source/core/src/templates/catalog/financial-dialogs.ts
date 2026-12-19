@@ -1,12 +1,12 @@
 import type { TemplateDef } from "./types.ts";
-const descriptions: Record<string, string> = { items: "Доступные записи", title: "Название выпуска", version: "Версия комплекта", period: "Отчётный период", body: "Текст выпуска", note: "Публичное пояснение исправления", status: "Состояние версии", due: "Первоначальный срок", people: "Ответственные", channels: "Незавершённые каналы", link: "Разрешённая ссылка" };
+const descriptions: Record<string, string> = { items: "Доступные записи", title: "Название выпуска", version: "Версия комплекта", period: "Отчётный период", body: "Текст выпуска", published_at: "Дата публикации по Алматы", note: "Публичное пояснение исправления", status: "Состояние версии", due: "Первоначальный срок", people: "Ответственные", channels: "Незавершённые каналы", link: "Разрешённая ссылка" };
 function entry(key: string, title: string, ru: string, kk: string, variables: string[] = []): TemplateDef {
   return { key: `financial.${key}`, section: "incidents", scenario: "Финансовые публикации", title, description: title, ru, kk, variables: variables.map(name => ({ name, description: descriptions[name] ?? name, example: name === "version" ? "2" : "Пример" })) };
 }
 export const financialDialogTemplates: readonly TemplateDef[] = [
   entry("list", "Финансовые отчёты", "Финансовые отчёты для ваших помещений:\n{items}", "Үй-жайларыңыз бойынша қаржылық есептер:\n{items}", ["items"]),
   entry("empty", "Нет доступных финансовых отчётов", "Доступных финансовых отчётов нет. Для просмотра нужна действующая подтверждённая связь собственника с помещением в домах отчёта.", "Қолжетімді қаржылық есептер жоқ. Қарау үшін есеп қамтитын үйлердегі үй-жайдың меншік иесі ретінде қолданыстағы расталған байланыс қажет."),
-  entry("card", "Версия финансового выпуска", "{title}\nВерсия {version}. Период: {period}.\n{status}\n{body}", "{title}\n{version}-нұсқа. Кезеңі: {period}.\n{status}\n{body}", ["title", "version", "period", "status", "body"]),
+  entry("card", "Версия финансового выпуска", "{title}\nВерсия {version}. Период: {period}.\n{status}\n{body}\n\nДата публикации: {published_at}", "{title}\n{version}-нұсқа. Кезеңі: {period}.\n{status}\n{body}\n\nЖарияланған күні: {published_at}", ["title", "version", "period", "status", "body", "published_at"]),
   entry("correction", "Публичная поправка", "Пояснение исправления: {note}", "Түзету түсіндірмесі: {note}", ["note"]),
   entry("needs_fix", "Комплект требует исправления", "Есть основания, требующие исправления. Опубликованная история сохранена; ожидается новый проверенный выпуск.", "Түзетуді қажет ететін негіздер бар. Жарияланған тарих сақталған; жаңа тексерілген жарияланым күтілуде."),
   entry("current", "Актуальная версия", "Опубликованная версия", "Жарияланған нұсқа"),
