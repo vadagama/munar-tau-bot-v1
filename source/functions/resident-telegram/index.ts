@@ -2,6 +2,7 @@ import { type EnvSource, optionalEnv, requireEnv } from "../../core/src/config/e
 import type { DbExecutor } from "../../core/src/db/client.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { buildActorForProfile } from "../../core/src/domains/admin/actor-service.ts";
+import { SESSION_IDLE_LIMIT_MS } from "../../core/src/pdp/actor.ts";
 import type { ApiDeps } from "../api/deps.ts";
 import { matchRoute } from "../api/handlers.ts";
 import { errorResponse, jsonResponse, preflightResponse, readJsonBody } from "../api/http.ts";
@@ -54,9 +55,9 @@ async function activeSession(exec: DbExecutor, tokenHash: string): Promise<Launc
        left join resident_registration_limit l on l.telegram_user_id=s.telegram_user_id
       where s.token_hash=$1 and s.revoked_at is null
         and s.started_at > now() - interval '12 hours'
-        and s.last_activity_at > now() - interval '30 minutes'
+        and s.last_activity_at >= now() - $2::double precision * interval '1 millisecond'
         and (l.revoked_before is null or s.started_at > l.revoked_before)`,
-    [tokenHash],
+    [tokenHash, SESSION_IDLE_LIMIT_MS],
   );
   if (!row) throw new ApiError("SESSION_EXPIRED");
   return row;

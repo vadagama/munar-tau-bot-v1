@@ -1,4 +1,4 @@
-// Тесты политики сеансов AUTH-06: 12 часов от старта, 30 минут бездействия.
+// Тесты политики сеансов AUTH-06: 12 часов от старта, 120 минут бездействия.
 
 import { describe, expect, it } from "vitest";
 
@@ -22,16 +22,16 @@ describe("checkSessionLimits", () => {
     expect(checkSessionLimits(fresh, NOW)).toEqual({ ok: true });
   });
 
-  it("бездействие > 30 минут отклоняется", () => {
-    const idle = session({ lastActivityAt: "2026-10-16T08:29:58Z" });
-    const result = checkSessionLimits(idle, new Date("2026-10-16T08:59:59Z"));
+  it("бездействие > 120 минут отклоняется", () => {
+    const idle = session({ lastActivityAt: "2026-10-16T08:30:00Z" });
+    const result = checkSessionLimits(idle, new Date("2026-10-16T10:30:00.001Z"));
     expect(result).toMatchObject({ ok: false });
-    if (!result.ok) expect(result.reason).toContain("бездействия");
+    if (!result.ok) expect(result.reason).toContain("120 минут бездействия");
   });
 
-  it("ровно 30 минут бездействия — ещё проходит", () => {
+  it("ровно 120 минут бездействия — ещё проходит", () => {
     const idle = session({ lastActivityAt: "2026-10-16T08:30:00Z" });
-    expect(checkSessionLimits(idle, new Date("2026-10-16T09:00:00Z"))).toEqual({ ok: true });
+    expect(checkSessionLimits(idle, new Date("2026-10-16T10:30:00Z"))).toEqual({ ok: true });
   });
 
   it("сеанс длиннее 12 часов отклоняется даже с активностью", () => {
