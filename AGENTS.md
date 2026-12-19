@@ -59,6 +59,8 @@
 
 ## Статус
 
+[SPEC-0005](docs/specs/SPEC-0005-worker-web-telegram/capability-map.md) описывает кабинет сотрудника в `source/worker/`. В меню входят Главная, Заявки, Задания, Уведомления и Профиль. Очередь обращений открывается с главной у заместителя, администратора и председателя. Функция `worker-telegram` проверяет сеанс и права сотрудника по [ADR-029](docs/decisions/029-worker-mini-app-session.md) и вызывает общие обработчики с PDP.
+
 Реализованы срезы VS-0…VS-4, два Telegram-бота (ADR-009), лендинг жителей и UX-срезы бота. В работе — отдельные ветви с PR на согласование: VS-5 (`feature/vs-5-regulations-notifications`), VS-7 (`feature/vs-7-incidents-publications`), шаблоны сообщений ботов (ADR-010/011, `feature/bot-message-templates`). Кабинет развёрнут на Cloudflare Pages (`osi-admin`), демонстрационный стенд — облачный Supabase во Frankfurt (см. «Среды»).
 
 Историю и приёмку срезов здесь не дублируем: планы — `tasks/plan-*.md`, приёмка — `docs/vs*-acceptance.md` и `docs/bot-message-*-acceptance.md`, аудиты — `tasks/audit-*.md`, решения — ADR в `docs/decisions/`. Очередность срезов — `docs/hld.md`, раздел 27.
