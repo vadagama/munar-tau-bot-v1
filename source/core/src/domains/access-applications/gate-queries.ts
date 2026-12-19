@@ -104,26 +104,71 @@ export async function listApplicationMessages(exec: DbExecutor, actor: Actor, id
   );
 }
 
-export async function listStaffApplications(exec: DbExecutor, actor: Actor, archive: boolean, offset = 0) {
+const staffApplicationScope = `a.is_test=$1 and a.state<>'draft' and
+  ($2 or a.building_id=any($3::uuid[]) or (a.kind='gate_opening' and a.building_id is null and $6)
+    or (a.assigned_person_id=$4 and ((a.kind='gate_opening' and a.building_id is null) or a.building_id=any($5::uuid[]))))`;
+
+const applicationBuilding = "coalesce(a.target_building_id, a.building_id)";
+
+function staffApplicationParams(actor: Actor) {
   const assignments = actor.assignments.filter(a => isGateStaffRole(a.role));
   if (actor.person.status !== "active" || !assignments.length) throw new ApiError("FORBIDDEN");
-  const all = assignments.some(a => a.role === "chairman");
+  const managers = assignments.filter(a => a.role === "administrator" || a.role === "deputy");
+  const managed = [...new Set(managers.flatMap(a => a.scopeBuildingIds ?? []))];
   const buildingIds = [...new Set(assignments.flatMap(a => a.scopeBuildingIds ?? []))];
-  const managed = [...new Set(assignments
-    .filter(a => ["administrator", "deputy"].includes(a.role)).flatMap(a => a.scopeBuildingIds ?? []))];
+  return [actor.person.isTest, assignments.some(a => a.role === "chairman"),
+    managed, actor.person.id, buildingIds, managers.length > 0];
+}
+
+export function listStaffApplicationBuildings(exec: DbExecutor, actor: Actor) {
+  return exec.query<{ id: string; name: string; code: string }>(
+    `select distinct b.id,b.name,b.code from access_application a
+       join building_with_address b on b.id=${applicationBuilding}
+       where ${staffApplicationScope} order by b.name,b.id`,
+    staffApplicationParams(actor),
+  );
+}
+
+export interface StaffApplicationFilters {
+  search?: string;
+  buildingId?: string;
+  state?: string;
+  from?: string;
+  to?: string;
+}
+
+export async function listStaffApplications(
+  exec: DbExecutor, actor: Actor, archive: boolean, offset = 0, filters: StaffApplicationFilters = {},
+) {
   return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at" |
-    "variant_name" | "submitted_at" | "assignee_name" | "processing_due_at">>(
+    "variant_name" | "submitted_at" | "assignee_name" | "processing_due_at"> & {
+      author_name: string | null; processing_seconds: number | null;
+    }>(
     `select a.id,a.number,a.state,a.kind,a.barrier_name,a.reaction_due_at,a.submitted_at,
          coalesce(a.processing_due_at, case when a.kind='entrance_pass' and not a.reserve_escalation then a.reaction_due_at end) as processing_due_at,
-         coalesce(a.variant_name,a.kind_name) as variant_name,assignee.full_name as assignee_name
-       from access_application a left join person assignee on assignee.id=a.assigned_person_id
-       where a.is_test=$1 and a.state<>'draft' and
-         (a.state in ('closed','canceled','rejected'))=$2 and
-         ($3 or a.building_id=any($4::uuid[]) or (a.kind='gate_opening' and a.building_id is null and $8)
-           or (a.assigned_person_id=$5 and ((a.kind='gate_opening' and a.building_id is null) or a.building_id=any($6::uuid[]))))
+         coalesce(a.variant_name,a.kind_name) as variant_name,assignee.full_name as assignee_name,
+         author.full_name as author_name,
+         case when $7 then (
+           select extract(epoch from (event.at - a.submitted_at))::double precision
+             from audit_log event
+             where event.entity_type='access_application' and event.entity_id=a.id
+               and event.after->>'state'=a.state and event.before->>'state' is distinct from a.state
+               and event.at>=a.submitted_at
+             order by event.at desc,event.id desc limit 1
+         ) end as processing_seconds
+       from access_application a
+       left join person assignee on assignee.id=a.assigned_person_id
+       left join person author on author.id=a.author_person_id
+       where ${staffApplicationScope} and (a.state in ('closed','canceled','rejected'))=$7
+         and ($8::text is null or strpos(lower(concat_ws(' ',a.number,a.applicant_comment,author.full_name,
+           a.variant_name,a.kind_name,a.barrier_name)),lower($8))>0)
+         and ($9::uuid is null or ${applicationBuilding}=$9)
+         and ($10::text is null or a.state=$10)
+         and ($11::date is null or a.submitted_at>=($11::date::timestamp at time zone 'Asia/Almaty'))
+         and ($12::date is null or a.submitted_at<(($12::date + 1)::timestamp at time zone 'Asia/Almaty'))
        order by case when a.state='new' and a.reaction_start_at <= now() then 0 else 1 end,
-         least(a.processing_due_at,a.reaction_due_at) nulls last,a.submitted_at desc,a.id limit 41 offset $7`,
-    [actor.person.isTest, archive, all, managed, actor.person.id, buildingIds, offset,
-      assignments.some(a => a.role === "administrator" || a.role === "deputy")],
+         least(a.processing_due_at,a.reaction_due_at) nulls last,a.submitted_at desc,a.id limit 41 offset $13`,
+    [...staffApplicationParams(actor), archive, filters.search ?? null, filters.buildingId ?? null,
+      filters.state ?? null, filters.from ?? null, filters.to ?? null, offset],
   );
 }
