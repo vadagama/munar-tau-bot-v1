@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Map as MapIcon, Maximize, Minus, Plus } from "lucide-react";
+import { Archive, Building2, CircleParking, Construction, Map as MapIcon, Maximize, Minus, Plus, Store } from "lucide-react";
 import { Badge, Button, Input } from "@munar/ui";
 import { PageLayout } from "../../components/page-layout";
 import { useCabinetIdentity } from "../../lib/identity";
@@ -11,6 +11,14 @@ import territory from "./territory.webp";
 import "./estate-map.css";
 
 const estateBoundary = "M264 281 L385 236 502 254 621 190 726 451 1364 137 1559 382 1750 390 1890 346 2107 453 2230 602 2540 729 2673 849 2693 1008 2712 1029 2762 1596 2850 1678 2898 1930 2974 2001 2300 1975 1700 1954 1417 1931 1145 1938 1122 1937 1038 1827 933 1600 891 1503 827 1382 728 1195 641 1040 553 888 449 665 319 396 264 281Z";
+
+const objectKinds = [
+  { label: "Здания", icon: Building2 },
+  { label: "Шлагбаумы", icon: Construction },
+  { label: "Подземные парковки", icon: CircleParking },
+  { label: "Кладовки", icon: Archive },
+  { label: "Коммерческие помещения", icon: Store },
+];
 
 const sorted = [...mapBuildings].sort((a, b) =>
   Number(Boolean(b.address)) - Number(Boolean(a.address)) ||
@@ -66,7 +74,11 @@ export function EstateMapPage() {
   if (!visible) {
     return <PageLayout title="Карта">{isLoading ? "Загрузка…" : "Нет доступа к реестру объектов эксплуатации."}</PageLayout>;
   }
-  return <PageLayout title="Карта"><div className="estate-map">
+  return <PageLayout title="Карта">
+    <ul className="estate-map__kinds" aria-label="Виды объектов эксплуатации">
+      {objectKinds.map(({ label, icon: Icon }) => <li key={label}><Icon size={16} aria-hidden />{label}</li>)}
+    </ul>
+    <div className="estate-map">
     <aside aria-label="Корпуса"><div className="estate-map__heading"><strong>Корпуса</strong><Badge variant="secondary">{mapBuildings.length}</Badge></div>
       <Input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Найти корпус" placeholder="Адрес или тех. название"/>
       <nav aria-label="Список корпусов">{[...groups].map(([house, buildings]) => <div key={house}>
