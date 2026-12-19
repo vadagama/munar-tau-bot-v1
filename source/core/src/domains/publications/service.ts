@@ -411,7 +411,9 @@ export async function transitionPublication(
 }
 export async function listPublications(deps: RegistryDeps, actor: Actor) {
   const rows = await deps.db.query<Publication>(
-    "select * from publication where is_test=$1 and state<>'deleted' order by created_at desc limit 200",
+    `select p.*, author.full_name as author_name from publication p
+     join person author on author.id=p.created_by
+     where p.is_test=$1 and p.state<>'deleted' order by p.created_at desc limit 200`,
     [actor.person.isTest],
   );
   const items: Row[] = [];
@@ -429,15 +431,17 @@ export async function listPublications(deps: RegistryDeps, actor: Actor) {
         },
       };
     if (can(actor, "publication.read", resource).allow) {
-      const internal = financial && can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
+      const internal = can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
       if (financial && !internal) {
         if (head) items.push({ id: row.id, kind: row.kind, state: "published", title: head.title, body: head.body,
-          version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
+          published_at: head.published_at, version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
         continue;
       }
       items.push({
         id: row.id,
         title: row.title,
+        published_at: row.published_at,
+        ...(internal && { author_name: row.author_name }),
         kind: row.kind,
         state: row.state,
         version: row.version,

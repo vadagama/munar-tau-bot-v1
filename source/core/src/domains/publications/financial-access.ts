@@ -23,7 +23,7 @@ interface Version extends Row {
 export async function publicFinancialHeads(exec: DbExecutor, actor: Actor, ids: string[]) {
   if (!ids.length) return [];
   const owners = await financialOwnerBuildings(exec, actor);
-  return exec.query<{ id: string; publication_id: string; version: number; title: string; body: string; building_ids: string[]; needs_fix: boolean }>(`select distinct on(f.publication_id) f.id,f.publication_id,f.version,f.title,f.body,f.building_ids,
+  return exec.query<{ id: string; publication_id: string; version: number; title: string; body: string; building_ids: string[]; published_at: string; needs_fix: boolean }>(`select distinct on(f.publication_id) f.id,f.publication_id,f.version,f.title,f.body,f.building_ids,f.published_at,
     exists(select 1 from financial_package_document p join document_version d on d.id=p.document_version_id where p.financial_version_id=f.id and d.state='needs_fix') as needs_fix
     from financial_publication_version f
     join publication p on p.id=f.publication_id where f.publication_id=any($1::uuid[]) and p.is_test=$2
