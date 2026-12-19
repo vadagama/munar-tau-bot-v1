@@ -32,3 +32,23 @@ it.each([["ru", "Завершение сеанса"], ["kk", "Сеансты а�
     query: expect.objectContaining({ actor_person_id: person.id, view: "staff_activity" }),
   }));
 });
+
+it("открывает связанное обращение и фильтрует по полному дню Алматы", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => path.endsWith("/actors")
+    ? { items: [] }
+    : { entries: [{
+      id: 1, at: "2026-12-19T18:59:59Z", action: "request.start_work", entity_type: "request",
+      entity_id: "request-1", actor_person_id: "employee-id", actor_name: "Анна Соколова",
+      emulated_person_id: null, reason: null,
+    }], next_cursor: null });
+  render(<AuditPage />);
+  expect(await screen.findByRole("link", { name: "Обращения" })).toHaveAttribute("href", "/requests?request=request-1&entity_page=1");
+  for (const name of ["Начало периода", "Конец периода"]) {
+    const field = screen.getByRole("textbox", { name });
+    expect(field).toHaveAttribute("placeholder", "__.__.____");
+    fireEvent.change(field, { target: { value: "19.12.2026" } });
+  }
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/audit", {
+    query: expect.objectContaining({ from: "2026-12-19T00:00:00+05:00", to: "2026-12-19T23:59:59.999999+05:00" }),
+  }));
+});

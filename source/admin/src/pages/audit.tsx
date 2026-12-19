@@ -65,6 +65,25 @@ const ENTITY_LABELS = new Map(Object.entries({
 }));
 const ENTITY_TYPES = [...ENTITY_LABELS].map(([value, label]) => ({ value, label }));
 const entityLabel = (type: string) => ENTITY_LABELS.get(type) ?? "Другая сущность";
+const entityRoutes = new Map<string, [string, string]>([
+  ["request", ["/requests", "request"]],
+  ["task", ["/tasks", "task"]],
+  ["incident", ["/incidents", "incident"]],
+  ["registration", ["/registrations", "registration"]],
+  ["building", ["/registry/buildings", "entity"]],
+  ["premises", ["/registry/premises", "entity"]],
+  ["connection", ["/registry/connections", "entity"]],
+]);
+
+function relatedObjectLink(entry: AuditEntryJson) {
+  const route = entityRoutes.get(entry.entity_type);
+  if (!route || !entry.entity_id || /\.(delete|deleted)$/.test(entry.action)) return null;
+  const [path, key] = route;
+  const query = new URLSearchParams({ [key]: entry.entity_id });
+  if (key !== "registration") query.set("entity_page", "1");
+  return path + "?" + query;
+}
+
 type AuditActor = { id: string; full_name: string };
 const actorLabel = (entry: AuditEntryJson) => entry.actor_person_id === null
   ? "Система"
@@ -73,11 +92,11 @@ const actorLabel = (entry: AuditEntryJson) => entry.actor_person_id === null
 interface AuditFilter {
   entityType?: string;
   actorPersonId?: string;
-  range: [number, number] | null;
+  range: [string, string] | null;
 }
 
 function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("ru-RU");
+  return new Date(iso).toLocaleString("ru-RU", { timeZone: "Asia/Almaty" });
 }
 
 // Журнал действий (Task 7, AUD-02): фильтры entity/actor/период, курсорная
@@ -112,8 +131,8 @@ export function AuditPage() {
     view: "staff_activity",
     entity_type: filter.entityType,
     actor_person_id: filter.actorPersonId,
-    from: filter.range?.[0] !== undefined ? new Date(filter.range[0]).toISOString() : undefined,
-    to: filter.range?.[1] !== undefined ? new Date(filter.range[1]).toISOString() : undefined,
+    from: filter.range ? filter.range[0] + "T00:00:00+05:00" : undefined,
+    to: filter.range ? filter.range[1] + "T23:59:59.999999+05:00" : undefined,
     limit: String(PAGE_SIZE),
   }), [filter]);
 
@@ -167,7 +186,11 @@ export function AuditPage() {
       key: "entity",
       width: 200,
       sorter: (a, b) => entityLabel(a.entity_type).localeCompare(entityLabel(b.entity_type), "ru"),
-      render: (_, record) => <Tag>{entityLabel(record.entity_type)}</Tag>,
+      render: (_, record) => {
+        const href = relatedObjectLink(record);
+        const label = entityLabel(record.entity_type);
+        return href ? <Typography.Link href={href}>{label}</Typography.Link> : <Tag>{label}</Tag>;
+      },
     },
     {
       title: "Сотрудник",
@@ -230,10 +253,9 @@ export function AuditPage() {
         />
         <Button aria-pressed={grouped} onClick={() => setGrouped(value => !value)}>Группировать по виду действия</Button>
         <DatePicker.RangePicker
-          showTime
           onChange={(value) =>
             changeFilter({
-              range: value === null ? null : [value[0]!.valueOf(), value[1]!.valueOf()],
+              range: value === null ? null : [value[0].format("YYYY-MM-DD"), value[1].format("YYYY-MM-DD")],
             })
           }
         />
