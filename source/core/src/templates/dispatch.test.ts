@@ -229,9 +229,10 @@ it.each([
       else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language, is_test: false, archived_at: null }];
       else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: false }];
       else if (sql.includes("from access_application where id =")) rows = [{ author_person_id: "p" }];
+      else if (sql.startsWith("select state from access_application")) rows = [{ state: "awaiting_confirmation" }];
       else if (sql.startsWith("select telegram_user_id from profile")) rows = [{ telegram_user_id: "12345" }];
       else if (sql.startsWith("insert into notification(")) queued = {
-        id: "notice", channel: "telegram", recipient_person_id: "p", bot: "resident",
+        created_at: "2026-12-19T17:39:00Z", id: "notice", channel: "telegram", recipient_person_id: "p", bot: "resident",
         text: params[1], event_type: params[3], event_ref: params[4], audience: params[8],
         reply_markup: JSON.parse(String(params[11])),
       };
@@ -247,6 +248,9 @@ it.each([
   expect(queued).toBeDefined();
   expect(await sendNotifications(deps, async (...args) => { sent.push(args); },
     undefined, undefined, undefined, false, launchUrl)).toBe(1);
+  expect(sent[0]?.[1]).toContain(language === "ru"
+    ? "\n\nДата события: 19.12.2026 22:39\nТекущий статус: Ожидает подтверждения"
+    : "\n\nОқиға уақыты: 19.12.2026 22:39\nАғымдағы күйі: Растауды күтуде");
   expect(sent).toEqual([["12345", expect.stringContaining(title), "resident", {
     inline_keyboard: [[button]],
   }]]);

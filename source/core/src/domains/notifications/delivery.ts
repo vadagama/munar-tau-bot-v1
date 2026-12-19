@@ -1,5 +1,5 @@
 import { messageButton } from "../../templates/message.ts";
-import { type TemplateStore, loadTemplateStore } from "../../templates/store.ts";
+import { type TemplateStore, loadTemplateStore, t } from "../../templates/store.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import { emergencyDeliveryFailure } from "../incidents/failures.ts";
 import { informTaskManagers } from "../tasks/timing.ts";
@@ -17,9 +17,10 @@ import { jsonValue, type Row } from "../registry/validation.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { isPlaceholderTelegramId } from "../../bot/bots.ts";
 import { REMOVE_KEYBOARD } from "../../bot/keyboard.ts";
-import { isUuid, type Lang } from "../../bot/text.ts";
+import { requestStateText } from "../../locales/requests.ts";
+import { fmtDate, isUuid, type Lang } from "../../bot/text.ts";
 import { notificationParts } from "./text.ts";
-import { workerCardNotice, WORKER_MINI_APP_ORIGIN } from "./worker-mini-app.ts";
+import { applicationStatusText, workerCardNotice, WORKER_MINI_APP_ORIGIN } from "./worker-mini-app.ts";
 import {
   noticeAllowed,
   type NoticeOptions,
@@ -38,26 +39,39 @@ export interface TelegramSender {
     replyMarkup?: unknown,
   ): Promise<void>;
 }
-function residentMiniAppMarkup(
+async function residentCardNotice(
+  exec: RegistryDeps["db"],
   row: Row,
   ref: NoticeOptions,
   language: Lang,
   templates: TemplateStore,
   launchUrl?: string,
-): unknown {
-  const original = row.reply_markup ?? REMOVE_KEYBOARD;
+) {
   // Диспетчер прикладывает кнопки карточки только к последней части.
-  if (!launchUrl || !row.reply_markup || row.bot !== "resident" ||
-    (row.audience !== "personal" && row.audience !== "resident")) return original;
+  if (!row.reply_markup ||
+    (row.audience !== "personal" && row.audience !== "resident")) return null;
   const id = ref.accessApplicationId ?? row.request_id;
-  if (typeof id !== "string" || !isUuid(id)) return original;
+  if (typeof id !== "string" || !isUuid(id)) return null;
+  const [card] = await exec.query<{ state: string }>(
+    ref.accessApplicationId
+      ? "select state from access_application where id=$1"
+      : "select state from request where id=$1",
+    [id],
+  );
+  if (!card) return null;
+  const status = ref.accessApplicationId
+    ? applicationStatusText(card.state, language)
+    : requestStateText(card.state, language);
+  const footer = t(templates, language, "notices.resident_card.context", { date: fmtDate(row.created_at), status });
+  const text = `${row.text}\n\n${footer}`;
+  if (!launchUrl) return { text, markup: row.reply_markup };
   const url = new URL(launchUrl);
   const directLink = url.hostname === "t.me";
   url.searchParams.set(directLink ? "startapp" : "open", `${ref.accessApplicationId ? "application" : "request"}_${id}`);
-  return { inline_keyboard: [[{
+  return { text, markup: { inline_keyboard: [[{
     text: messageButton(templates, language, "notices.resident_card.open", "open"),
     ...(directLink ? { url: url.toString() } : { web_app: { url: url.toString() } }),
-  }]] };
+  }]] } };
 }
 
 /** At-least-once: Telegram не поддерживает ключ идемпотентности отправки. */
@@ -201,23 +215,22 @@ export async function sendNotifications(
           await publicationFiles.send(chatId, bot, file);
         } else {
           const text = String(row.text);
-          const workerNotice = bot === "worker" && actor && row.reply_markup &&
+          const cardNotice = bot === "worker" && actor && row.reply_markup &&
               workerMiniAppOrigin === WORKER_MINI_APP_ORIGIN
             ? await workerCardNotice(deps.db, actor, templates, workerMiniAppOrigin, {
               application: ref.accessApplicationId,
               task: row.task_id,
               request: row.request_id,
             }, row.created_at, text)
+            : bot === "resident" && actor
+            ? await residentCardNotice(deps.db, row, ref, actor.profile.language, templates, residentMiniAppUrl)
             : null;
-          if (workerNotice) {
-            const parts = notificationParts(workerNotice.text);
-            for (const [index, part] of parts.entries()) {
-              const last = index === parts.length - 1;
-              await send(chatId, part, bot, last ? workerNotice.markup : REMOVE_KEYBOARD);
-              if (!last) await new Promise((resolve) => setTimeout(resolve, 50));
-            }
-          } else {
-            await send(chatId, text, bot, residentMiniAppMarkup(row, ref, actor?.profile.language ?? "ru", templates, residentMiniAppUrl));
+          const parts = notificationParts(cardNotice?.text ?? text);
+          const markup = cardNotice?.markup ?? row.reply_markup ?? REMOVE_KEYBOARD;
+          for (const [index, part] of parts.entries()) {
+            const last = index === parts.length - 1;
+            await send(chatId, part, bot, last ? markup : REMOVE_KEYBOARD);
+            if (!last) await new Promise((resolve) => setTimeout(resolve, 50));
           }
         }
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
