@@ -395,7 +395,7 @@ VS-8 (23.10.2026): [ADR-018](../decisions/018-vs8-documents-participation-report
 - `request_upload_job`: устойчивый перенос Telegram-файлов, lease/attempts/state;
   `file_policy`: настраиваемое сужение согласованных лимитов и форматов.
 - `idempotency_key`: endpoint включает person_id, тело хешируется канонически;
-  `api_rate_limit`: одна строка на профиль для общего лимита 100 запросов/мин.
+  `api_rate_limit`: одна строка на профиль для общего лимита 500 запросов/мин.
 - Новые таблицы закрыты RLS и revoke; содержимое переписки не дублируется в audit_log.
 
 ### Реализация независимого TIM/NTF в VS-5
