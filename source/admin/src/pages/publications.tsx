@@ -1,3 +1,4 @@
+import { formatDateTime } from "../lib/format-date";
 import { loadAudienceBuildings, sortBuildingOptions, type AudienceBuilding } from "../lib/building-options";
 import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
 import { Alert, List, Space, Typography } from "../display-ui";
@@ -289,7 +290,10 @@ export function PublicationsPage() {
       <ConfigurableTable onMobileRowClick={r => void open(String(r.id))}
         rowKey="id"
         dataSource={rows}
-        mobileRender={r => <div className="mobile-summary"><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button><div>{kinds[String(r.kind)]} · {states[String(r.state)]}</div></div>}
+        mobileRender={r => <div className="mobile-summary"><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button><div>{kinds[String(r.kind)]} · {states[String(r.state)]}</div>
+          <div>Дата публикации: {formatDateTime(r.published_at)}</div>
+          <div>Автор публикации: {String(r.author_name || "—")}</div>
+        </div>}
         loading={busy}
         scroll={{ x: 650 }}
         locale={{ emptyText: "Публикаций нет" }}
@@ -301,6 +305,10 @@ export function PublicationsPage() {
           title: "Состояние",
           dataIndex: "state",
           render: (s) => states[String(s)],
+        }, {
+          title: "Дата публикации", dataIndex: "published_at", render: formatDateTime,
+        }, {
+          title: "Автор публикации", dataIndex: "author_name", render: name => String(name || "—"),
         }]}
       />
       <CardDrawer

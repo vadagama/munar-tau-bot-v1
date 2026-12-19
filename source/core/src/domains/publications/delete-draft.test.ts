@@ -14,7 +14,7 @@ function fixture(publication = draft) {
   const db: DbClient = {
     async query<T>(sql: string, params?: readonly unknown[]): Promise<T[]> {
       if (sql.startsWith("select * from publication where id")) return [current] as T[];
-      if (sql.startsWith("select * from publication where is_test")) {
+      if (sql.includes("from publication p")) {
         return (current.state === "deleted" && sql.includes("state<>'deleted'") ? [] : [current]) as T[];
       }
       if (sql.startsWith("select building_id from publication_scope")) return [{ building_id: B1 }] as T[];
