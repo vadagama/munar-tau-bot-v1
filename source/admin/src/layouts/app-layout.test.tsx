@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apiFetch } from "../lib/api";
+import * as features from "../lib/cabinet-features";
 import { AppLayout } from "./app-layout";
 
 const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], withProfile: false, logout: vi.fn() }));
@@ -15,7 +16,12 @@ vi.mock("../lib/identity", async importOriginal => ({
   } : undefined }),
 }));
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ persons: [] }) }));
-afterEach(() => { cleanup(); state.withProfile = false; vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  state.withProfile = false;
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 // Стаб узкого экрана для сценариев телефона: совпадает со стабом setup.ts,
 // но с управляемым matches (в jsdom matchMedia по умолчанию всегда десктоп).
@@ -44,11 +50,13 @@ function show(path = "/") {
   </MemoryRouter>);
 }
 it("порядок главного меню и вложенные настройки соответствуют структуре кабинета", () => {
+  vi.spyOn(features, "worksMenuVisible", "get").mockReturnValue(false);
+  vi.spyOn(features, "incidentsMenuVisible", "get").mockReturnValue(false);
   state.roles = ["chairman", "tech_admin"];
   show();
   const menu = screen.getByRole("menu");
   expect(Array.from(menu.children).map(item => item.textContent)).toEqual([
-    "Главная", "Заявки", "Обращения", "Задания", "Работы", "Аварии", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
+    "Главная", "Заявки", "Обращения", "Задания", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
     "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки",
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
@@ -113,10 +121,18 @@ it.each([false, true])("профиль показывает инициалы и 
   }
 });
 
+it("возвращает Аварии в меню при включении флага", () => {
+  vi.spyOn(features, "incidentsMenuVisible", "get").mockReturnValue(true);
+  state.roles = ["administrator"];
+  show("/incidents");
+  expect(screen.getByRole("menuitem", { name: "Аварии" })).toHaveAttribute("aria-current", "page");
+});
+
 it.each([
   ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны работ"],
 ])("%s раскрывает группу Работы и выделяет свой пункт", (path, label) => {
   state.roles = ["chairman"];
+  vi.spyOn(features, "worksMenuVisible", "get").mockReturnValue(true);
   show(path);
   expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("menuitem", { name: "Работы" })).toHaveAttribute("aria-expanded", "true");
