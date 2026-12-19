@@ -1,4 +1,7 @@
-import { sortBuildingOptions } from "../lib/building-options";
+import { BuildingAudiencePresets } from "../components/building-audience-presets";
+import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
+import { DocumentFileField } from "./document-file-field";
+import { loadAudienceBuildings, sortBuildingOptions, type AudienceBuilding } from "../lib/building-options";
 import { Popconfirm } from "../interactive-ui";
 import { Trash2 } from "lucide-react";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
@@ -31,7 +34,11 @@ export function DocumentsPage() {
   const manager = roles.some(r => ["chairman", "administrator", "deputy"].includes(r));
   const [rows, setRows] = useState<Row[]>([]), [card, setCard] = useState<Card | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [action, setAction] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Version | null>(null), [buildings, setBuildings] = useState<Row[]>([]);
+  const [selected, setSelected] = useState<Version | null>(null), [buildings, setBuildings] = useState<AudienceBuilding[]>([]);
+  const [phases, setPhases] = useState<typeof LEGACY_CONSTRUCTION_PHASES>([]);
+  const [created, setCreated] = useState<{ id: string; version: number } | null>(null);
+  const versionKey = useRef(crypto.randomUUID());
+  const buildingOptions = sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name || b.code })));
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null), [signed, setSigned] = useState<File | null>(null);
   const [form] = Form.useForm(), key = useRef(crypto.randomUUID()), generation = useRef(0), staged = useRef<{ main?: string; signed?: string }>({});
@@ -64,19 +71,23 @@ export function DocumentsPage() {
     finally { if (current === generation.current) setBusy(false); }
   }
   async function begin(next: string, v: Version | null = null) {
+    setCreated(null); versionKey.current = crypto.randomUUID();
     setAction(next); setSelected(v); setError(null); form.resetFields(); key.current = crypto.randomUUID(); staged.current = {}; setFile(null); setSigned(null);
     if (next !== "create") return;
     form.setFieldsValue({ kind: "act", audience: "staff", building_ids: [],
       document_date: todayInAlmaty() });
     setBusy(true);
     try {
-      const b = await apiFetch<{ items: Row[] }>("/v1/registry/building-options");
+      setBuildings([]); setPhases([]);
+      const [b, catalog] = await Promise.all([loadAudienceBuildings(), loadConstructionPhaseCatalog().catch(() => null)]);
+      setPhases(catalog === null ? [] : catalog?.items ?? LEGACY_CONSTRUCTION_PHASES);
+      if (catalog === null) setError("Не удалось загрузить очереди строительства. Дома можно выбрать вручную.");
       setBuildings(b.items);
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
-  async function stage(f: File, field: "main" | "signed") {
+  async function stage(f: File, field: "main" | "signed", owner: { id: string; version: number }) {
     if (staged.current[field]) return staged.current[field]!;
-    const prepared = await apiFetch<{ attachment_id: string }>("/v1/files/upload-url", { method: "POST", body: { owner_type: "document", owner_id: card!.id, expected_version: card!.version, filename: f.name, size: f.size, mime: f.type } });
+    const prepared = await apiFetch<{ attachment_id: string }>("/v1/files/upload-url", { method: "POST", body: { owner_type: "document", owner_id: owner.id, expected_version: owner.version, filename: f.name, size: f.size, mime: f.type } });
     await apiFetch(`/v1/files/${prepared.attachment_id}/upload`, { method: "POST", file: f });
     await apiFetch(`/v1/files/${prepared.attachment_id}/complete`, { method: "POST" });
     staged.current[field] = prepared.attachment_id;
@@ -96,12 +107,23 @@ export function DocumentsPage() {
         if (action === "version") {
           if (!file) throw new Error("Выберите файл новой версии");
           path = `/v1/documents/${card.id}/versions`;
-          body.attachment_id = await stage(file, "main");
-          if (signed) body.signed_attachment_id = await stage(signed, "signed");
+          body.attachment_id = await stage(file, "main", card);
+          if (signed) body.signed_attachment_id = await stage(signed, "signed", card);
         } else if (action === "publish") { path = `/v1/documents/${card.id}/publish`; body.document_version_id = selected!.id; }
         else path = `/v1/documents/${card.id}/versions/${selected!.version}/${action}`;
       }
-      const saved = await apiFetch<Row>(path, { method: "POST", body, idempotencyKey: key.current });
+      const saved = (action === "create" ? created : null) ?? await apiFetch<{ id: string; version: number }>(path, { method: "POST", body, idempotencyKey: key.current });
+      if (action === "create" && file) {
+        setCreated(saved);
+        try {
+          const attachment = await stage(file, "main", saved);
+          await apiFetch(`/v1/documents/${saved.id}/versions`, { method: "POST", idempotencyKey: versionKey.current,
+            body: { expected_version: saved.version, attachment_id: attachment, reason: "Файл при создании документа" } });
+        } catch (e) {
+          throw new Error(`Карточка создана. Не удалось сохранить файл. ${e instanceof Error ? e.message : ""}`);
+        }
+      }
+      setCreated(null); setFile(null);
       const id = action === "create" ? String(saved.id) : card!.id;
       setAction(null); form.resetFields(); staged.current = {};
       await open(id);
@@ -155,15 +177,20 @@ export function DocumentsPage() {
         </Space></List.Item>} /></DetailSection>
         {!!card.history.length && <DetailSection title="История проверки"><List dataSource={card.history} renderItem={h => <List.Item>{String(h.reason)}</List.Item>} /></DetailSection>}
       </>}
-      <ActionPanel open={!!action} title={names[action ?? ""] ?? "Документ"} busy={busy} error={error} form={form} onCancel={() => { setAction(null); setError(null); }} onOk={() => void submit()} okText="Сохранить">
+      <ActionPanel open={!!action} title={names[action ?? ""] ?? "Документ"} busy={busy} error={error} form={form} hasUnsavedChanges={() => !!file || !!signed} onCancel={() => { setAction(null); setError(null); if (created) void open(created.id); }} onOk={() => void submit()} okText="Сохранить">
         <Form layout="vertical" form={form}>
           {action === "create" && <>
             <Form.Item label="Номер документа"><Input aria-label="Номер документа" readOnly value={numberPrefix + "-…"} title="Порядковый номер присваивается при сохранении" /></Form.Item>
-            <Form.Item label="Дата документа" name="document_date" rules={required}><CalendarInput /></Form.Item>
-            <Form.Item label="Название" name="title" rules={required}><Input maxLength={10000} /></Form.Item>
-            <Form.Item label="Тип документа" name="kind" rules={required}><Select options={options(kinds)} /></Form.Item>
-            <Form.Item label="Аудитория" name="audience" rules={required}><Select options={options(audiences).filter(o => o.value !== "service")} /></Form.Item>
-            <Form.Item label="Дома" name="building_ids"><Select mode="multiple" options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name || b.code })))} /></Form.Item>
+            <Form.Item label="Дата документа" name="document_date" rules={required}><CalendarInput disabled={!!created} /></Form.Item>
+            <Form.Item label="Название" name="title" rules={required}><Input disabled={!!created} maxLength={10000} /></Form.Item>
+            <Form.Item label="Тип документа" name="kind" rules={required}><Select disabled={!!created} options={options(kinds)} /></Form.Item>
+            <Form.Item label="Аудитория" name="audience" rules={required}><Select disabled={!!created} options={options(audiences).filter(o => o.value !== "service")} /></Form.Item>
+            <Form.Item label="Дома" name="building_ids"><Select mode="multiple" disabled={!!created} options={buildingOptions} /></Form.Item>
+            <BuildingAudiencePresets form={form} buildingIds={buildingOptions.map(b => b.value)} phases={phases}
+              phaseByBuilding={new Map(buildings.map(b => [b.id, b.construction_phase]))} disabled={busy || !!created} />
+            <DocumentFileField file={file} disabled={busy} onChange={next => {
+              setFile(next); delete staged.current.main; versionKey.current = crypto.randomUUID();
+            }} />
           </>}
           {action === "version" && <>
             <Form.Item label="Файл новой версии" required><Input type="file" aria-label="Файл новой версии" onChange={e => { setFile(e.target.files?.[0] ?? null); delete staged.current.main; }} /></Form.Item>
