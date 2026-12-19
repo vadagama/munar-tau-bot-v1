@@ -77,3 +77,18 @@ it("подгружает документы после сбоя с того же
   scroll();
   expect(attempts).toBe(2);
 });
+
+it("открывает короткую форму с автоматическим номером и текущей датой Алматы", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [], total: 0 });
+  render(<DocumentsPage />);
+  await screen.findByText("Документов нет");
+  fireEvent.click(screen.getByRole("button", { name: "Новый документ" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getAllByRole("textbox")[0]).toBe(dialog.getByRole("textbox", { name: "Номер документа" }));
+  expect(dialog.getByRole("textbox", { name: "Номер документа" })).toHaveAttribute("readonly");
+  const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date());
+  expect(await dialog.findByDisplayValue(date)).toBeInTheDocument();
+  for (const label of ["Стороны", "Подготовитель", "Проверяющий", "Обращение", "Задание (вместо обращения)", "Причина / основание"]) {
+    expect(dialog.queryByLabelText(label)).not.toBeInTheDocument();
+  }
+});

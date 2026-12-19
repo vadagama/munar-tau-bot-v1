@@ -37,7 +37,8 @@ export async function actorForPerson(exec: DbExecutor, personId: string, isTest:
 }
 
 export async function createDocument(deps: RegistryDeps, actor: Actor, input: Row, key: unknown) {
-  const data = documentInput(input), reason = content(input.reason, "причину");
+  const data = documentInput({ parties: "ОСИ", prepared_by: actor.person.id, reviewer_id: actor.person.id, ...input });
+  const reason = content(input.reason ?? "Создание документа", "причину");
   return deps.db.transaction(exec => idempotent(exec, actor, "document.create", key, input, async () => {
     let sourceScope: string[] | null = null;
     if (data.task_id) sourceScope = (await requireTask(exec, actor, data.task_id)).building_ids;
@@ -56,6 +57,31 @@ export async function createDocument(deps: RegistryDeps, actor: Actor, input: Ro
       [data.title, data.kind, data.audience, data.document_number, data.document_date, data.parties, data.request_id, data.task_id, data.prepared_by, data.reviewer_id, actor.person.id, actor.person.isTest]);
     for (const id of data.building_ids) await exec.query("insert into document_scope(document_id,building_id) values($1,$2)", [row!.id, id]);
     await requireDocument(exec, actor, row!.id, "document.prepare");
+    if (input.reviewer_id === undefined) {
+      const profiles = await exec.query<{ id: string }>(
+        `select distinct on (p.person_id) p.id,p.person_id from profile p
+         join person u on u.id=p.person_id join staff_assignment a on a.person_id=u.id
+         where p.archived_at is null and p.is_test=$1 and u.is_test=$1 and u.status='active'
+         and a.status='active' and a.role in ('chairman','administrator','deputy','doc_reviewer')
+         and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
+         order by p.person_id,p.id`, [row!.is_test]);
+      const repo = new SqlAdminRepo();
+      let reviewerId: string | undefined;
+      for (const profile of profiles) {
+        const record = await repo.getProfile(exec, profile.id);
+        if (!record) continue;
+        const candidate = await buildActorForProfile(repo, exec, record, new Date());
+        const resource = await documentResource(exec, candidate, { ...row!, reviewer_id: candidate.person.id });
+        if (can(candidate, "document.review", resource).allow) {
+          reviewerId = candidate.person.id;
+          if (reviewerId !== data.prepared_by) break;
+        }
+      }
+      if (!reviewerId) invalid("Нет действующего сотрудника с правом проверки этого документа");
+      data.reviewer_id = reviewerId;
+      row!.reviewer_id = reviewerId;
+      await exec.query("update document set reviewer_id=$2 where id=$1", [row!.id, reviewerId]);
+    }
     for (const [personId, action] of [[data.prepared_by, "document.prepare"], [data.reviewer_id, "document.review"]] as const) {
       const candidate = await actorForPerson(exec, personId, row!.is_test);
       if (!can(candidate, action, await documentResource(exec, candidate, row!)).allow) invalid("Подготовитель или проверяющий не имеет полномочий на этот документ");
