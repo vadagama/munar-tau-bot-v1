@@ -7,7 +7,7 @@ import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { initiativesEnabled } from "../lib/cabinet-features";
+import { incidentsMenuVisible, initiativesEnabled, worksMenuVisible } from "../lib/cabinet-features";
 import { Drawer, Layout } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -123,11 +123,11 @@ export function AppLayout() {
       ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
     { key: "/requests", label: <MenuLabel label={cabinetSections["/requests"].label} count={queue.requestsNew.length + queue.requestsAction.length} /> },
     ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label={cabinetSections["/tasks"].label} count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
-    ...(manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
+    ...(worksMenuVisible && manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
       { key: "/common-works", label: cabinetSections["/common-works"].label },
       { key: "/job-templates", label: cabinetSections["/job-templates"].label },
     ] }] : []),
-    { key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> },
+    ...(incidentsMenuVisible ? [{ key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> }] : []),
     { key: "/publications", label: cabinetSections["/publications"].label },
     { key: "/documents", label: cabinetSections["/documents"].label },
     { key: "/polls", label: cabinetSections["/polls"].label },
