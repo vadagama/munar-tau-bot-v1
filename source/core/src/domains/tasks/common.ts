@@ -135,7 +135,7 @@ async function workLog(
     deps,
     exec,
     actor,
-    "common_work.changed",
+    `common_work.${meta.action}`,
     "common_work",
     row.id,
     row.building_ids,

@@ -17,11 +17,13 @@ it("показывает имя и название сущности, фильт
     }], next_cursor: null });
   render(<AuditPage />);
   expect(await screen.findByRole("cell", { name: person.full_name })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name:"Группировать по виду действия"}));
+  expect(await screen.findByRole("heading", {name:"Создание обращения"})).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "Обращения" })).toBeInTheDocument();
   expect(screen.queryByText(/internal/)).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Сотрудник" }));
   fireEvent.click(await screen.findByText(person.full_name, { selector: ".field-select-item-option-content" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/audit", {
-    query: expect.objectContaining({ actor_person_id: person.id }),
+    query: expect.objectContaining({ actor_person_id: person.id, view: "staff_activity" }),
   }));
 });

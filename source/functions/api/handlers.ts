@@ -240,6 +240,7 @@ async function handleAuditList(ctx: RouteContext): Promise<RouteResult> {
   // Защита в глубину: PDP уже пустил только три роли.
   const visibility = auditVisibilityForActor(actor);
   const filter: AuditListFilter = {
+    staffActivity: url.searchParams.get("view") === "staff_activity",
     entityType: url.searchParams.get("entity_type") ?? undefined,
     entityId: url.searchParams.get("entity_id") ?? undefined,
     actorPersonId: url.searchParams.get("actor_person_id") ?? undefined,

@@ -1,3 +1,5 @@
+import { staffActionLabels } from "../../../core/src/domains/audit/staff-actions";
+import { Button } from "../components/cabinet-button";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Space, Tag, Typography, Alert } from "../display-ui";
 import { ListFilter } from "lucide-react";
@@ -19,9 +21,10 @@ const ENTITY_LABELS = new Map(Object.entries({
   emulation_session: "Эмуляция",
   person: "Персоны",
   profile: "Профили",
-  audit: "Чтение журнала",
-  access: "Отказы доступа",
   request: "Обращения",
+  access_application: "Заявки",
+  access_barrier: "Ограждения",
+  access_application_assignment: "Назначения по заявкам",
   request_category: "Категории обращений",
   task: "Задания",
   common_work: "Общие работы",
@@ -82,6 +85,7 @@ function formatDateTime(iso: string): string {
 export function AuditPage() {
   const [filter, setFilter] = useState<AuditFilter>({ range: null });
   const [entries, setEntries] = useState<AuditEntryJson[]>([]);
+  const [grouped, setGrouped] = useState(false);
   const generation = useRef(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -100,6 +104,7 @@ export function AuditPage() {
   }, []);
 
   const query = useMemo(() => ({
+    view: "staff_activity",
     entity_type: filter.entityType,
     actor_person_id: filter.actorPersonId,
     from: filter.range?.[0] !== undefined ? new Date(filter.range[0]).toISOString() : undefined,
@@ -149,7 +154,7 @@ export function AuditPage() {
       title: "Действие",
       dataIndex: "action",
       width: 220,
-      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+      render: (value: string) => staffActionLabels[value] ?? value,
     },
     {
       title: "Сущность",
@@ -176,6 +181,31 @@ export function AuditPage() {
     },
   ];
 
+  const groups = new Map<string, AuditEntryJson[]>();
+  if (grouped) {
+    for (const entry of entries) {
+      const label = staffActionLabels[entry.action] ?? entry.action;
+      const rows = groups.get(label);
+      if (rows) rows.push(entry);
+      else groups.set(label, [entry]);
+    }
+  }
+  const renderTable = (rows: AuditEntryJson[]) => (<ConfigurableTable storageKey={grouped ? undefined : "columns.audit"} settingsPlacement="page"
+        rowKey="id"
+        size="small"
+        columns={columns}
+        dataSource={rows}
+        loading={loading}
+        onLoadMore={!grouped && nextCursor ? () => void load(nextCursor) : undefined}
+        loadMoreFailed={!!error}
+        expandable={{
+          expandedRowRender: (record: AuditEntryJson) => (
+            <pre style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap" }}>
+              {JSON.stringify({ before: record.before, after: record.after, meta: record.meta, scope_buildings: record.scope_buildings }, null, 2)}
+            </pre>
+          ),
+        }}
+      />);
   return (
     <PageLayout title="Журнал действий" filters={<Space wrap>
         <Select prefix={<ListFilter aria-hidden />}
@@ -199,6 +229,7 @@ export function AuditPage() {
           value={filter.entityType}
           onChange={(value) => changeFilter({ entityType: value })}
         />
+        <Button aria-pressed={grouped} onClick={() => setGrouped(value => !value)}>Группировать по виду действия</Button>
         <DatePicker.RangePicker
           showTime
           onChange={(value) =>
@@ -210,22 +241,11 @@ export function AuditPage() {
       </Space>}>
       {error !== null && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-      <ConfigurableTable storageKey="columns.audit" settingsPlacement="page"
-        rowKey="id"
-        size="small"
-        columns={columns}
-        dataSource={entries}
-        loading={loading}
-        onLoadMore={nextCursor ? () => void load(nextCursor) : undefined}
-        loadMoreFailed={!!error}
-        expandable={{
-          expandedRowRender: (record: AuditEntryJson) => (
-            <pre style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap" }}>
-              {JSON.stringify({ before: record.before, after: record.after, meta: record.meta, scope_buildings: record.scope_buildings }, null, 2)}
-            </pre>
-          ),
-        }}
-      />
+      {grouped && entries.length > 0 ? <>
+        {[...groups].sort(([a], [b]) => a.localeCompare(b, "ru")).map(([label, rows]) =>
+          <section key={label}><h3>{label}</h3>{renderTable(rows)}</section>)}
+        {nextCursor && <Button disabled={loading} onClick={() => void load(nextCursor)}>Загрузить ещё</Button>}
+      </> : renderTable(entries)}
     </PageLayout>
   );
 }
