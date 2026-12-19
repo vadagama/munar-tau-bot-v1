@@ -5,7 +5,7 @@ import { DocumentsPage } from "./documents";
 import { apiFetch } from "../lib/api";
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["administrator"], identity: { id: "p" } }) }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("показывает сбой и позволяет повторить чтение без записи", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => {
     if (path === "/v1/documents") throw new Error("Список недоступен");
@@ -111,4 +111,51 @@ it("удаляет документ только после подтвержде
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
   expect(await screen.findByText("Документов нет")).toBeVisible();
+});
+
+it("выбирает дома по очереди, убирает файл и повторяет сохранение версии без второй карточки", async () => {
+  vi.stubGlobal("URL", class extends URL {
+    static override createObjectURL() { return "blob:document-preview"; }
+    static override revokeObjectURL() {}
+  });
+  let creations = 0, versions = 0;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/registry/phases") return { items: [{ id: 3, name: "3-я очередь" }] };
+    if (path === "/v1/registry/building-options") return { items: [
+      { id: "b", code: "Дом 1", construction_phase: 3 }, { id: "c", code: "Дом 2" },
+    ] };
+    if (path === "/v1/documents" && options?.method === "POST") {
+      creations++;
+      expect(options.body).toMatchObject({ building_ids: ["b"], title: "Протокол" });
+      return { id: "doc", version: 1 };
+    }
+    if (path === "/v1/files/upload-url") return { attachment_id: "file" };
+    if (path === "/v1/documents/doc/versions") {
+      expect(options?.body).toMatchObject({ attachment_id: "file", expected_version: 1 });
+      if (++versions === 1) throw new Error("Временный сбой");
+      return { id: "v" };
+    }
+    if (path === "/v1/documents/doc") return { id: "doc", title: "Протокол", history: [], versions: [{ id: "v", version: 1, attachment_id: "file" }] };
+    return { items: [], total: 0 };
+  });
+  render(<DocumentsPage />);
+  await screen.findByText("Документов нет");
+  fireEvent.click(screen.getByRole("button", { name: "Новый документ" }));
+  const editor = within(await screen.findByRole("region", { name: "Новый документ" }));
+  fireEvent.click(await editor.findByRole("button", { name: "3-я очередь" }));
+  fireEvent.change(editor.getByLabelText("Название"), { target: { value: "Протокол" } });
+  const file = new File(["%PDF-"], "protocol.pdf", { type: "application/pdf" });
+  const pick = () => fireEvent.change(editor.getByLabelText("Файл документа"), { target: { files: [file] } });
+  pick();
+  expect(editor.getByTitle(file.name)).toHaveAttribute("src", "blob:document-preview");
+  fireEvent.click(editor.getByRole("button", { name: "Убрать файл" }));
+  expect(editor.queryByTitle(file.name)).toBeNull();
+  pick();
+  fireEvent.click(editor.getByRole("button", { name: "Сохранить" }));
+  await editor.findByText(/Карточка создана/);
+  fireEvent.click(editor.getByRole("button", { name: "Сохранить" }));
+  await screen.findByRole("button", { name: "Файл версии 1" });
+  expect(creations).toBe(1);
+  expect(versions).toBe(2);
+  expect(apiFetch).toHaveBeenCalledWith("/v1/files/file/upload", { method: "POST", file });
 });
