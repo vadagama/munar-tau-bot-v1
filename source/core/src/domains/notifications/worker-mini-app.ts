@@ -10,9 +10,8 @@ import { isManager, type RequestRow } from "../requests/access.ts";
 export const WORKER_MINI_APP_ORIGIN = "https://osi-worker.pages.dev";
 type TargetKind = "application" | "task" | "request";
 type Targets = Partial<Record<TargetKind, unknown>>;
-type Assignment = { state: string; assignee_name: string | null };
 
-async function cardContext(
+async function cardStatus(
   exec: DbExecutor,
   actor: Actor,
   kind: TargetKind,
@@ -25,36 +24,21 @@ async function cardContext(
       [id],
     );
     if (!request || !await isManager(exec, actor, request)) return null;
-    const people = await exec.query<{ full_name: string }>(
-      `select distinct p.full_name from task t
-       join person p on p.id=t.assignee_person_id
-       where t.request_id=$1 and t.is_test=$2 and t.state<>'canceled'
-       order by p.full_name limit 4`,
-      [id, request.is_test],
-    );
-    const names = people.slice(0, 3).map(({ full_name }) => full_name);
-    if (people.length > 3) names.push("…");
-    return {
-      status: requestStateText(request.state, lang),
-      assignee: names.join(", "),
-    };
+    return requestStateText(request.state, lang);
   }
   // Права на заявку или задание уже проверены общим фильтром доставки.
-  const [card] = await exec.query<Assignment>(
+  const [card] = await exec.query<{ state: string }>(
     kind === "application"
-      ? `select a.state,p.full_name as assignee_name from access_application a
-         left join person p on p.id=a.assigned_person_id where a.id=$1`
-      : `select t.state,p.full_name as assignee_name from task t
-         left join person p on p.id=t.assignee_person_id where t.id=$1`,
+      ? "select state from access_application where id=$1"
+      : "select state from task where id=$1",
     [id],
   );
   if (!card) return null;
-  const status = kind === "task" ? taskStateText(card.state, lang) : t(
+  return kind === "task" ? taskStateText(card.state, lang) : t(
     undefined,
     lang,
     `access_application.${card.state === "new" ? "submitted" : card.state}`,
   );
-  return { status, assignee: card.assignee_name };
 }
 
 const contextKey = "notices.worker_card.context";
@@ -76,14 +60,14 @@ export async function workerCardNotice(
   );
   if (!kind) return null;
   const id = String(targets[kind]);
-  const context = await cardContext(exec, actor, kind, id);
-  if (!context) return null;
+  const status = await cardStatus(exec, actor, kind, id);
+  if (!status) return null;
   const lang: Lang = actor.profile.language;
-  const footer = t(templates, lang, contextKey, {
+  // Старые редакции текста могли содержать удалённое поле.
+  const oldText = templates.get(contextKey)?.[lang];
+  const footer = t(oldText?.includes("{assignee}") ? undefined : templates, lang, contextKey, {
     date: fmtDate(at),
-    status: context.status,
-    assignee: context.assignee ||
-      t(templates, lang, "notices.worker_card.unassigned"),
+    status,
   });
   const url = new URL(origin);
   url.searchParams.set("target", `${kind}_${id}`);
