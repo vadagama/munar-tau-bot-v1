@@ -233,7 +233,7 @@ export class MemoryAdminRepo implements AdminRepo {
     now: Date,
   ): Promise<void> {
     const session = this.sessions.get(sessionId);
-    if (!session || session.revokedAt !== null) return;
+    if (!session || session.revokedAt !== null || new Date(session.lastActivityAt) >= now) return;
     session.lastActivityAt = iso(now);
     session.lastActivityKind = kind;
   }

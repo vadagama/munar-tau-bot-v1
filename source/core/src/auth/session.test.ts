@@ -1,8 +1,8 @@
-// Тесты политики сеансов AUTH-06: 12 часов от старта, 120 минут бездействия.
+// Тесты политики сеансов AUTH-06.
 
 import { describe, expect, it } from "vitest";
 
-import { checkSessionLimits, countsAsActivity, type AccessSessionRecord } from "./session.ts";
+import { checkSessionLimits, isSessionActivityRoute, type AccessSessionRecord } from "./session.ts";
 
 const session = (overrides: Partial<AccessSessionRecord> = {}): AccessSessionRecord => ({
   id: "s-1",
@@ -22,16 +22,16 @@ describe("checkSessionLimits", () => {
     expect(checkSessionLimits(fresh, NOW)).toEqual({ ok: true });
   });
 
-  it("бездействие > 120 минут отклоняется", () => {
+  it("сеанс завершается на границе 30 минут бездействия", () => {
     const idle = session({ lastActivityAt: "2026-10-16T08:30:00Z" });
-    const result = checkSessionLimits(idle, new Date("2026-10-16T10:30:00.001Z"));
+    const result = checkSessionLimits(idle, NOW);
     expect(result).toMatchObject({ ok: false });
-    if (!result.ok) expect(result.reason).toContain("120 минут бездействия");
+    if (!result.ok) expect(result.reason).toContain("30 минут бездействия");
   });
 
-  it("ровно 120 минут бездействия — ещё проходит", () => {
+  it("до границы 30 минут сеанс действует", () => {
     const idle = session({ lastActivityAt: "2026-10-16T08:30:00Z" });
-    expect(checkSessionLimits(idle, new Date("2026-10-16T10:30:00Z"))).toEqual({ ok: true });
+    expect(checkSessionLimits(idle, new Date("2026-10-16T08:59:59.999Z"))).toEqual({ ok: true });
   });
 
   it("сеанс длиннее 12 часов отклоняется даже с активностью", () => {
@@ -50,16 +50,19 @@ describe("checkSessionLimits", () => {
   });
 });
 
-describe("countsAsActivity (М-2/AQ-03, согласовано 16.10.2026)", () => {
+describe("маршрут проверки и отметки активности сеанса", () => {
   it.each([
     ["GET", "/v1/meta/me", false],
     ["GET", "/v1/meta/health", false],
     ["GET", "/v1/meta/dictionary", false],
-    ["GET", "/v1/audit", true],
-    ["POST", "/v1/admin/assignments", true],
-    ["GET", "/v1/admin/sessions", true],
-    ["POST", "/v1/meta/me", true], // POST на meta — не чтение
+    ["GET", "/v1/audit", false],
+    ["POST", "/v1/admin/assignments", false],
+    ["GET", "/v1/admin/sessions", false],
+    ["POST", "/v1/meta/me", false],
+    ["GET", "/v1/meta/session", true],
+    ["POST", "/v1/meta/session", true],
+    ["DELETE", "/v1/meta/session", false],
   ] as const)("%s %s → %p", (method, path, expected) => {
-    expect(countsAsActivity(method, path)).toBe(expected);
+    expect(isSessionActivityRoute(method, path)).toBe(expected);
   });
 });

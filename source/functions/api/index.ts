@@ -10,7 +10,7 @@
 import { type EnvSource, optionalEnv } from "../../core/src/config/env.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { verifyJwt } from "../../core/src/auth/jwt.ts";
-import { checkSessionLimits, countsAsActivity } from "../../core/src/auth/session.ts";
+import { checkSessionLimits, isSessionActivityRoute } from "../../core/src/auth/session.ts";
 import { can } from "../../core/src/pdp/evaluate.ts";
 import type { ResourceRef } from "../../core/src/pdp/types.ts";
 import type { Actor } from "../../core/src/pdp/types.ts";
@@ -28,7 +28,7 @@ import {
 } from "./http.ts";
 import { matchRoute, type RouteContext } from "./handlers.ts";
 
-import { oidcResidentIdentity } from "./resident-registration-auth.ts";
+import { limitResidentRegistration, oidcResidentIdentity } from "./resident-registration-auth.ts";
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "./resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "./resident-registration.ts";
 
@@ -122,9 +122,24 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
 
     // ── Профиль (вход не выдаёт роль) и сеанс (AUTH-06) ─────────────────────
     const now = new Date();
-    const profile = await findProfileForAuth(deps.admin, deps.db, claims.sub);
+    const sessionActivity = isSessionActivityRoute(request.method, path);
+    const profile = await findProfileForAuth(deps.admin, deps.db, claims.sub).catch((error: unknown) => {
+      if (sessionActivity && error instanceof ApiError && error.code === "NO_PROFILE") return null;
+      throw error;
+    });
+    if (!profile) {
+      // В анкете жителя ещё может не быть прикладного профиля.
+      const identity = oidcResidentIdentity(deps, claims.sub, claims.sessionId);
+      await deps.db.transaction(async (exec) => {
+        const verified = await identity.identify(exec);
+        await limitResidentRegistration(exec, verified.telegram_id);
+        await identity.resolveActor(exec, verified, request.method);
+      });
+      return jsonResponse(request, cabinetOrigin, 200, { ok: true });
+    }
     const session = await deps.admin.ensureAccessSession(deps.db, claims.sessionId, profile.id, now);
     const limits = checkSessionLimits(session, now);
+    if (session.profileId !== profile.id) throw new ApiError("SESSION_EXPIRED");
     if (!limits.ok) {
       throw new ApiError("SESSION_EXPIRED", limits.reason);
     }
@@ -133,20 +148,18 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
 
     const actor = await buildActorForProfile(deps.admin, deps.db, profile, now);
 
+    if (sessionActivity) {
+      if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
+      if (request.method === "POST") {
+        await deps.admin.touchAccessSession(deps.db, session.id, "interaction", now);
+      }
+      return jsonResponse(request, cabinetOrigin, 200, { ok: true });
+    }
+
     // ── Маршрут ─────────────────────────────────────────────────────────────
     const matched = matchRoute(request.method, path);
     if (!matched) {
       throw new ApiError("NOT_FOUND", "Маршрут не найден");
-    }
-
-    // Активность сеанса: все вызовы кроме GET /v1/meta/* (М-2/AQ-03).
-    if (countsAsActivity(request.method, path)) {
-      await deps.admin.touchAccessSession(
-        deps.db,
-        session.id,
-        `${request.method} ${matched.route.path}`,
-        new Date(),
-      );
     }
 
     return await dispatchAuthenticatedRoute(request, url, deps, actor, session, matched, cabinetOrigin);

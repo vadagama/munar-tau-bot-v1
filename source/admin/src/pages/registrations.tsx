@@ -27,7 +27,7 @@ const STATES: Record<string, string> = {
   disputed: "Спор",
   withdrawn: "Отозвана",
 };
-// Колонки доски — состояния анкеты (VS-2, docs/request-lifecycle.md; споры — до явного решения).
+// Колонки доски — состояния анкеты (VS-2; споры — до явного решения).
 const BOARD_COLUMNS = Object.entries(STATES).map(([value, label]) => ({
   value,
   label,

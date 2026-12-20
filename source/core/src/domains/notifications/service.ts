@@ -50,6 +50,7 @@ export interface NoticeOptions {
   type?: EventType;
   requestId?: string;
   messageId?: string;
+  miniAppRequestAction?: boolean;
   taskId?: string;
   registrationAccess?: { premisesId: string | null; role: string };
   audience?: "personal" | "resident" | "staff" | "publication";
@@ -541,6 +542,21 @@ export async function dispatchNotices(
             } else if (n.financialObligationId) {
               markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, "notices.financial.obligation", "open"), `/fd ${n.financialObligationId}`)]]);
             }
+            if (markup === null && n.audience === "publication") {
+              const outage = n.template === "notices.publications.outage_updated" ||
+                n.template === "notices.publications_service_broadcast_publication_1_pending" ||
+                n.template === "notices.publications_service_broadcast_publication_1_restored";
+              const target = n.incidentId ? `/incident ${n.incidentId}`
+                : outage && n.publicationId ? `/publication ${n.publicationId}` : undefined;
+              if (target) markup = inlineMarkup([[btn(messageButton(
+                templates, actor.profile.language, "notices.resident_alerts.controls", "open",
+              ), target)]]);
+            }
+            if (markup === null && n.template === "notices.registry_service_mutate_registry_2" && n.bot !== "worker") {
+              markup = inlineMarkup([[btn(messageButton(
+                templates, actor.profile.language, n.template, "objects",
+              ), "/objects")]]);
+            }
             // Фолбэк навигации (бот жителей): уведомлениям без карточной
             // кнопки с задекларированной «В главное меню» (например, отказ
             // переноса файла) достаточно одной кнопки выхода в меню.
@@ -577,6 +593,7 @@ export async function dispatchNotices(
                     financialVersionId: n.financialVersionId,
                     accessApplicationId: n.accessApplicationId,
                     accessApplicationManager: n.accessApplicationManager,
+                    miniAppRequestAction: n.miniAppRequestAction,
                   pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
                   }),
                   type === "staff.roles" || (n.important ?? type === "request.required"),

@@ -697,7 +697,6 @@ export async function requestStep(
       return save(
         message(deps.templates, L, "message.requests.sent", {
           number: sent.number,
-          description: sent.description,
           registered: fmtDate(sent.open_at),
         }),
       );

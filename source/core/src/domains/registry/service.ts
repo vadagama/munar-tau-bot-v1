@@ -403,7 +403,7 @@ export async function mutateRegistry(
       await notifyPerson(
         exec,
         String(after.person_id),
-        templateNotice("notices.registry_service_mutate_registry_2", {after_revoked_reason: after.revoked_reason}),
+        templateNotice("notices.registry_service_mutate_registry_2", {after_revoked_reason: ""}),
         `${after.id}:revoked`,
       );
     await recordAudit(

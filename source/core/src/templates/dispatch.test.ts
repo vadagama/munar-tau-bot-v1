@@ -39,7 +39,7 @@ it("приглашение в опрос содержит экранирован
   };
   const deps = { db } as RegistryDeps;
   await dispatchNotices(deps);
-  expect(sent[0]?.[1]).toContain("&lt;b&gt;Когда?&lt;/b&gt;");
+  expect(sent[0]?.[1]).toBe("<b>&lt;b&gt;Когда?&lt;/b&gt;</b>\nИнформационный опрос\nОтветить до 01.11.2026 15:00 (Алматы)");
   expect(JSON.parse(String(sent[0]?.[11]))).toEqual({ inline_keyboard: [
     [{ text: "Да", callback_data: `/pv ${pollId} 0` }],
     [{ text: "Нет", callback_data: `/pv ${pollId} 1` }],

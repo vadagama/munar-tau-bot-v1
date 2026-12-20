@@ -248,6 +248,10 @@ export async function processInbound(
           reply,
           `update:${update.update_id}:reply`,
           bot,
+          templates,
+          callbackData && Number.isSafeInteger(message.message_id) && Number(message.message_id) > 0
+            ? { callbackMessageId: Number(message.message_id) }
+            : undefined,
         );
       }
       // Имя в Telegram — display-only метаданные (ADR-001/004); синхронизация
