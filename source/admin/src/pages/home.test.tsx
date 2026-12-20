@@ -118,6 +118,7 @@ describe("HomePage", () => {
     const paths = requests.mock.calls.map(([path]) => path);
     expect(new Set(paths.filter(path => path?.includes("?period=")))).toEqual(new Set([
       "/v1/dashboard/analytics?period=week",
+      "/v1/dashboard/application-analytics?period=week",
       "/v1/dashboard/tasks-analytics?period=week",
       "/v1/dashboard/quality-analytics?period=week",
       "/v1/dashboard/incidents-analytics?period=week",

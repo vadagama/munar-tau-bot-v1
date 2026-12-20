@@ -1,3 +1,5 @@
+import { dashboardPeriod } from "../dashboard/period.ts";
+import { requireRequestManager } from "../requests/staff-queries.ts";
 import { sortAddressRows } from "../../locales/registry.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
@@ -118,6 +120,27 @@ function staffApplicationParams(actor: Actor) {
   const buildingIds = [...new Set(assignments.flatMap(a => a.scopeBuildingIds ?? []))];
   return [actor.person.isTest, assignments.some(a => a.role === "chairman"),
     managed, actor.person.id, buildingIds, managers.length > 0];
+}
+
+export async function applicationAnalytics(exec: DbExecutor, actor: Actor, period: unknown) {
+  requireRequestManager(actor);
+  const range = dashboardPeriod(period);
+  const counts = await exec.query<{ label: string; state: string; count: number }>(
+    `select b.label, a.state, count(*)::int as count
+       from access_application a
+       join jsonb_to_recordset($7::text::jsonb) as b(label text, "from" timestamptz, "to" timestamptz)
+         on a.submitted_at >= b."from" and a.submitted_at < b."to"
+      where ${staffApplicationScope}
+      group by b.label, a.state`,
+    [...staffApplicationParams(actor), JSON.stringify(range.buckets)],
+  );
+  const submitted = new Map<string, number>();
+  const states: Record<string, number> = {};
+  for (const row of counts) {
+    submitted.set(row.label, (submitted.get(row.label) ?? 0) + row.count);
+    states[row.state] = (states[row.state] ?? 0) + row.count;
+  }
+  return { ...range, states, buckets: range.buckets.map(b => ({ ...b, submitted: submitted.get(b.label) ?? 0 })) };
 }
 
 export function listStaffApplicationBuildings(exec: DbExecutor, actor: Actor) {

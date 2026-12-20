@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/cabinet-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { ListFilters, type FilterValues } from "../components/list-filters";
@@ -21,10 +21,11 @@ interface Queue { items: Application[]; has_more: boolean }
 export function AccessApplicationsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [view, setView] = useState<"active" | "archive">("active");
+  const [params] = useSearchParams();
+  const [view, setView] = useState<"active" | "archive">(() => params.get("archive") === "true" ? "archive" : "active");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [filters, setFilters] = useState<FilterValues>({ from: "", to: "" });
+  const [filters, setFilters] = useState<FilterValues>(() => ({ from: params.get("from") ?? "", to: params.get("to") ?? "", state: params.get("state") ?? undefined }));
   const [buildings, setBuildings] = useState<{ value: string; label: string }[]>([]);
   const [buildingsError, setBuildingsError] = useState("");
   const invalidPeriod = !!filters.from && !!filters.to && filters.from > filters.to;

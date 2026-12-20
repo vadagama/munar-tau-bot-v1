@@ -8,6 +8,7 @@ import {
   type DashboardPeriod, type DashboardQualityAnalytics, type DashboardRegistrationsAnalytics,
   type DashboardTasksAnalytics, type DashboardTasksWorkload,
 } from "../lib/dashboard";
+import { applicationStatusOptions, accessApplicationsPath } from "./access-application-model";
 import { TASK_STATE_TEXT } from "../../../core/src/locales/tasks";
 const kinds: Record<string, string> = { request: "Заявки", question: "Вопросы", complaint: "Жалобы", emergency: "Экстренные ситуации" };
 /** Даты детализации на странице заданий — календарные дни по времени Алматы. */
@@ -76,6 +77,29 @@ export function DashboardChart({ kind, period }: { kind: "flow" | "kinds"; perio
     </Link>)}</div>)}
   </PeriodChart>;
 }
+export function DashboardApplicationsChart({ kind, period }: { kind: "application-flow" | "application-states"; period: DashboardPeriod }) {
+  const { data, error, loading, reload } = useDashboardResource<{
+    from: string; to: string; buckets: Array<FlowBucket & { submitted: number }>; states: Record<string, number>;
+  }>(`/v1/dashboard/application-analytics?period=${period}`);
+  const flow = kind === "application-flow";
+  const max = Math.max(1, ...(flow ? data?.buckets.map(b => b.submitted) ?? [] : Object.values(data?.states ?? {})));
+  return <PeriodChart hint={flow ? "Количество поданных заявок · время Алматы." : "Текущее состояние заявок, поданных за выбранный период."}
+    loading={loading} error={error} reload={reload} empty={!!data && data.buckets.every(b => !b.submitted)} emptyText="За период нет заявок">
+    {data && (flow ? <div className="home-bars">{data.buckets.map(b => <div className="home-bucket" key={b.from}>
+      <div className="home-bar-pair"><div className="home-bar-link"><strong>{b.submitted}</strong>
+        <span className="home-bar" style={{ height: b.submitted / max * 120, background: token.colorPrimary }} /></div></div>
+      <span>{b.label}</span>
+    </div>)}</div> : <div className="home-kinds">{[false, true].flatMap(archive => applicationStatusOptions(archive).map(({ value, label }) => {
+      const count = data.states[value] ?? 0;
+      const query = new URLSearchParams({ archive: String(archive), state: value, from: almatyDate(data.from), to: almatyDate(data.to, -1) });
+      return <Link key={value} to={`${accessApplicationsPath}?${query}`}>
+        <span>{label}</span><strong>{count}</strong>
+        <span className="home-kind-bar" style={{ width: `${count / max * 100}%`, background: token.colorPrimary }} />
+      </Link>;
+    }))}</div>)}
+  </PeriodChart>;
+}
+
 export function DashboardTasksChart({ kind, period }: { kind: "task-flow" | "task-states"; period: DashboardPeriod }) {
   const { data, error, loading, reload } = useDashboardResource<DashboardTasksAnalytics>(`/v1/dashboard/tasks-analytics?period=${period}`);
   return <PeriodChart hint={hint("задания")} loading={loading} error={error} reload={reload}
