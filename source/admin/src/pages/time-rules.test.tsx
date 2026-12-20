@@ -120,3 +120,18 @@ it("показывает русские названия аварийных ре
   expect(within(escalation).getByText("2 календарных ч")).toBeInTheDocument();
   expect(screen.getAllByText("10 мин календарного времени")).toHaveLength(2);
 });
+
+it("TIM-05: карточка показывает дни и пример по действующей версии графика", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [{
+    id: "schedule", key: "work_schedule", version: 2, created_at: "2026-10-17T10:00:00Z",
+    params: { start: 9, end: 17, days: [0, 1, 3], timezone: "Asia/Almaty" },
+  }] });
+  render(<TimeRulesPage />);
+  fireEvent.click(await screen.findByText("Рабочий график"));
+  const dialog = within(await screen.findByRole("dialog"));
+  const summary = dialog.getByRole("region", { name: "Действующий график" });
+  expect(summary).toHaveTextContent("09:00 — 17:00");
+  expect(summary).toHaveTextContent("Пн, Ср, Вс");
+  expect(dialog.getByText(/один час пройдёт сегодня/)).toHaveTextContent(/16:00.*10:00/);
+  expect(dialog.getByText("История изменений").closest("details")).not.toHaveAttribute("open");
+});

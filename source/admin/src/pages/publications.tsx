@@ -211,6 +211,9 @@ export function PublicationsPage() {
       const values = financialPublicationValues(await form.validateFields());
       delete values.replace_unavailable_documents;
       if ((action === "create" || action === "edit") && values.kind !== "financial_report") {
+        if (values.kind === "outage") {
+          values.service = (action === "edit" ? card?.service : null) ?? values.title;
+        }
         const selectedDocuments = values.document_version_ids as string[] | undefined;
         values.requires_document = requiresDocument || !!selectedDocuments?.length;
       }
@@ -485,9 +488,6 @@ export function PublicationsPage() {
               {kind === "financial_report" && moreVersions && <Button onClick={() => void loadMoreVersions()}>Ещё версии документов</Button>}
               {kind === "outage" && (
                 <>
-                  <Form.Item name="service" label="Услуга" rules={required}>
-                    <Input />
-                  </Form.Item>
                   <Form.Item
                     name="responsible_person_id"
                     label="Ответственный"
