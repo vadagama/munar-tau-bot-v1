@@ -4,7 +4,7 @@
 #
 # Использование: sh tools/scripts/check-build-secrets.sh <путь...>
 #   например: sh tools/scripts/check-build-secrets.sh admin/dist
-# Выход: 0 — секретов не найдено; 1 — найдено совпадение (CI падает).
+# Коды выхода: 0 — совпадений нет, 1 — найдено совпадение, 2 — ошибка проверки.
 set -eu
 
 if [ "$#" -eq 0 ]; then
@@ -14,7 +14,7 @@ fi
 
 for dir in "$@"; do
   if [ ! -d "$dir" ]; then
-    echo "Ошибка: каталог '$dir' не найден (сначала выполните сборку)" >&2
+    echo "Ошибка: каталог сборки недоступен" >&2
     exit 2
   fi
 done
@@ -30,19 +30,21 @@ done
 #   PRIVATE KEY            — блок приватного ключа
 patterns='sb_secret_[A-Za-z0-9]{20,}|service_role|c2VydmljZV9yb2xl|bot[0-9]{5,}:[A-Za-z0-9_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY'
 
-found=0
 for dir in "$@"; do
-  matches=$(grep -rEIn "$patterns" "$dir" || true)
-  if [ -n "$matches" ]; then
-    found=1
-    echo "НАЙДЕНЫ совпадения с паттернами секретов в '$dir':" >&2
-    echo "$matches" >&2
-  fi
+  # Имена файлов, совпавшие строки и ошибки grep могут содержать секреты.
+  status=0
+  grep -rEI -e "$patterns" -- "$dir" >/dev/null 2>&1 || status=$?
+  case "$status" in
+    0)
+      echo "Сборка содержит возможные секреты. Публикация запрещена." >&2
+      exit 1
+      ;;
+    1) ;;
+    *)
+      echo "Не удалось проверить сборку на секреты. Публикация запрещена." >&2
+      exit 2
+      ;;
+  esac
 done
 
-if [ "$found" -ne 0 ]; then
-  echo "Сборка содержит возможные секреты — публикация запрещена." >&2
-  exit 1
-fi
-
-echo "Секретов не найдено: $*"
+echo "Секретов в сборке не найдено."
