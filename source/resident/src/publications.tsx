@@ -51,7 +51,7 @@ function PublicationDetail({ card, kk }: { card: Publication; kk: boolean }) {
       {card.restored_at && <p>{kk ? "Қалпына келтірілді" : "Восстановлено"} · {residentDate(card.restored_at, kk)}</p>}
       {card.body && <p className="resident-pre-wrap">{card.body}</p>}
       {report?.correction_note && <p className="resident-pre-wrap">{report.correction_note}</p>}
-      <SavedMediaGallery files={files} kk={kk} resolveUrl={resolveUrl} />
+      <SavedMediaGallery fullscreen files={files} kk={kk} resolveUrl={resolveUrl} />
     </CardContent></Card>
   </>;
 }

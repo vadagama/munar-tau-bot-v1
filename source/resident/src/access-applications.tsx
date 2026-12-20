@@ -293,7 +293,7 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
         {card.entrance && <p>{say("Подъезд", "Кіреберіс")} — {card.entrance}</p>}
         {card.recipient_name && <p>{say("Получатель", "Алушы")} — {card.recipient_name}</p>}
         {card.track_url && /^https?:\/\//i.test(card.track_url) && <a href={card.track_url}>{say("Открыть трек", "Бағытты ашу")}</a>}
-        <SavedMediaGallery kk={lang === "kk"} resolveUrl={getResidentMediaUrl}
+        <SavedMediaGallery fullscreen kk={lang === "kk"} resolveUrl={getResidentMediaUrl}
           files={card.files.filter(file => file.status === "complete").map(file => ({ ...file, mime: file.mime ?? "image/*" }))} />
         {card.files.filter(file => file.status !== "complete").map(file => <p key={file.id}>
           {file.filename}{say(" · сохраняется", " · сақталуда")}
@@ -304,13 +304,9 @@ export function ResidentApplications({ lang, initialRoute = "" }: { lang: Lang; 
           <ApplicationImagePicker lang={lang} busy={busy} file={upload?.file}
             label={card.kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті") : say("Изображение с треком", "Бағыт суреті")}
             onChange={file => setUpload(file ? { appId: card.id, file } : undefined)} />}
-        {card.kind === "cleaning" && (card.state === "draft" || card.state === "new") && <label>
-          {say("Фото или видео (необязательно)", "Фото немесе бейне (міндетті емес)")}
-            <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={busy} onChange={e => {
-              const file = e.currentTarget.files?.[0];
-              setUpload(file ? { appId: card.id, file } : undefined);
-            }} />
-          </label>}
+        {card.kind === "cleaning" && (card.state === "draft" || card.state === "new") &&
+          <CleaningMediaPicker lang={lang} busy={busy} file={upload?.file}
+            onChange={file => setUpload(file ? { appId: card.id, file } : undefined)} />}
         {upload && card.state !== "draft" && <Button variant="outline" disabled={busy} onClick={() => void sendAttachment()}>
           {card.kind === "cleaning" ? say("Загрузить файл", "Файлды жүктеу") : say("Загрузить изображение", "Суретті жүктеу")}
         </Button>}
@@ -625,13 +621,8 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, template,
         <textarea required={variant?.comment_mode === "required"} maxLength={1000} value={comment}
           disabled={busy} onChange={e => setComment(e.target.value)} />
       </label>}
-      {kind === "cleaning" && <label>{say("Фото или видео (необязательно)", "Фото немесе бейне (міндетті емес)")}
-        <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={busy}
-          onChange={e => {
-            const file = e.currentTarget.files?.[0];
-            setPhoto(file ? { file } : undefined);
-          }} />
-      </label>}
+      {kind === "cleaning" && <CleaningMediaPicker lang={lang} busy={busy} file={photo?.file}
+        onChange={file => setPhoto(file ? { file } : undefined)} />}
       {(kind === "gate_opening" || kind === "entrance_pass") &&
         <ApplicationImagePicker lang={lang} busy={busy} file={photo?.file}
           label={kind === "entrance_pass" ? say("Фотография получателя", "Алушының фотосуреті")
@@ -645,6 +636,23 @@ function ApplicationEditor({ lang, draft, initialKind, initialVariant, template,
   </main>;
 }
 
+
+function CleaningMediaPicker({ lang, busy, file, onChange }: {
+  lang: Lang; busy: boolean; file?: File; onChange: (file?: File) => void;
+}) {
+  const kk = lang === "kk";
+  return <>
+    <label>{kk ? "Фото немесе бейне (міндетті емес)" : "Фото или видео (необязательно)"}
+      <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={busy}
+        onChange={event => {
+          const selected = event.currentTarget.files?.[0];
+          if (selected) onChange(selected);
+          event.currentTarget.value = "";
+        }} />
+    </label>
+    <LocalMediaGallery fullscreen files={file ? [file] : []} kk={kk} busy={busy} onRemove={() => onChange()} />
+  </>;
+}
 
 function ApplicationImagePicker({ lang, busy, file, label, onChange }: {
   lang: Lang; busy: boolean; file?: File; label: string; onChange: (file?: File) => void;
@@ -660,7 +668,7 @@ function ApplicationImagePicker({ lang, busy, file, label, onChange }: {
       if (image) onChange(selected);
     }} />
     {invalid && <p role="alert">{kk ? "Суретті таңдаңыз." : "Выберите изображение."}</p>}
-    <LocalMediaGallery files={file ? [file] : []} kk={kk} busy={busy}
+    <LocalMediaGallery fullscreen files={file ? [file] : []} kk={kk} busy={busy}
       onRemove={() => { onChange(); setInvalid(false); }} />
   </fieldset>;
 }

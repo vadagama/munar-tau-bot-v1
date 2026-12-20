@@ -85,7 +85,7 @@ async function resolveAttachmentUrl(id: string) {
 export function Attachments(
   { files, lang }: { files?: FileRef[]; lang: Lang },
 ) {
-  return <SavedMediaGallery files={(files ?? []).filter(file => !file.status || file.status === "complete")}
+  return <SavedMediaGallery fullscreen files={(files ?? []).filter(file => !file.status || file.status === "complete")}
     kk={lang === "kk"} resolveUrl={resolveAttachmentUrl} />;
 }
 function Messages({ items, lang }: { items?: Message[]; lang: Lang }) {
@@ -350,7 +350,7 @@ export function TaskDetails({ card, run, busy, lang }: Props & { card: Task }) {
           </label>
           <MediaPicker kk={lang === "kk"} busy={busy}
             onPick={selected => setFiles(previous => [...previous, ...selected])} />
-          <LocalMediaGallery kk={lang === "kk"} files={files} busy={busy}
+          <LocalMediaGallery fullscreen kk={lang === "kk"} files={files} busy={busy}
             onRemove={index => setFiles(previous => previous.filter((_, i) => i !== index))} />
           <Button type="button" variant="outline" disabled={busy} onClick={() => setReportOpen(false)}>{t("Отмена", "Бас тарту")}</Button>
           <Button disabled={busy || !result.trim()}>
@@ -491,7 +491,7 @@ export function RequestDetails(
       <section className="resident-detail-content">
         <h2>{t("Описание", "Сипаттама")}</h2>
         <p className="resident-pre-wrap">{card.description || card.title || t("Описание не добавлено.", "Сипаттама қосылмаған.")}</p>
-        <SavedMediaGallery files={(card.attachments ?? []).filter(file => !file.status || file.status === "complete")}
+        <SavedMediaGallery fullscreen files={(card.attachments ?? []).filter(file => !file.status || file.status === "complete")}
           kk={lang === "kk"} resolveUrl={resolveAttachmentUrl} />
       </section>
       {!!card.tasks?.length && <Card className="worker-linked-tasks">
