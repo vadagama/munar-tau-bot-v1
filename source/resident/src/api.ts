@@ -15,6 +15,7 @@ export const telegram = (window as Window & { Telegram?: { WebApp?: TelegramWebA
 export const miniApp = Boolean(telegram?.initData);
 const params = new URLSearchParams(window.location.search);
 export const linkedRoute = residentCardRoute(params.get("open") ?? params.get("target"));
+let exchangeNonce: string | undefined;
 let token: string | null = null;
 
 function telegramApi(): string {
@@ -23,8 +24,13 @@ function telegramApi(): string {
 }
 
 export async function startTelegramSession() {
-  const result = await requestJson<{ token: string; route: string }>(telegramApi(), "/v1/session", {
-    method: "POST", body: { init_data: telegram?.initData },
+  exchangeNonce ??= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const exchange = () => requestJson<{ token: string; route: string }>(telegramApi(), "/v1/session", {
+    method: "POST", body: { init_data: telegram?.initData, exchange_nonce: exchangeNonce },
+  });
+  const result = await exchange().catch(error => {
+    if (!(error instanceof TypeError)) throw error;
+    return exchange();
   });
   token = result.token;
   return result.route === "#/" && linkedRoute ? linkedRoute : result.route;

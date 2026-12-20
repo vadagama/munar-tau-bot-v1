@@ -11,7 +11,8 @@ import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } f
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
 import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
-import { digest, hex, verifyLaunch } from "./launch.ts";
+import { miniAppToken } from "../../core/src/auth/telegram-mini-app.ts";
+import { digest, verifyLaunch } from "./launch.ts";
 import { activeSession } from "./sessions.ts";
 
 const SHARED_ROUTES = new Set([
@@ -71,17 +72,20 @@ export async function handle(
     const deps = await loadDeps(env);
 
     if (launch) {
-      const { init_data } = await readJsonBody(request);
+      const { init_data, exchange_nonce } = await readJsonBody(request);
       const identity = await verifyLaunch(init_data, requireEnv(env, "TELEGRAM_BOT_TOKEN"));
-      const newToken = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const secret = requireEnv(env, "RESIDENT_TELEGRAM_SESSION_SECRET");
+      if (!/^[a-f0-9]{64}$/.test(secret)) throw new ApiError("INTERNAL");
+      const newToken = await miniAppToken(secret, identity.launchHash, exchange_nonce);
+      const tokenHash = await digest(newToken);
       const [inserted] = await deps.db.query<{ id: string }>(
         `insert into resident_telegram_session(telegram_user_id,launch_hash,token_hash,profile_id)
          values ($1,$2,$3,(select id from profile where telegram_user_id=$1 and archived_at is null and not is_test))
          on conflict(launch_hash) do nothing returning id`,
-        [identity.telegramId, identity.launchHash, await digest(newToken)],
+        [identity.telegramId, identity.launchHash, tokenHash],
       );
-      if (!inserted) throw new ApiError("SESSION_EXPIRED", "Откройте приложение заново в Telegram");
-      return jsonResponse(request, origin, 201, { token: newToken, route: identity.route });
+      if (!inserted) await activeSession(deps.db, tokenHash);
+      return jsonResponse(request, origin, inserted ? 201 : 200, { token: newToken, route: identity.route });
     }
 
     const tokenHash = await digest(token!);

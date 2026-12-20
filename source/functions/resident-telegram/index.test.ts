@@ -21,7 +21,7 @@ function signedLaunch() {
   return fields.toString();
 }
 
-Deno.test("Mini App жителя: запуск из уведомления, открытие карточки результата, однократность запуска и выход", async () => {
+Deno.test("Mini App жителя: запуск из уведомления, открытие карточки результата, повтор обмена и выход", async () => {
   let stored: unknown;
   let issuedLaunch: unknown;
   let revoked = false;
@@ -72,9 +72,10 @@ Deno.test("Mini App жителя: запуск из уведомления, от
   const deps = { db: new Sessions(), admin, assistant: new MemoryAssistantRepo(), audit: new MemoryAuditRepo(), jwtKeys: [], cabinetOrigin: origin };
   const call = (path: string, options: RequestInit) => handle(
     new Request(origin + "/functions/v1/resident-telegram/v1/" + path, options),
-    name => name === "TELEGRAM_BOT_TOKEN" ? bot : undefined, () => Promise.resolve(deps),
+    name => name === "TELEGRAM_BOT_TOKEN" ? bot : name === "RESIDENT_TELEGRAM_SESSION_SECRET" ? "f".repeat(64) : undefined, () => Promise.resolve(deps),
   );
-  const open = { method: "POST", body: JSON.stringify({ init_data: signedLaunch() }) };
+  const init = signedLaunch();
+  const open = { method: "POST", body: JSON.stringify({ init_data: init, exchange_nonce: "a".repeat(64) }) };
   const issued = await call("session", open);
   assertEquals(issued.status, 201);
   const { token, route } = await issued.json();
@@ -94,8 +95,10 @@ Deno.test("Mini App жителя: запуск из уведомления, от
   assertEquals(staffOnly.status, 404);
   assertEquals((await staffOnly.json()).error.code, "NOT_FOUND");
   const replay = await call("session", open);
-  assertEquals(replay.status, 401);
-  assertEquals((await replay.json()).error.code, "SESSION_EXPIRED");
+  assertEquals(replay.status, 200);
+  assertEquals((await replay.json()).token, token);
+  assertEquals((await call("session", { ...open, body: JSON.stringify({ init_data: init, exchange_nonce: "b".repeat(64) }) })).status, 401);
   assertEquals((await call("session", { method: "DELETE", headers })).status, 200);
   assertEquals((await call("resident/requests", { headers })).status, 401);
+  assertEquals((await call("session", open)).status, 401);
 });
