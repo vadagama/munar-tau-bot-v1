@@ -25,7 +25,7 @@ import { RegistryPage } from "./pages/registry";
 import { RegistrationsPage } from "./pages/registrations";
 import { RegistryImportPage } from "./pages/registry-import";
 import { Refine, Authenticated } from "@refinedev/core";
-import routerProvider from "@refinedev/react-router-v6";
+import routerProvider from "@refinedev/react-router";
 import { Toaster } from "sonner";
 import { lazy, Suspense } from "react";
 

@@ -37,7 +37,7 @@ it("восстановление Telegram — самостоятельная ф�
 
 it("помещения не содержат вкладку людей", () => {
   vi.mocked(apiFetch).mockResolvedValue({ items: [] });
-  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RegistryPage /></MemoryRouter>);
+  render(<MemoryRouter><RegistryPage /></MemoryRouter>);
   expect(screen.queryByRole("tab", { name: "Лица" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Жители" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Импорт и экспорт" })).toBeNull();
