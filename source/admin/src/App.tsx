@@ -36,7 +36,6 @@ import { initiativesEnabled } from "./lib/cabinet-features";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
 import { AuditPage } from "./pages/audit";
-import { EmulationPage } from "./pages/emulation";
 import { HomePage } from "./pages/home";
 import { LoginPage } from "./pages/login";
 import { ThemePreviewPage } from "./pages/theme-preview";
@@ -118,7 +117,6 @@ export default function App() {
               <Route path="/registrations" element={<RegistrationsPage />} />
               <Route path="/registry-import" element={<RegistryImportPage />} />
               <Route path="/audit" element={<AuditPage />} />
-              <Route path="/emulation" element={<EmulationPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

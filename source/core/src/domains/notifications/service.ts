@@ -1,3 +1,5 @@
+import { fmtDate } from "../../bot/text.ts";
+import { publicationButton } from "../../bot/publication-button.ts";
 import { initiativeNoticeAllowed,moderationNoticeAllowed } from "../initiatives/notices.ts";
 import { pollNoticeAllowed, type PollNoticeEvent } from "../polls/notices.ts";
 import { pollRow } from "../polls/access.ts";
@@ -47,6 +49,8 @@ export interface NoticeOptions {
   publicationAttachmentId?: string;
   type?: EventType;
   requestId?: string;
+  messageId?: string;
+  miniAppRequestAction?: boolean;
   taskId?: string;
   registrationAccess?: { premisesId: string | null; role: string };
   audience?: "personal" | "resident" | "staff" | "publication";
@@ -193,6 +197,14 @@ export async function noticeAllowed(
       ) return false;
       throw e;
     }
+  }
+  if (notice.messageId) {
+    if (!notice.requestId) return false;
+    const [message] = await exec.query(
+      "select id from message where id=$1 and request_id=$2 and channel='resident' and restricted_at is null",
+      [notice.messageId, notice.requestId],
+    );
+    if (!message) return false;
   }
   if (notice.signalId) {
     const [signal] = await exec.query<
@@ -374,6 +386,19 @@ export async function dispatchNotices(
         if (actor && await noticeAllowed(exec, actor, n)) {
           const type = n.type ?? "personal",
             mode = await preference(exec, n.personId, type);
+          // У выпусков, поставленных в очередь до добавления даты, снимок неполный.
+          if (n.publicationId && n.template && n.vars?.published_at === undefined &&
+              getTemplate(n.template)?.variables.some(v => v.name === "published_at")) {
+            const [release] = n.financialVersionId
+              ? await exec.query<{ published_at: string; body: string }>(
+                "select published_at,body from financial_publication_version where id=$1 and publication_id=$2",
+                [n.financialVersionId, n.publicationId],
+              )
+              : await exec.query<{ published_at: string; body?: string }>(
+                "select published_at from publication where id=$1", [n.publicationId],
+              );
+            n.vars = { body: release?.body ?? "", ...n.vars, published_at: fmtDate(release?.published_at) };
+          }
           const text = renderNotice(
             n.template
               ? { template: n.template, vars: n.vars ?? {} }
@@ -504,8 +529,16 @@ export async function dispatchNotices(
             }else if(n.pollId){
               markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.polls.closed","open"),`/poll ${n.pollId}`)]]);
             }
-            if (n.financialVersionId) {
-              markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, n.template ?? "notices.financial.published", "open"), `/fv ${n.financialVersionId}`)]]);
+            const residentPublicationId = n.audience === "publication" && n.bot !== "worker" ? n.publicationId : undefined;
+            if (residentPublicationId || n.financialVersionId) {
+              const buttons = [];
+              if (residentPublicationId) {
+                buttons.push([publicationButton(templates, actor.profile.language, residentPublicationId)]);
+              }
+              if (n.financialVersionId) {
+                buttons.push([btn(messageButton(templates, actor.profile.language, n.template ?? "notices.financial.published", "open"), `/fv ${n.financialVersionId}`)]);
+              }
+              markup = inlineMarkup(buttons);
             } else if (n.financialObligationId) {
               markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, "notices.financial.obligation", "open"), `/fd ${n.financialObligationId}`)]]);
             }
@@ -550,6 +583,7 @@ export async function dispatchNotices(
                   JSON.stringify({
                     buildingIds: n.buildingIds ?? [],
                     registrationAccess: n.registrationAccess,
+                    messageId: n.messageId,
                     scope: n.scope,
                     incidentId: n.incidentId,
                     signalId: n.signalId,
@@ -559,8 +593,7 @@ export async function dispatchNotices(
                     financialVersionId: n.financialVersionId,
                     accessApplicationId: n.accessApplicationId,
                     accessApplicationManager: n.accessApplicationManager,
-                    miniAppRequestAction: n.template === "notices.requests.clarification" || n.template === "notices.requests.result"
-                      ? true : undefined,
+                    miniAppRequestAction: n.miniAppRequestAction,
                   pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
                   }),
                   type === "staff.roles" || (n.important ?? type === "request.required"),

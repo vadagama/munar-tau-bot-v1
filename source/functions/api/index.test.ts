@@ -7,15 +7,13 @@ import { assertEquals, assertExists } from "@std/assert";
 
 import { buildJwtKeys } from "../../core/src/auth/jwt.ts";
 import { createTestJwtKeyPair } from "../../core/src/testing/sign-jwt.ts";
-import { MemoryAdminRepo, MemoryAuditRepo, MemoryDb, MemoryEmulationRepo } from "../../core/src/testing/memory.ts";
+import { MemoryAdminRepo, MemoryAuditRepo, MemoryDb } from "../../core/src/testing/memory.ts";
 import { MemoryAssistantRepo } from "../../core/src/testing/assistant.ts";
-import { B1, B2, assignmentRow, makeTestActor } from "../../core/src/testing/actors.ts";
+import { B1, B2, makeTestActor } from "../../core/src/testing/actors.ts";
 import { buildActor } from "../../core/src/pdp/actor.ts";
 import type { Actor } from "../../core/src/pdp/types.ts";
 import type { PersonRecord, ProfileRecord } from "../../core/src/domains/admin/port.ts";
 import { revokeAssignment } from "../../core/src/domains/admin/service.ts";
-import type { TestPersonRecord } from "../../core/src/domains/emulation/port.ts";
-import { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { handle, handleWithDeps, type ApiDeps } from "./index.ts";
 import { matchRoute } from "./handlers.ts";
 
@@ -61,12 +59,10 @@ function makeDeps(): {
   deps: ApiDeps;
   admin: MemoryAdminRepo;
   audit: MemoryAuditRepo;
-  emulation: MemoryEmulationRepo;
   assistant: MemoryAssistantRepo;
 } {
   const admin = new MemoryAdminRepo();
   const audit = new MemoryAuditRepo();
-  const emulation = new MemoryEmulationRepo();
   const assistant = new MemoryAssistantRepo();
   const deps: ApiDeps = {
     jwtKeys: JWT_KEYS,
@@ -74,13 +70,11 @@ function makeDeps(): {
     db: new AssistantApiTestDb(),
     admin,
     audit,
-    emulation,
     assistant,
     assistantSecret: "test-assistant-secret",
     keySecret: undefined,
-    scenarios: new ScenarioRegistry(),
   };
-  return { deps, admin, audit, emulation, assistant };
+  return { deps, admin, audit, assistant };
 }
 
 function seedIdentity(
@@ -254,7 +248,7 @@ Deno.test("meta/me председателя — роли, null-область (�
   assertEquals(body.assignments[0].role, "chairman");
   assertEquals(body.assignments[0].scope_building_ids, null);
   assertEquals(body.session.total_limit_seconds, 43200);
-  assertEquals(body.session.idle_limit_seconds, 1800);
+  assertEquals(body.session.idle_limit_seconds, 7200);
   assertEquals(body.emulation, null);
 });
 
@@ -276,12 +270,11 @@ Deno.test("meta/me сотрудника без назначений — 200, р�
 
 // ── Сеанс AUTH-06 ──────────────────────────────────────────────────────────
 
-Deno.test("пределы сеанса: бездействие 30 минут — 401 SESSION_EXPIRED", async () => {
+Deno.test("пределы сеанса: бездействие более 120 минут — 401 SESSION_EXPIRED", async () => {
   const { deps, admin } = makeDeps();
   const chairman = makeTestActor("chairman", [], { personId: "p-chair" });
   seedIdentity(admin, { sub: "sub-chair", sessionId: "s-old", personId: "p-chair", profileId: "prof-chair", actor: chairman });
-  // Сеанс существует и бездействует дольше 30 минут (AUTH-06).
-  const stale = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+  const stale = new Date(Date.now() - 121 * 60 * 1000).toISOString();
   admin.sessions.set("s-old", {
     id: "s-old",
     profileId: "prof-chair",
@@ -390,16 +383,14 @@ Deno.test("неизвестный маршрут с валидным токен�
   assertEquals((await response.json()).error.code, "NOT_FOUND");
 });
 
-Deno.test("маршруты удаления реестра и снятия роли зарегистрированы (PDP-акции верны)", () => {
+Deno.test("удаление объектов реестра доступно через API, маршруты эмуляции отключены", () => {
   const building = matchRoute("DELETE", "/v1/registry/buildings/11111111-1111-1111-1111-111111111111");
   assertEquals(building?.route.action, "registry.write");
   assertEquals(building?.route.evaluateAs, "effective");
   const premises = matchRoute("DELETE", "/v1/registry/premises/11111111-1111-1111-1111-111111111111");
   assertEquals(premises?.route.action, "registry.write");
-  const revoke = matchRoute("POST", "/v1/emulation/assignments/a-1/revoke");
-  assertEquals(revoke?.route.action, "emulation.person.role.revoke");
-  assertEquals(revoke?.route.evaluateAs, "real");
-  assertEquals(revoke?.params.id, "a-1");
+  assertEquals(matchRoute("POST", "/v1/emulation/sessions"), null);
+  assertEquals(matchRoute("POST", "/v1/emulation/simulate"), null);
   // Лица и связи удалению не подлежат — маршрута нет.
   assertEquals(matchRoute("DELETE", "/v1/registry/persons/x"), null);
   assertEquals(matchRoute("DELETE", "/v1/registry/connections/x"), null);
@@ -457,279 +448,6 @@ Deno.test("администратор выдаёт спецправа — 403 (R
 });
 
 // ── Эмуляция (HLD 10.8) — критерий среза ───────────────────────────────────
-
-function seedTestPersona(
-  fakes: { admin: MemoryAdminRepo; emulation: MemoryEmulationRepo },
-  input: { sub?: string; sessionId?: string } = {},
-): TestPersonRecord {
-  const { admin, emulation } = fakes;
-  const record: TestPersonRecord = {
-    person: {
-      id: "p-persona",
-      fullName: "Тестовая Персона",
-      phoneE164: "+700000000001",
-      status: "active",
-      isTest: true,
-      comment: null,
-    },
-    profile: {
-      id: "prof-persona",
-      personId: "p-persona",
-      telegramUserId: "-1",
-      supabaseUserId: input.sub ?? null,
-      language: "ru",
-      isTest: true,
-      archivedAt: null,
-    },
-  };
-  admin.persons.set(record.person.id, record.person);
-  admin.profiles.set(record.profile.id, record.profile);
-  // Персона — администратор дома B1: увидит записи своей области (AUD-02).
-  admin.assignments.set("a-persona", {
-    ...assignmentRow({ id: "a-persona", role: "administrator", scopeBuildingIds: [B1] }),
-    personId: record.person.id,
-    personFullName: record.person.fullName,
-    assignedBy: null,
-    revokedBy: null,
-    createdAt: T0,
-  });
-  admin.scopes.set("a-persona", [B1]);
-  emulation.testPersons.push(record);
-  return record;
-}
-
-function seedTechAdmin(
-  admin: MemoryAdminRepo,
-): { actor: Actor; sub: string; sessionId: string } {
-  const tech = makeTestActor("tech_admin", [], { personId: "p-tech" });
-  const sub = "sub-tech";
-  const sessionId = "s-tech";
-  seedIdentity(admin, { sub, sessionId, personId: "p-tech", profileId: "prof-tech", actor: tech });
-  return { actor: tech, sub, sessionId };
-}
-
-Deno.test("эмуляция: старт техадмином, meta/me с пометкой, чтение журнала под персоной — по области, запись с реальным актором и персоной", async () => {
-  const { deps, admin, audit, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const persona = seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  // Технические записи журнала: своя область и чужая.
-  audit.entries.push(
-    {
-      id: 1,
-      at: T0,
-      actorPersonId: "p-someone",
-      actorProfileId: null,
-      emulationSessionId: null,
-      emulatedPersonId: null,
-      action: "admin.assignment.create",
-      entityType: "staff_assignment",
-      entityId: "a-1",
-      before: null,
-      after: {},
-      reason: null,
-      scopeBuildings: [B1],
-      meta: {},
-    },
-    {
-      id: 2,
-      at: T0,
-      actorPersonId: "p-someone",
-      actorProfileId: null,
-      emulationSessionId: null,
-      emulatedPersonId: null,
-      action: "admin.assignment.create",
-      entityType: "staff_assignment",
-      entityId: "a-2",
-      before: null,
-      after: {},
-      reason: null,
-      scopeBuildings: [B2],
-      meta: {},
-    },
-  );
-
-  // Старт эмуляции (PDP по реальному актору — техадмину).
-  const start = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  assertEquals(start.status, 201);
-  const startBody = await start.json();
-  assertEquals(startBody.session.state, "active");
-
-  // meta/me под эмуляцией: персона с пометкой эмуляции.
-  const me = await call(deps, "/v1/meta/me", { token: techJwt });
-  assertEquals(me.status, 200);
-  const meBody = await me.json();
-  assertEquals(meBody.person.id, "p-persona");
-  assertEquals(meBody.emulation.session_id, startBody.session.id);
-  assertEquals(meBody.emulation.real_person_id, "p-tech");
-  assertEquals(meBody.emulation.real_person_full_name, "Персона tech_admin");
-
-  // Чтение журнала под персоной-администратором: только своя область (AUD-02).
-  const auditRead = await call(deps, "/v1/audit", { token: techJwt });
-  assertEquals(auditRead.status, 200);
-  const auditBody = await auditRead.json();
-  assertEquals(auditBody.entries.length, 1);
-  assertEquals(auditBody.entries[0].scope_buildings, [B1]);
-
-  // Запись о чтении: реальный актор + эмулируемая персона (критерий среза).
-  const readEntry = audit.entries[audit.entries.length - 1]!;
-  assertEquals(readEntry.action, "audit.read");
-  assertEquals(readEntry.actorPersonId, "p-tech");
-  assertEquals(readEntry.emulatedPersonId, "p-persona");
-  assertEquals(readEntry.emulationSessionId, startBody.session.id);
-});
-
-Deno.test("эмуляция: privileged-действие под персоной — 403 (HLD 10.8)", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const persona = seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const start = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  assertEquals(start.status, 201);
-
-  const response = await call(deps, "/v1/admin/assignments", {
-    token: techJwt,
-    method: "POST",
-    body: { person_id: "p-tech", role: "executor" },
-  });
-  assertEquals(response.status, 403);
-  assertEquals((await response.json()).error.code, "FORBIDDEN");
-});
-
-Deno.test("эмуляция не-тестового профиля — 403 FORBIDDEN", async () => {
-  const { deps, admin } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-  admin.profiles.set("prof-real", {
-    id: "prof-real",
-    personId: "p-tech",
-    telegramUserId: "200",
-    supabaseUserId: null,
-    language: "ru",
-    isTest: false,
-    archivedAt: null,
-  });
-
-  const response = await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: "prof-real" },
-  });
-  assertEquals(response.status, 403);
-});
-
-Deno.test("симулятор: без эмуляции — 400, неизвестный сценарий — 404", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const withoutEmulation = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt,
-    method: "POST",
-    body: { scenario: "menu" },
-  });
-  assertEquals(withoutEmulation.status, 400);
-  assertEquals((await withoutEmulation.json()).error.code, "VALIDATION_FAILED");
-
-  const persona = seedTestPersona({ admin, emulation }, {});
-  await call(deps, "/v1/emulation/sessions", {
-    token: techJwt,
-    method: "POST",
-    body: { emulated_profile_id: persona.profile.id },
-  });
-  const unknown = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt,
-    method: "POST",
-    body: { scenario: "нет-такого" },
-  });
-  assertEquals(unknown.status, 404);
-  assertEquals((await unknown.json()).error.code, "NOT_FOUND");
-});
-
-Deno.test("симулятор жителя возвращает текст и inline-кнопки", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-  const persona = seedTestPersona({ admin, emulation }, {});
-  await call(deps, "/v1/emulation/sessions", {
-    token: techJwt, method: "POST", body: { emulated_profile_id: persona.profile.id },
-  });
-  const buttons = [[{ text: "Русский", data: "ru" }]];
-  deps.scenarios.register({ id: "registration", description: "REG", run: () => Promise.resolve({ text: "Язык", buttons }) });
-  const response = await call(deps, "/v1/emulation/simulate", {
-    token: techJwt, method: "POST", body: { scenario: "registration", input: "/register" },
-  });
-  assertEquals(response.status, 200);
-  assertEquals(await response.json(), { scenario_id: "registration", reply: "Язык", buttons });
-});
-
-Deno.test("эмуляция: техадмин снимает роль тестовой персоны — назначение отозвано, аудит и уведомление", async () => {
-  const { deps, admin, audit, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const response = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: techJwt,
-    method: "POST",
-    body: { reason: "Роль больше не нужна" },
-  });
-  assertEquals(response.status, 200);
-  const body = await response.json();
-  assertEquals(body.assignment.status, "revoked");
-  assertEquals(admin.assignments.get("a-persona")?.status, "revoked");
-
-  const entry = audit.entries.find((e) => e.action === "emulation.person.role.revoke");
-  assertExists(entry);
-  assertEquals(entry.entityId, "a-persona");
-  assertEquals(entry.actorPersonId, "p-tech");
-  assertEquals(entry.after, { roles: [] });
-
-  // Уведомление о смене полномочий поставлено в outbox той же транзакцией.
-  assertExists((deps.db as MemoryDb).outbox.find((params) =>
-    JSON.stringify(params).includes("emulation:a-persona:revoke"),
-  ));
-});
-
-Deno.test("эмуляция: снятие роли без техадмина — 403, без причины — 400", async () => {
-  const { deps, admin, emulation } = makeDeps();
-  const tech = seedTechAdmin(admin);
-  seedTestPersona({ admin, emulation }, {});
-  const techJwt = await token({ sub: tech.sub, sessionId: tech.sessionId });
-
-  const noReason = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: techJwt,
-    method: "POST",
-    body: { reason: "   " },
-  });
-  assertEquals(noReason.status, 400);
-  assertEquals((await noReason.json()).error.code, "VALIDATION_FAILED");
-  assertEquals(admin.assignments.get("a-persona")?.status, "active");
-
-  // Не техадмин: PDP-отказ по реальному актору.
-  const executor = makeTestActor("executor", [B1], { personId: "p-exec" });
-  seedIdentity(admin, { sub: "sub-exec", sessionId: "s-exec", personId: executor.person.id, profileId: executor.profile.id, actor: executor });
-  const execJwt = await token({ sub: "sub-exec", sessionId: "s-exec" });
-  const forbidden = await call(deps, "/v1/emulation/assignments/a-persona/revoke", {
-    token: execJwt,
-    method: "POST",
-    body: { reason: "Причина" },
-  });
-  assertEquals(forbidden.status, 403);
-  assertEquals(admin.assignments.get("a-persona")?.status, "active");
-});
-
-// ── CORS и заголовки приватности ───────────────────────────────────────────
 
 Deno.test("preflight OPTIONS — 204 с CORS-заголовками для localhost (без CABINET_ORIGIN)", async () => {
   const { deps } = makeDeps();
@@ -1131,6 +849,82 @@ Deno.test("исполнитель не управляет чужой анкет�
   assertEquals((await response.json()).error.code, "FORBIDDEN");
 });
 
+Deno.test("регистрация жителя доступна до профиля только с проверенным сеансом Telegram", async () => {
+  const { deps } = makeDeps();
+  const sub = "00000000-0000-4000-8000-000000000001";
+  const sessionId = "00000000-0000-4000-8000-000000000002";
+  let activeIdentity = true;
+  let telegramId: string | null = "123";
+  let withdrawnAt: string | null = null;
+  deps.residentRegistrationTerms = { version: "test-v1", ru: "Тестовый текст", kk: "Сынақ мәтіні" };
+  deps.db = new class extends MemoryDb {
+    override query<T>(sql: string): Promise<T[]> {
+      if (sql.includes("from auth.identities")) return Promise.resolve(activeIdentity ? [{
+        telegram_id: telegramId, started_at: NOW_ISO(), expires_at: null, revoked_before: withdrawnAt,
+      }] as T[] : []);
+      if (sql.includes("returning started_at")) return Promise.resolve([{
+        started_at: NOW_ISO(), last_activity_at: NOW_ISO(), revoked_at: null,
+      }] as T[]);
+      if (sql.includes("returning count")) return Promise.resolve([{ count: 1 }] as T[]);
+      return Promise.resolve([]);
+    }
+  }();
+  const jwt = await token({ sub, sessionId });
+  const path = "/v1/resident/registration";
+  const response = await call(deps, path, { token: jwt });
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "no-store");
+  const status = await response.json();
+  assertEquals(status.registration, null);
+  assertEquals(status.access, false);
+  assertEquals((await call(deps, "/v1/resident/requests", { token: jwt })).status, 401);
+  assertEquals((await call(deps, path, { token: jwt, method: "PUT" })).status, 401);
+  assertEquals((await call(deps, path, { token: jwt, method: "POST",
+    body: { telegram_id: "999" } })).status, 400);
+  const stale = await call(deps, path, { token: jwt, method: "POST", body: {
+    full_name: "Тестовый житель", phone_e164: "+77001234567", language: "ru",
+    consent: true, terms_version: "test-old",
+  }});
+  assertEquals(stale.status, 409);
+  assertEquals((await stale.json()).error.code, "CONCURRENT_MODIFICATION");
+  withdrawnAt = new Date(Date.now() + 10_000).toISOString();
+  const revoked = await call(deps, path, { token: jwt });
+  assertEquals(revoked.status, 401);
+  assertEquals((await revoked.json()).error.code, "SESSION_EXPIRED");
+  withdrawnAt = null;
+  telegramId = null;
+  const missingClaim = await call(deps, path, { token: jwt });
+  assertEquals(missingClaim.status, 403);
+  assertEquals((await missingClaim.json()).error.code, "TELEGRAM_ID_UNAVAILABLE");
+  activeIdentity = false;
+  assertEquals((await call(deps, path, { token: jwt })).status, 401);
+});
+
+Deno.test("Список помещений использует реальный профиль и его режим данных", async () => {
+  const { deps, admin } = makeDeps();
+  const sub = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  const personId = crypto.randomUUID();
+  seedIdentity(admin, { sub, sessionId, personId, profileId: crypto.randomUUID(), actor: makeTestActor("executor", []), isTest: true });
+  let scopedReads = 0;
+  deps.db = new class extends MemoryDb {
+    override query<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+      if (sql.includes("join premises p on")) {
+        assertEquals(params, [personId, true]);
+        scopedReads++;
+      }
+      return Promise.resolve([]);
+    }
+  }();
+  const path = "/v1/resident/premises";
+  assertEquals((await call(deps, path)).status, 401);
+  const response = await call(deps, path, { token: await token({ sub, sessionId }) });
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "no-store");
+  assertEquals(await response.json(), { premises: [], applications: [] });
+  assertEquals(scopedReads, 2);
+});
+
 Deno.test("UI-01: общее оформление читается сотрудниками и записывается с проверкой версии и аудитом", async () => {
   const { deps, admin, audit } = makeDeps();
   let appearance = { theme: "green", artwork: "evening", version: 1 };
@@ -1182,4 +976,77 @@ Deno.test("UI-01: общее оформление читается сотруд�
   assertEquals(changes.length, 1);
   assertEquals(changes[0]?.before, { theme: "green", artwork: "evening", version: 1 });
   assertEquals(changes[0]?.after, appearance);
+});
+
+// Ошибки переходов должны дойти от доменного сервиса до клиента с исходным
+// статусом и кодом. Незнакомый SQL, включая запись после отказа, роняет тест.
+async function transitionFixture(role: "administrator" | "executor", query: (sql: string, person: string) => unknown[]) {
+  const { deps, admin } = makeDeps();
+  const actor = makeTestActor(role, [B1]);
+  const sub = crypto.randomUUID(), sessionId = crypto.randomUUID();
+  seedIdentity(admin, { sub, sessionId, actor, personId: actor.person.id, profileId: actor.profile.id });
+  class TransitionDb extends MemoryDb {
+    override query<T>(sql: string): Promise<T[]> {
+      if (sql.includes("pg_advisory_xact_lock") || sql.startsWith("select request_hash,response")) return Promise.resolve([]);
+      return Promise.resolve(query(sql, actor.person.id) as T[]);
+    }
+  }
+  deps.db = new TransitionDb();
+  const jwt = await token({ sub, sessionId });
+  return (path: string, body: Record<string, unknown>) => call(deps, path, {
+    method: "POST", token: jwt, body, headers: { "idempotency-key": crypto.randomUUID() },
+  });
+}
+
+Deno.test("REQ-05: повторное подтверждение старой версии не меняет обращение", async () => {
+  const id = crypto.randomUUID();
+  const post = await transitionFixture("executor", (sql, person) => {
+    if (sql.startsWith("select w.id from common_work")) return [];
+    if (sql.startsWith("select * from request where")) return [{
+      id, building_id: B1, premises_id: null, author_person_id: person, state: "closed", version: 8, is_test: false,
+    }];
+    if (sql.startsWith("select exists(select 1 from request_participant")) return [{ active_author: true, participant: false }];
+    throw new Error(sql);
+  });
+  const response = await post("/v1/requests/" + id + "/transitions",
+    { action: "confirm_result", expected_version: 7, payload: { confirmation_version: 2 } });
+  assertEquals(response.status, 409);
+  assertEquals((await response.json()).error.code, "CONCURRENT_MODIFICATION");
+});
+
+Deno.test("WRK-02: исполнитель получает разные причины конфликта версии и начала непринятого задания", async () => {
+  const id = crypto.randomUUID(), requestId = crypto.randomUUID();
+  const post = await transitionFixture("executor", (sql, person) => {
+    if (sql.startsWith("select t.*") && sql.includes("where t.id=$1")) return [{
+      id, request_id: requestId, building_ids: [B1], assignee_person_id: person, is_test: false,
+      state: "awaiting_acceptance", version: 3,
+    }];
+    if (sql.startsWith("select state from request where")) return [{ state: "in_work" }];
+    throw new Error(sql);
+  });
+  for (const [version, code] of [[2, "CONCURRENT_MODIFICATION"], [3, "INVALID_TRANSITION"]] as const) {
+    const response = await post("/v1/tasks/" + id + "/transitions", { action: "start", version });
+    assertEquals(response.status, 409);
+    assertEquals((await response.json()).error.code, code);
+  }
+});
+
+Deno.test("EMG-05: нельзя завершить аварию при частичном восстановлении или сохраняющейся опасности", async () => {
+  const id = crypto.randomUUID(), zones = [crypto.randomUUID(), crypto.randomUUID()];
+  const post = await transitionFixture("administrator", (sql, person) => {
+    if (sql.startsWith("select * from incident where")) return [{
+      id, state: "recovery_check", version: 4, responsible_person_id: person, forecast: "Идёт проверка", is_test: false,
+    }];
+    if (sql.startsWith("select * from incident_scope")) return zones.map(zone => ({ id: zone, building_id: B1 }));
+    throw new Error(sql);
+  });
+  const input = { action: "complete", expected_version: 4, reason: "Проверка", public_text: "Осмотр завершён",
+    recovery_at: "2026-01-01T00:00:00Z", check_method: "Осмотр", final_report: "Проверка зон" };
+  const path = "/v1/incidents/" + id + "/transitions";
+  const partial = await post(path, { ...input, recovered_scope_ids: zones.slice(0, 1), danger_remains: false });
+  assertEquals(partial.status, 409);
+  assertEquals((await partial.json()).error.code, "INVALID_TRANSITION");
+  const unsafe = await post(path, { ...input, recovered_scope_ids: zones, danger_remains: true });
+  assertEquals(unsafe.status, 400);
+  assertEquals((await unsafe.json()).error.code, "VALIDATION_FAILED");
 });

@@ -53,7 +53,7 @@ FSM/PDP, подтверждение против needs_fix, неизменяем
 
 ## Источники
 
-- [Спецификации](../../VS8-CAPABILITY-MAP.md), [план](../../tasks/plan-vs-8.md).
-- [Требования](../requirements-v1.md), [жизненный цикл](../request-lifecycle.md).
+- [Спецификации](../specs/SPEC-0011-vs8/capability-map.md), план.
+- [Требования](../requirements.md), жизненный цикл.
 - [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
 - [PostgreSQL: блокировки](https://www.postgresql.org/docs/current/explicit-locking.html).

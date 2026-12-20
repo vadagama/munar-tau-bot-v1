@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { sendNotifications } from "../domains/notifications/delivery.ts";
 import { dispatchNotices } from "../domains/notifications/service.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import type { DbClient } from "../db/client.ts";
@@ -197,5 +198,92 @@ it("отказ переноса файла: одна кнопка «В глав�
     inline_keyboard: [[
       { text: "В главное меню", callback_data: "/cancel" },
     ]],
+  });
+});
+
+it.each([
+  ["ru", "https://osi-resident.pages.dev", "По заявке ЗА-26-00042 готов результат", {
+    text: "Открыть в приложении",
+    web_app: { url: "https://osi-resident.pages.dev/?open=application_" + B1 },
+  }],
+  ["kk", "https://t.me/munar_tau_user_bot", "ЗА-26-00042 өтінімі бойынша нәтиже дайын", {
+    text: "Қолданбада ашу",
+    url: "https://t.me/munar_tau_user_bot?startapp=application_" + B1,
+  }],
+])("результат заявки из outbox доставляется на %s с одной кнопкой Mini App", async (language, launchUrl, title, button) => {
+  let queued: Record<string, unknown> | undefined;
+  const sent: unknown[][] = [];
+  const db: DbClient = {
+    close: async () => {},
+    transaction: fn => fn(db),
+    async query<T>(sql: string, params: readonly unknown[] = []) {
+      let rows: unknown[] = [];
+      if (sql.startsWith("select id,payload from outbox")) rows = [{
+        id: "event", payload: {
+          personId: "p", key: "result", type: "access_application", audience: "resident",
+          accessApplicationId: B1, template: "notices.access_application.result",
+          vars: { number: "ЗА-26-00042" },
+        },
+      }];
+      else if (sql.startsWith("select p.id from profile")) rows = [{ id: "profile" }];
+      else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language, is_test: false, archived_at: null }];
+      else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: false }];
+      else if (sql.includes("from access_application where id =")) rows = [{ author_person_id: "p" }];
+      else if (sql.startsWith("select state from access_application")) rows = [{ state: "awaiting_confirmation" }];
+      else if (sql.startsWith("select telegram_user_id from profile")) rows = [{ telegram_user_id: "12345" }];
+      else if (sql.startsWith("insert into notification(")) queued = {
+        created_at: "2026-12-19T17:39:00Z", id: "notice", channel: "telegram", recipient_person_id: "p", bot: "resident",
+        text: params[1], event_type: params[3], event_ref: params[4], audience: params[8],
+        reply_markup: JSON.parse(String(params[11])),
+      };
+      else if (sql.startsWith("select * from notification where state='queued'") && queued) {
+        rows = [queued];
+        queued = undefined;
+      }
+      return rows as T[];
+    },
+  };
+  const deps = { db } as RegistryDeps;
+  expect(await dispatchNotices(deps)).toBe(1);
+  expect(queued).toBeDefined();
+  expect(await sendNotifications(deps, async (...args) => { sent.push(args); },
+    undefined, undefined, undefined, false, launchUrl)).toBe(1);
+  expect(sent[0]?.[1]).toContain(language === "ru"
+    ? "\n\nДата события: 19.12.2026 22:39\nТекущий статус: Ожидает подтверждения"
+    : "\n\nОқиға уақыты: 19.12.2026 22:39\nАғымдағы күйі: Растауды күтуде");
+  expect(sent).toEqual([["12345", expect.stringContaining(title), "resident", {
+    inline_keyboard: [[button]],
+  }]]);
+});
+
+it("публикация из прежней очереди получает дату выпуска и ссылку на карточку", async () => {
+  const sent: unknown[][] = [];
+  const db: DbClient = {
+    close: async () => {},
+    transaction: fn => fn(db),
+    async query<T>(sql: string, params: readonly unknown[] = []) {
+      let rows: unknown[] = [];
+      if (sql.startsWith("select id,payload from outbox")) rows = [{
+        id: "legacy", payload: {
+          personId: "p", key: "legacy", publicationId: B1, type: "publication", audience: "publication",
+          template: "notices.publications_service_broadcast_publication_1",
+          vars: { row_title: "Собрание", row_body: "Начало в 19:00" },
+        },
+      }];
+      else if (sql.startsWith("select p.id from profile")) rows = [{ id: "profile" }];
+      else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language: "ru", is_test: true, archived_at: null }];
+      else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: true }];
+      else if (sql.startsWith("select id,kind,state from publication")) rows = [{ id: B1, kind: "announcement", state: "published" }];
+      else if (sql.startsWith("select exists(select 1 from connection")) rows = [{ ok: true }];
+      else if (sql.startsWith("select published_at from publication")) rows = [{ published_at: "2026-12-18T20:00:00Z" }];
+      else if (sql.startsWith("insert into notification(")) sent.push([...params]);
+      return rows as T[];
+    },
+  };
+  await dispatchNotices({ db } as RegistryDeps);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]![1]).toBe("Собрание\nНачало в 19:00\n\nДата публикации: 19.12.2026 01:00");
+  expect(JSON.parse(String(sent[0]![11]))).toEqual({
+    inline_keyboard: [[{ text: "Открыть в приложении", web_app: { url: "https://osi-resident.pages.dev/?open=publication_" + B1 } }]],
   });
 });

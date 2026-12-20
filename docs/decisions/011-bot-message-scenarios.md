@@ -41,6 +41,6 @@ JSON-объектами. Идентификаторы и действия кно
 
 ## Проверки и источники
 
-[Согласованная спецификация](../specs/bot-message-scenarios.md), ADR-003, ADR-010;
+[Согласованная спецификация](../specs/SPEC-0007-bot-message-scenarios/requirements.md), ADR-003, ADR-010;
 REG/REQ/WRK/NTF, AUD-01. Проверки рендера, данных, кнопок, истории и реального
-SQL-сохранения описаны в [приёмке](../bot-message-scenarios-acceptance.md).
+SQL-сохранения описаны в приёмке.

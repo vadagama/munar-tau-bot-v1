@@ -14,7 +14,7 @@ type Poll = {
 type PollDetail = Poll & { own_answer: { option_key: string; version: number; included: boolean } | null };
 type Results = { participants_count: number; distribution: { option_key: string; count: number }[] };
 
-const base = "/v1/polls";
+const base = "/v1/resident/community/polls";
 const pageSize = 20;
 
 export function ResidentPolls({ lang }: { lang: Lang }) {

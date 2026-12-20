@@ -277,7 +277,7 @@ Deno.test("residentMenuSync: действующий профиль — chat-об
       assertEquals(stub.calls[index]!.scope, { type: "chat", chat_id: 123 });
       assertEquals(stub.calls[index]!.language_code, lang);
       const commands = stub.calls[index]!.commands as { command: string }[];
-      assertEquals(commands.length, 13);
+      assertEquals(commands.length, 1);
       assertEquals(
         commands.some((command) => command.command === "register"),
         false,

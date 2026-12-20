@@ -1,13 +1,12 @@
 import { ProfileMenu } from "./profile-menu";
-import { Alert, Badge, Space, Typography } from "../display-ui";
-import { EmulationRoleSelect } from "./emulation-role-select";
+import { Badge, Space, Typography } from "../display-ui";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
 import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
 import { useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { initiativesEnabled } from "../lib/cabinet-features";
+import { incidentsMenuVisible, initiativesEnabled, worksMenuVisible } from "../lib/cabinet-features";
 import { Drawer, Layout } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -18,48 +17,15 @@ import {
   canSeeAssistantSettings,
   canSeeTasks,
   canSeeTemplates,
-  canUseEmulation,
   useCabinetIdentity,
 } from "../lib/identity";
 import { isAndroidStaff } from "../lib/env";
-import { apiFetch } from "../lib/api";
 import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
 import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
 import { CabinetAppearanceContext, useCabinetAppearance } from "../lib/cabinet-appearance";
 import { CABINET_APPEARANCE_EDIT_ROLES, DEFAULT_CABINET_APPEARANCE } from "../../../core/src/domains/cabinet/appearance";
 
 const { Header, Sider, Content } = Layout;
-
-// Баннер режима эмуляции (Task 7, HLD 10.8): имя персоны и пометка
-// журналирования; завершение сеанса — DELETE /v1/emulation/sessions/{id}.
-function EmulationBanner() {
-  const { identity } = useCabinetIdentity();
-  const emulation = identity?.me.emulation;
-  if (!emulation) return null;
-  return (
-    <Alert
-      type="warning"
-      showIcon
-      style={{ marginBottom: 16 }}
-      message={`Режим эмуляции: вы действуете от имени «${identity.me.person.full_name}» (тестовая персона)`}
-      description={`Все действия журналируются с реальным аккаунтом (${emulation.real_person_full_name}). Привилегированные действия в эмуляции недоступны.`}
-      action={
-        <Button
-          danger
-          size="small"
-          onClick={async () => {
-            await apiFetch(`/v1/emulation/sessions/${emulation.session_id}`, {
-              method: "DELETE",
-            });
-            window.location.reload();
-          }}
-        >
-          Завершить эмуляцию
-        </Button>
-      }
-    />
-  );
-}
 
 // Бейдж пункта меню: тихий нейтральный счётчик, только когда есть работа.
 export function MenuLabel({ label, count }: { label: string; count: number }) {
@@ -83,8 +49,8 @@ export function AppLayout() {
   usePageRefresh(refreshIdentity);
   const { mutate: logout } = useLogout();
   const queue = useDayQueue();
-  const appearance = useCabinetAppearance(!!identity && (canSeeTasks(roles) || !!identity.me.emulation));
-  const canEditAppearance = !identity?.me.emulation && !identity?.me.person.is_test &&
+  const appearance = useCabinetAppearance(!!identity && canSeeTasks(roles));
+  const canEditAppearance = !identity?.me.person.is_test &&
     CABINET_APPEARANCE_EDIT_ROLES.some(role => roles.includes(role));
 
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
@@ -102,19 +68,17 @@ export function AppLayout() {
   }, [narrow, menuOpen]);
 
   const manager = roles.some(role => ["chairman", "administrator", "deputy"].includes(role));
-  const canConfigureApplications = !identity?.me.emulation && roles.some(role => role === "chairman" || role === "administrator");
+  const canConfigureApplications = roles.some(role => role === "chairman" || role === "administrator");
   const settings = [
     ...(canEditAppearance ? [{ key: "/settings/appearance", label: cabinetSections["/settings/appearance"].label }] : []),
     ...(manager ? [{ key: "/registry-import", label: cabinetSections["/registry-import"].label }] : []),
-    ...(manager && !identity?.me.emulation ? [{ key: "/settings/requests", label: cabinetSections["/settings/requests"].label }] : []),
+    ...(manager ? [{ key: "/settings/requests", label: cabinetSections["/settings/requests"].label }] : []),
     ...(canConfigureApplications ? [{ key: "/settings/access-applications", label: cabinetSections["/settings/access-applications"].label }] : []),
-    // ADR-021: настройки ассистента — вне эмуляции (privileged).
-    ...(canSeeAssistantSettings(roles) && !identity?.me.emulation ? [{ key: "/settings/assistant", label: cabinetSections["/settings/assistant"].label }] : []),
+    ...(canSeeAssistantSettings(roles) ? [{ key: "/settings/assistant", label: cabinetSections["/settings/assistant"].label }] : []),
     ...(canSeeTemplates(roles) ? [
       { key: "/time-rules", label: cabinetSections["/time-rules"].label },
       { key: "/templates", label: cabinetSections["/templates"].label },
     ] : []),
-    ...(canUseEmulation(roles) || identity?.me.emulation ? [{ key: "/emulation", label: cabinetSections["/emulation"].label }] : []),
   ];
   const items = [
     { key: "/", label: <MenuLabel label={cabinetSections["/"].label} count={0} /> },
@@ -123,11 +87,11 @@ export function AppLayout() {
       ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
     { key: "/requests", label: <MenuLabel label={cabinetSections["/requests"].label} count={queue.requestsNew.length + queue.requestsAction.length} /> },
     ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label={cabinetSections["/tasks"].label} count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
-    ...(manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
+    ...(worksMenuVisible && manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
       { key: "/common-works", label: cabinetSections["/common-works"].label },
       { key: "/job-templates", label: cabinetSections["/job-templates"].label },
     ] }] : []),
-    { key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> },
+    ...(incidentsMenuVisible ? [{ key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> }] : []),
     { key: "/publications", label: cabinetSections["/publications"].label },
     { key: "/documents", label: cabinetSections["/documents"].label },
     { key: "/polls", label: cabinetSections["/polls"].label },
@@ -181,16 +145,11 @@ export function AppLayout() {
             Кабинет ОСИ
           </Typography.Title>
           <Space wrap style={{ maxWidth: "100%" }}>
-            {!narrow && identity?.me.emulation && <EmulationRoleSelect
-              key={identity.me.profile.id} profileId={identity.me.profile.id}
-              onSwitched={refreshIdentity} />}
             <ProfileMenu fullName={identity?.fullName} onLogout={() => logout()} />
           </Space>
         </Header>
-        {narrow && identity?.me.emulation && <div className="mobile-emulation-switch"><EmulationRoleSelect key={identity.me.profile.id} profileId={identity.me.profile.id} onSwitched={refreshIdentity} /></div>}
         <Content className="cabinet-content" style={{ width: "100%", padding: "24px 24px 48px" }}>
-          <EmulationBanner />
-          <Outlet key={location.pathname === "/emulation" ? "emulation" : identity?.me.profile.id} />
+          <Outlet key={identity?.me.profile.id} />
         </Content>
       </Layout>
     </Layout>

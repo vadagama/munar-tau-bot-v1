@@ -74,7 +74,9 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
     const r = resource.taskAccess;
     if (!r || r.isTest !== actor.person.isTest || actor.person.status !== "active") return deny("Задание недоступно");
     const inScope = (a: Actor["assignments"][number]) => r.buildingIds.length > 0 && r.buildingIds.every(id => a.scopeBuildingIds?.includes(id));
-    const manager = actor.assignments.some(a => a.role === "chairman" || (["administrator", "deputy"].includes(a.role) && inScope(a)));
+    const manager = r.buildingIds.length === 0 && resource.requestAccess?.buildingId === null
+      ? can(actor, "request.manage", resource).allow
+      : actor.assignments.some(a => a.role === "chairman" || (["administrator", "deputy"].includes(a.role) && inScope(a)));
     const executor = r.assigneeId === actor.person.id && actor.assignments.length > 0;
     if (action === "task.manage") return manager ? ALLOW : deny("Нет полномочий управления заданием");
     if (action === "task.execute") return executor ? ALLOW : deny("Нужно действующее назначение исполнителя");

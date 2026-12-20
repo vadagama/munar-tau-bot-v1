@@ -144,3 +144,10 @@ it.each(["ru", "kk"] as const)(
     );
   },
 );
+
+it("REG-11: ограничение подсказок применяется после сортировки номеров", () => {
+  const numbers = Array.from({ length: 35 }, (_, i) => String(i + 1)).sort();
+  const text = premiseHints(numbers.map(number => ({ id, number })), "ru", token);
+  expect([...text.matchAll(/>(\d+)<\/a>/g)].map(match => Number(match[1])))
+    .toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+});

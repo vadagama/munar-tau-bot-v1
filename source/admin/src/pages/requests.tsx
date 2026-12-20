@@ -15,7 +15,6 @@ import { REQUEST_ACTION_ICONS } from "./request-action-icons";
 import { ClarificationQuestionField } from "./clarification-question-field";
 import { RequestMilestones } from "./request-milestones";
 import { RequestResultReport } from "./request-result-report";
-import { DocumentObligationSummary } from "./document-obligation-summary";
 import { PageLayout } from "../components/page-layout";
 import { requestOverdue, requestOverdueDetails } from "./request-overdue";
 import { formatDateTime } from "../lib/format-date";
@@ -54,7 +53,7 @@ const ACTIONS: Record<string, string> = {
   ask_clarification: "Запросить уточнение",
   answer_clarification: "Ответить на уточнение",
   resolve_clarification: "Снять уточнение",
-  start_work: "Начать работу",
+  start_work: "Назначить исполнителя",
   hold: "Отложить",
   resume: "Возобновить",
   submit_result: "Итоговый ответ",
@@ -82,7 +81,7 @@ const STAFF: Record<string, string[]> = {
     "reject",
   ],
   need_clarification: ["resolve_clarification", "hold", "reject"],
-  in_work: ["ask_clarification", "submit_result", "hold", "reject"],
+  in_work: ["submit_result", "ask_clarification", "hold", "reject"],
   on_hold: ["resume", "reject"],
   awaiting_confirmation: ["admin_close", "withdraw_report"],
   rework: ["plan_rework", "ask_clarification", "hold", "reject"],
@@ -130,14 +129,14 @@ function RequestLocationFields({ form, buildings, premises, premisesLabel }: {
       <Select
         allowClear
         notFoundContent={buildingId ? "Нет доступных помещений в этом доме" : "Нет доступных помещений"}
-        options={availablePremises.map(premise => ({
+        options={sortBuildingOptions(availablePremises.map(premise => ({
           value: String(premise.id),
           label: formatPremisesAddress(
             buildingId ? undefined : premise.building_name ?? buildingNames.get(premise.building_id) ?? premise.building_code,
             premise.kind,
             premise.number,
           ),
-        }))}
+        })))}
       />
     </Form.Item>
   </>;
@@ -303,9 +302,22 @@ export function RequestsPage() {
   const manage = card?.can_manage === true;
   const conversation = useRequestConversation(card, refresh, saving, identity?.me.person.id);
   usePageRefresh(() => card && !cardEditing ? refresh(rows.length) : load(undefined, rows.length), !busy && !saving && !conversation.busy);
+  const showAssignmentPlaceHint = action === "start_work" && !card?.building_id && !!String(card?.location_text ?? "").trim();
+  function openPlaceEditor() {
+    if (!card) return;
+    setError(null);
+    placeForm.resetFields();
+    placeForm.setFieldsValue({
+      ...card,
+      reason: "",
+      assigned_admin_person_id: card.assigned_admin_person_id ?? identity?.me.person.id,
+    });
+    setPlaceEdit(true);
+  }
+
   const perform = async (directAction?: "start_review") => {
     const nextAction = directAction ?? action;
-    if (!card || !nextAction || saving || conversation.busy || (directAction && cardEditing)) return;
+    if (!card || !nextAction || saving || placeEdit || conversation.busy || (directAction && cardEditing)) return;
     try {
       const { selected_task_report_id, ...values } = directAction ? {} : await actionForm.validateFields();
       setSaving(true);
@@ -386,7 +398,6 @@ export function RequestsPage() {
   const relatedTasks = (card?.tasks as RelatedTask[] | undefined) ?? [];
   const openTasks = relatedTasks.filter(task => task.state !== "accepted_admin" && task.state !== "canceled");
   const guidance = card ? requestGuidance(card, manage, own) : null;
-  const canCheckTasks = manage && stateName === "in_work" && relatedTasks.length > 0 && !guidance?.primary;
   const actions = [
     ...(manage ? STAFF[stateName] ?? [] : []),
     ...(own
@@ -577,8 +588,7 @@ export function RequestsPage() {
             <ProcessOverview guidance={guidance} state={REQUEST_STATES[stateName]} showWaitingFor={false}
               due={["closed", "canceled", "rejected", "awaiting_confirmation"].includes(stateName) ? undefined : !card.first_response_at ? card.first_response_due_at : card.due_at} dueLabel={!card.first_response_at ? "Первый ответ до" : "Выполнение до"}>
               <section className="request-process-actions" aria-label="Действия по процессу">
-                <ProcessActions primary={canCheckTasks ? "check_tasks" : guidance.primary}>
-                  {canCheckTasks && <Button key="check_tasks" href="#request-tasks">Проверить связанные задания</Button>}
+                <ProcessActions primary={guidance.primary}>
                   {[...new Set(actions)].map((a) => (
                     <Button
                       key={a}
@@ -616,16 +626,7 @@ export function RequestsPage() {
                 {manage && (
                   <Space wrap>
                     <Button
-                      onClick={() => {
-                        placeForm.resetFields();
-                        placeForm.setFieldsValue({
-                          ...card,
-                          reason: "",
-                          assigned_admin_person_id: card.assigned_admin_person_id ??
-                            identity?.me.person.id,
-                        });
-                        setPlaceEdit(true);
-                      }}
+                      onClick={openPlaceEditor}
                     >
                       Исправить место
                     </Button>
@@ -739,10 +740,9 @@ export function RequestsPage() {
                     ))}
                   </Space>
                 )}
-              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} />
+              <RequestMilestones request={card} tasks={manage ? relatedTasks : []} manage={manage} onReviewSaved={refresh} />
             </RequestInformation>
 
-            {staff && <DocumentObligationSummary kind="request" id={String(card.id)} />}
             {!cardEditing && conversation.section}
             {manage && ((card.delivery_failures as Row[] | undefined)?.length ?? 0) > 0 && (
               <Button danger href="/notifications/failures">Открыть журнал доставки</Button>
@@ -756,7 +756,7 @@ export function RequestsPage() {
 
         title="Исправить место обращения"
         open={placeEdit}
-        onCancel={() => setPlaceEdit(false)}
+        onCancel={() => { setError(null); setPlaceEdit(false); }}
         busy={saving}
         okText="Сохранить с историей"
         onOk={async () => {
@@ -913,13 +913,20 @@ export function RequestsPage() {
         error={error}
 
         title={action ? ACTIONS[action] : "Действие"}
-        open={!!action}
+        open={!!action && !placeEdit}
         onCancel={() => setAction(null)}
         onOk={() => void perform()}
         busy={saving}
         okText={action ? ACTIONS[action] : "Подтвердить"}
         okIcon={action ? REQUEST_ACTION_ICONS[action] : undefined}
       >
+        {showAssignmentPlaceHint && (
+          <Alert type="info" showIcon message="Место указано текстом"
+            description={<Space direction="vertical">
+              <span>Если обращение относится к конкретному дому, его можно выбрать в реестре.</span>
+              <Button onClick={openPlaceEditor}>Исправить место</Button>
+            </Space>} />
+        )}
         <Form form={actionForm} layout="vertical">
           {!["confirm_result", "start_review", "submit", "ask_clarification", "start_work", "submit_result"].includes(
             action ?? "",

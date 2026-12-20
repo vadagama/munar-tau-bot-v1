@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { requestResultSnapshot, selectResultReport } from "./results.ts";
 import type { DbExecutor } from "../../db/client.ts";
+import type { RequestRow } from "../requests/access.ts";
 import type { Actor } from "../../pdp/types.ts";
 
 const manager: Actor = {
@@ -14,7 +15,10 @@ const manager: Actor = {
 };
 
 it("выбор отчёта необязателен; проверяются принадлежность, принятие и область", async () => {
-  const request = { id: "request", building_id: "building" };
+  const request: RequestRow = {
+    id: "request", building_id: "building", premises_id: null, author_person_id: "resident",
+    state: "in_work", is_test: false, version: 1, kind: "request", complaint_subject_person_id: null, confirmation_version: 0,
+  };
   let queries = 0;
   const exec: DbExecutor = { async query<T>(sql: string, params?: unknown[]) {
     queries++;
@@ -27,6 +31,9 @@ it("выбор отчёта необязателен; проверяются п�
   await expect(selectResultReport(exec, manager, request, undefined)).resolves.toBeUndefined();
   expect(queries).toBe(0);
   await expect(selectResultReport(exec, manager, request, "report")).resolves.toBe("report");
+  await expect(selectResultReport(exec, manager, { ...request, building_id: null }, "report")).resolves.toBe("report");
+  await expect(selectResultReport(exec, manager, { ...request, building_id: null, complaint_route: "chairman" }, "report"))
+    .rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   await expect(selectResultReport(exec, manager, request, "other-report")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   await expect(selectResultReport(exec, manager, { ...request, building_id: "other" }, "report"))
     .rejects.toMatchObject({ code: "VALIDATION_FAILED" });
@@ -64,13 +71,13 @@ it("передача ответа не пропускает обязательн
   await expect(requestResultSnapshot(exec, "request", true, true)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 });
 
-it("вопрос без заданий всё равно требует готового документального обязательства", async () => {
+it("вопрос без заданий завершается при старом незакрытом обязательстве", async () => {
   const exec: DbExecutor = { async query<T>(sql: string) {
     if (sql.includes("for update of o")) return [{ id: "obligation", kind: "act", document_id: null }] as T[];
     if (sql.includes("from task t")) throw new Error("Вопрос не требует заданий");
     return [];
   } };
-  await expect(requestResultSnapshot(exec, "request", false)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  await expect(requestResultSnapshot(exec, "request", false)).resolves.toMatchObject({ document_versions: [] });
 });
 
 it("пустой комплект вопроса не требует отчёта исполнителя", async () => {

@@ -584,14 +584,13 @@ it.each(["", "  Нужно выполнить  "])("скрывает пусты�
  const card = { ...task, instruction, reports: [], state: "in_progress" };
  vi.mocked(apiFetch).mockImplementation(async path => {
    if (path === "/v1/tasks") return { items: [card] };
-   if (path === "/v1/documents/obligations?task_id=t") return { items: [] };
    return card;
  });
  render(<MemoryRouter><TasksPage /></MemoryRouter>);
  fireEvent.click(await screen.findByRole("button", { name: "ЗД-1" }));
  const dialog = within(await screen.findByRole("dialog"));
  await waitFor(() => {
-   expect(apiFetch).toHaveBeenCalledWith("/v1/documents/obligations?task_id=t");
+   expect(apiFetch).not.toHaveBeenCalledWith("/v1/documents/obligations?task_id=t");
    expect(dialog.queryByLabelText("Загрузка комплекта документов")).not.toBeInTheDocument();
  });
  for (const name of ["Инструкция", "Комплект документов", "Отчёты"]) {
@@ -600,20 +599,6 @@ it.each(["", "  Нужно выполнить  "])("скрывает пусты�
  expect(dialog.getByRole("button", { name: "Отправить отчёт" })).toBeInTheDocument();
 });
 
-it("показывает предупреждение, если для приёмки требуется акт без обязательства", async () => {
- const card = { ...task, document_required: true };
- vi.mocked(apiFetch).mockImplementation(async path => {
-   if (path === "/v1/tasks") return { items: [card] };
-   if (path === "/v1/documents/obligations?task_id=t") return { items: [] };
-   return card;
- });
- render(<MemoryRouter><TasksPage /></MemoryRouter>);
- fireEvent.click(await screen.findByRole("button", { name: "ЗД-1" }));
- const documents = within(await screen.findByRole("region", { name: "Комплект документов" }));
- expect(documents.getByText(/Приёмка заблокирована/)).toBeInTheDocument();
- expect(documents.getByRole("link", { name: "Перейти к документам и обязанностям" })).toHaveAttribute("href", "/documents");
- expect(screen.getByRole("region", { name: "Информация о задании" })).toHaveTextContent("Проверить герметичность");
-});
 
 it("выполняемое задание можно приостановить, указав причину и следующее действие одним текстом", async () => {
  const card = { ...task, state: "in_progress", can_manage: true };
@@ -762,8 +747,8 @@ it("показывает обращение и события задания с 
  const timeline = within(info.getByRole("region", { name: "Хронология задания" }));
  await timeline.findByRole("heading", { name: "Обращение сформировано" });
  expect(timeline.getAllByRole("heading", { level: 5 }).map(item => item.textContent)).toEqual([
-   "Обращение сформировано", "Задание сформировано", "Отчёт сформирован · версия 1", "Задание отправлено на доработку · версия 1",
-   "Отчёт сформирован · версия 2", "Отчёт принят · версия 2",
+   "Отчёт принят · версия 2", "Отчёт сформирован · версия 2", "Задание отправлено на доработку · версия 1",
+   "Отчёт сформирован · версия 1", "Задание сформировано", "Обращение сформировано",
  ]);
  const event = (name: string) => timeline.getByRole("heading", { name }).closest("li")!;
  const initial = event("Обращение сформировано");
@@ -780,8 +765,8 @@ it("показывает обращение и события задания с 
  const started = timeline.getByText(/Выполняется$/, { selector: "li" });
  expect(started).toHaveTextContent("07.12.2026, 00:45 — Выполняется");
  expect(started.querySelector("h5")).toBeNull();
- expect(rework.compareDocumentPosition(started) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- expect(started.compareDocumentPosition(event("Отчёт сформирован · версия 2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(started.compareDocumentPosition(rework) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(event("Отчёт сформирован · версия 2").compareDocumentPosition(started) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(event("Отчёт сформирован · версия 2")).toHaveTextContent("Исправленный результат");
  const acceptance = event("Отчёт принят · версия 2");
  expect(acceptance).toHaveTextContent("Председатель: Отчёт принят · версия 2");
@@ -817,7 +802,8 @@ it("показывает переписку после хронологии и �
  expect(within(thread).queryByText("Вопрос по работе")).not.toBeInTheDocument();
  fireEvent.change(within(thread).getByLabelText("Текст сообщения"), { target: { value: "Проверили материалы" } });
  fireEvent.click(within(thread).getByRole("button", { name: "Отправить" }));
- expect(await within(thread).findByText("Проверили материалы")).toBeVisible();
+ const latest = await within(thread).findByText("Проверили материалы");
+ expect(within(thread).getAllByRole("listitem")[0]).toContainElement(latest);
  expect(apiFetch).toHaveBeenCalledWith("/v1/requests/request/messages", expect.objectContaining({
    method: "POST", body: { text: "Проверили материалы", channel: "internal", attachments: [] },
  }));
@@ -893,4 +879,62 @@ it("карточка-страница задания восстанавлива�
   fireEvent.click(screen.getByRole("button", { name: "Назад в истории" }));
   expect(await screen.findByRole("button", { name: "К списку" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("создаёт задание по инструкции и скрывает дополнительные поля", async () => {
+  roleHarness.roles = ["chairman"];
+  let resolveAssignees!: (value: { items: { id: string; full_name: string }[] }) => void;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/requests") {
+      return { items: [{ id: "r", number: "ОБ-12", description: "Протечка", state: "new", can_manage: true }] };
+    }
+    if (path === "/v1/requests/r/task-assignees") return new Promise(resolve => { resolveAssignees = resolve; });
+    if (path === "/v1/tasks" && options?.method === "POST") return task;
+    if (path === "/v1/tasks/t") return task;
+    return { items: [] };
+  });
+  render(<MemoryRouter><TasksPage /></MemoryRouter>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Создать задание" }));
+  const form = within(await screen.findByRole("dialog", { name: "Новое задание" }));
+  for (const hidden of [
+    "Объём работы",
+    "Доказательства по чек-листу",
+    "Добавить доказательство",
+    "Перед началом согласовать доступ",
+    "Для результата требуется акт",
+    "Обязательно для результата обращения",
+  ]) {
+    expect(form.queryByText(hidden, { exact: true })).not.toBeInTheDocument();
+  }
+
+  const assignee = form.getByRole("combobox", { name: "Исполнитель" });
+  expect(form.getByText("Сначала выберите обращение или общую работу")).toBeInTheDocument();
+  expect(assignee).toBeDisabled();
+  expect(apiFetch).not.toHaveBeenCalledWith(expect.stringMatching(/task-assignees$/));
+
+  fireEvent.mouseDown(form.getByRole("combobox", { name: "Обращение" }));
+  fireEvent.click(await screen.findByText("ОБ-12 — Протечка"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/requests/r/task-assignees"));
+  expect(assignee).toBeDisabled();
+  expect(form.queryByText("Нет подходящих действующих сотрудников")).not.toBeInTheDocument();
+  await act(async () => resolveAssignees({ items: [{ id: "worker", full_name: "Ирина Краснова" }] }));
+  expect(assignee).toBeEnabled();
+  fireEvent.mouseDown(assignee);
+  fireEvent.click(await screen.findByText("Ирина Краснова"));
+  fireEvent.change(form.getByLabelText("Инструкция"), { target: { value: "  Проверить стояк\nОсмотреть соединения" } });
+  fireEvent.click(form.getByRole("button", { name: "2 часа" }));
+  fireEvent.click(form.getByRole("button", { name: /^Создать$/ }));
+
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/tasks", expect.objectContaining({
+    method: "POST",
+    body: {
+      request_id: "r",
+      assignee_person_id: "worker",
+      title: "Проверить стояк",
+      instruction: "  Проверить стояк\nОсмотреть соединения",
+      due_at: expect.any(String),
+      is_required: true,
+    },
+  })));
 });

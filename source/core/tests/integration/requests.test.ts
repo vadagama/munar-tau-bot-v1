@@ -1,5 +1,3 @@
-import { startEmulation } from "../../src/domains/emulation/service.ts";
-import { SqlEmulationRepo } from "../../src/domains/emulation/repo.ts";
 import { expect, it } from "vitest";
 import { describeWithDb } from "./with-db.ts";
 import { SEED } from "./helpers.ts";
@@ -500,38 +498,8 @@ describeWithDb("VS-3 REQ/SHR/MSG/RAT/FIL", (getDb) => {
       payload: { confirmation_version: row.confirmation_version },
     })).toMatchObject({ state: "closed" });
   });
-  it("бот и эмуляция: черновик → отправка → статус через общий сервис", async () => {
-    const { deps, author } = await setup(getDb());
-    const repo = new SqlAdminRepo();
-    const [realProfile] = await getDb().query<{ id: string }>(
-      "select id from profile where person_id=$1",
-      [SEED.techAdminPersonId],
-    );
-    const real = await buildActorForProfile(
-      repo,
-      getDb(),
-      (await repo.getProfile(getDb(), realProfile!.id))!,
-      new Date(),
-    );
-    const session = await startEmulation(
-      {
-        tx: getDb(),
-        admin: repo,
-        audit: deps.audit,
-        emulation: new SqlEmulationRepo(),
-      },
-      real,
-      { emulatedProfileId: author.profile.id },
-      new Date(),
-    );
-    const actor = {
-      ...author,
-      emulation: {
-        sessionId: session.id,
-        realPersonId: real.person.id,
-        realProfileId: real.profile.id,
-      },
-    };
+  it("бот: черновик → отправка → статус через общий сервис", async () => {
+    const { deps, author: actor } = await setup(getDb());
     await requestStep(deps, "-2", "/newrequest", actor);
     await requestStep(deps, "-2", "1", actor);
     expect(await requestStep(deps, "-2", "Проблема у двери", actor)).toContain(
@@ -547,8 +515,8 @@ describeWithDb("VS-3 REQ/SHR/MSG/RAT/FIL", (getDb) => {
     expect(reply).toMatch(/З-\d\d-\d{5}/);
     expect(
       await getDb().query(
-        "select id from audit_log where emulation_session_id=$1 and action='request.submitted'",
-        [session.id],
+        "select id from audit_log where actor_person_id=$1 and action='request.submitted'",
+        [actor.person.id],
       ),
     ).toHaveLength(1);
     expect(

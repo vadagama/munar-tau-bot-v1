@@ -1,129 +1,86 @@
 # Документация Мунар Тау
 
-## Процессы простыми словами
+Индекс документации системы ОСИ ЖК «Мунар Тау». Основные правила и доменные контексты — в [AGENTS.md](../AGENTS.md), запуск и проверки — в [MANUAL.md](../MANUAL.md).
 
-- [Как работает ОСИ: процессы в схемах](process-guide.md) — наглядный путеводитель для жителей и сотрудников: участники, этапы, результаты, исключения и границы реализации.
-- [Флоу процессов](flows/README.md) — краткие схемы каждого процесса со ссылками на спецификации, требования и ADR.
+## Основные документы
 
-## Требования
+- [Требования к системе (v2.0)](requirements.md) — согласованные сценарии с ID (REG, REQ, WRK, PAY, TIM, AUTH, …) и приёмка.
+- [HLD: высокоуровневая архитектура](hld/README.md) — границы компонентов, модель данных и доступа, потоки, безопасность, эксплуатация.
 
-- [Спецификация требований v1.1](requirements-v1.md) — согласованные сценарии, роли, пилот, декларативные регламенты, приёмка и открытые вопросы.
+## Руководства
 
-- [Модель процессов обращений, заданий и общих аварий](request-lifecycle.md) — состояния, переходы, права, сроки и критерии проверки.
+- [Как работает ОСИ: процессы в схемах](guides/process-guide.md) — обзор процессов простыми словами и в схемах.
+- [Матрица прав](guides/access-matrix.md) — модель доступа: роль, область домов, связь с помещением, аудитория данных.
+- [Настройка Telegram OIDC](guides/setup-telegram-oidc.md) — BotFather, провайдер `custom:telegram` в Supabase, привязка профиля и проверка входа (ADR-001).
+- [Проектные исключения платформы](guides/agent-policy.md).
+- [Доменные инварианты и заметки](guides/domain-invariants.md) — подробные правила по доменам, вынесенные из `AGENTS.md`; читать перед изменением соответствующего домена.
 
-## Подготовка архитектуры
+## Архитектурные решения (ADR)
 
-- [Матрица прав](access-matrix.md) — проект по согласованным требованиям, ограничения и вопросы для утверждения.
-- [Вопросы для перехода к архитектуре](architecture-questions.md) — зависимости, приоритеты и порядок обсуждения открытых вопросов.
+- [ADR-001. Вход сотрудников через Telegram и Supabase Auth](decisions/001-telegram-auth.md)
+- [ADR-002. Статическая админка на Cloudflare Pages](decisions/002-admin-cloudflare-pages.md)
+- [ADR-003. TypeScript, Edge Functions и разделение сред](decisions/003-edge-functions-and-environments.md)
+- [ADR-004. Начальная регистрация, временный импорт и идентичность VS-2](decisions/004-vs2-registration-bootstrap.md)
+- [ADR-005. Регион API рядом с облачной БД](decisions/005-api-region-near-database.md)
+- [ADR-006. Обращения, закрытые вложения и граница VS-3](decisions/006-vs3-request-files-and-boundaries.md)
+- [ADR-007. Отдельный статический лендинг жителей](decisions/007-resident-landing.md)
+- [ADR-008. Адресные обновления инцидента и выбранные медиа публикаций](decisions/008-vs7-audience-and-publication-media.md)
+- [ADR-009. Два Telegram-бота — жители и сотрудники ОСИ](decisions/009-two-telegram-bots.md)
+- [ADR-010. Шаблоны сообщений Telegram-ботов](decisions/010-bot-message-templates.md)
+- [ADR-011. Целые сообщения бота и кнопки по сценариям](decisions/011-bot-message-scenarios.md)
+- [ADR-012. Действия внутри единственной шторки карточки](decisions/012-card-drawer-actions.md)
+- [ADR-013. Исполнителем задания может быть любой сотрудник ОСИ](decisions/013-task-assignee-any-staff.md)
+- [ADR-014. Управление сотрудниками перечнем ролей и наследование полномочий](decisions/014-staff-role-management.md)
+- [ADR-015. Анкета-минимум и обращения без привязки помещения](decisions/015-registration-lite.md)
+- [ADR-016. Единая анкета аккаунта, проверяемые исправления и прекращение доступа](decisions/016-registration-management.md)
+- [ADR-017. Контекст ботов и служебная работа с обращениями](decisions/017-staff-bot-request-interaction.md)
+- [ADR-018. Документы, участие жителей и отчётность VS-8](decisions/018-vs8-documents-participation-reports.md)
+- [ADR-019. История аудитории и порядок блокировок опросов](decisions/019-audience-history-serialization.md)
+- [ADR-020. Приглашение = регистрация, привязка жильца — отдельное действие](decisions/020-invite-binding.md)
+- [ADR-021. AI-ассистент кабинета на Cloudflare Worker и Durable Objects](decisions/021-ai-assistant-cloudflare-worker.md)
+- [ADR-022. Клиенты жителя и сотрудника](decisions/022-local-client-apps.md)
+- [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md)
+- [ADR-024. Хранение и обработка заявок на доступ](decisions/024-access-applications.md)
+- [ADR-025. Cloudflare R2 для файлов демонстрационного стенда](decisions/025-r2-attachments.md)
+- [ADR-026. Сеанс жителя в Telegram Mini App](decisions/026-resident-mini-app-session.md)
+- [ADR-027. Кабинет сотрудника и сеанс Telegram Mini App](decisions/027-worker-mini-app-session.md)
+- [ADR-028. Главная кабинета — серверные очереди и аналитика](decisions/028-home-dashboard.md)
 
-## Архитектура
+## Спецификации
 
-- [ADR-018: документы, участие жителей и отчётность VS-8](decisions/018-vs8-documents-participation-reports.md).
-- [ADR-019: история аудитории и порядок блокировок опросов](decisions/019-audience-history-serialization.md).
-- [ADR-020: приглашение = регистрация, привязка жильца — отдельное действие](decisions/020-invite-binding.md) — REG-03/13: ссылка только регистрирует жильца, собственник привязывает его через /bind.
-- [ADR-021: AI-ассистент на Cloudflare Worker и Durable Objects (Pi Durable)](decisions/021-ai-assistant-cloudflare-worker.md) — черновик, на ревью: рантайм агента вне Edge Functions, данные только через /v1 с JWT пользователя; пилот — read-only на вымышленных данных, реальные данные — после ИБ-анализа и отдельного ADR.
-- [Идея: скилл «операции с данными ОСИ» для IDE-агентов](ideas/agent-skill.md) — Zed/Codex для председателя и техадмина, те же границы, что ADR-021: только /v1 с JWT пользователя, allow-list и подтверждение записей; чтение и запись сразу, направление согласовано 25.10.2026, реализация после дополнения ADR-021.
+### Клиентские приложения
 
-- [VS-8: карта возможностей и спецификации](../VS8-CAPABILITY-MAP.md) — границы
-  согласованы 23.10.2026; спецификации документов, финансовых публикаций,
-  опросов, инициатив и отчётности согласованы сообщением «Делай»; все пять контуров подготовлены в ветке `codex/vs-8`, приёмка и выпуск не выполнены.
-  [Технический план](../tasks/plan-vs-8.md) и [реестр задач](../tasks/todo-vs-8.md)
-  согласованы сообщением «Дальше»; [ход реализации и проверки](vs8-acceptance.md).
+- [SPEC-0001. Первый локальный срез](specs/SPEC-0001-local-clients/requirements.md) — [устройство](specs/SPEC-0001-local-clients/design.md), [план](specs/SPEC-0001-local-clients/plan.md), [приёмка](specs/SPEC-0001-local-clients/tasks.md), [проверки](specs/SPEC-0001-local-clients/verification.md), [ревью](specs/SPEC-0001-local-clients/review.md).
+- [SPEC-0002. Функциональное соответствие APK боту жителя](specs/SPEC-0002-resident-apk-parity/capability-map.md) — [требования: регистрация и профиль в APK](specs/SPEC-0002-resident-apk-parity/requirements.md).
+- [SPEC-0003. Кабинет жителя в браузере и Telegram](specs/SPEC-0003-resident-web-telegram/requirements.md) — [карта выпуска](specs/SPEC-0003-resident-web-telegram/capability-map.md), [техническое решение](specs/SPEC-0003-resident-web-telegram/design.md), [план](specs/SPEC-0003-resident-web-telegram/plan.md), [задачи](specs/SPEC-0003-resident-web-telegram/tasks.md).
+- [SPEC-0004. Сообщения бота жителя](specs/SPEC-0004-resident-bot-messages/capability-map.md) — [требования](specs/SPEC-0004-resident-bot-messages/requirements.md), [проверка](specs/SPEC-0004-resident-bot-messages/verification.md).
+- [SPEC-0005. Кабинет сотрудника в Telegram](specs/SPEC-0005-worker-web-telegram/capability-map.md) — [требования](specs/SPEC-0005-worker-web-telegram/requirements.md), [проверка](specs/SPEC-0005-worker-web-telegram/verification.md).
 
-- [HLD: высокоуровневая архитектура](hld.md) — границы компонентов, модель данных и доступа, потоки файлов и событий, стратегия согласованности, безопасность, эксплуатация и декомпозиция на срезы; согласован 16.10.2026.
+### Функции и модули
 
-- [Оценка архитектуры и техдолг, 25.10.2026](25-10-26-techdept.md) — health score по 8 измерениям, находки P1–P3 с `file:line`, quick wins и роадмап оздоровления; вердикт ревью — Approved with comments.
+- [SPEC. Обращения сотрудников в Telegram-боте](specs/SPEC-0010-staff-bot-requests/requirements.md)
+- [SPEC. registration-lite](specs/SPEC-0008-registration-lite/requirements.md)
+- [SPEC. request-flow](specs/SPEC-0009-request-flow/requirements.md)
+- [SPEC. Заявки на проезд и доступ](specs/SPEC-0018-access-applications/requirements.md)
+- [Целые сообщения и сценарии бота](specs/SPEC-0007-bot-message-scenarios/requirements.md)
+- [Раздел «Шаблоны»](specs/SPEC-0006-bot-message-templates/requirements.md) · [намерение](intent/bot-message-templates.md)
 
-- [Инфраструктура продакшена: пилот на Cloudflare → SmartCloud IaaS + S3](production-infrastructure-smartcloud.md) — проект: сравнение S3-хранилищ Казахстана, конфигурация IaaS и S3 под ЖК на 600 квартир, схема копий по OPS-03, вопросы к провайдеру и порядок внедрения; цены проверены 25.10.2026, ожидает КП SmartCloud и оформления ADR.
+### VS-8: документы, публикации, опросы, инициативы, отчётность
 
-## Детальный дизайн (LLD)
+- [Карта возможностей VS-8](specs/SPEC-0011-vs8/capability-map.md) · [общие соглашения](specs/SPEC-0011-vs8/requirements.md)
+- [documents](specs/SPEC-0012-documents/requirements.md)
+- [financial-publications](specs/SPEC-0013-financial-publications/requirements.md)
+- [polls](specs/SPEC-0014-polls/requirements.md)
+- [initiatives](specs/SPEC-0015-initiatives/requirements.md)
+- [reports](specs/SPEC-0016-reports/requirements.md)
+- [Приглашение и привязка жильца](specs/SPEC-0017-invite-binding/requirements.md)
 
-- [LLD: индекс](lld/README.md) — комплект детального дизайна в рамках ADR-003; согласован к реализации 16.10.2026 (протокол допущений — в индексе).
-- [Модули](lld/01-modules.md) — структура репозитория, функции-входы, ядро, PDP, FSM, бот-сценарии, админка.
-- [Модель данных](lld/02-data-model.md) — схема PostgreSQL, ключи, ограничения, RLS, Storage, TIM-реестр.
-- [API и контракты](lld/03-api.md) — REST `/v1`, эндпоинты по группам, контракты ключевых операций, webhook бота, события outbox.
-- [Фоновые задачи](lld/04-background-tasks.md) — расписание, очередь, движок TIM, уведомления, повторы.
-- [План реализации](lld/05-implementation-plan.md) — срезы VS-0–VS-9, критерии, гейты, риски.
+## Инициативы и идеи
 
-## Принятые архитектурные решения
+- [INIT-0001. Клиенты жителя и сотрудника](initiatives/INIT-0001-local-clients.md)
+- [INIT-0002. Скилл «операции с данными ОСИ» для IDE-агентов](initiatives/INIT-0002-agent-skill.md)
+- [INIT-0003. AI-ассистент кабинета на Pi Durable](initiatives/INIT-0003-ai-assistant.md)
+- [INIT-0004. Munar Tau User AI Bot — оценка и концепция](initiatives/INIT-0004-munar-tau-user-ai-bot.md)
+- [INIT-0005. Инфраструктура продакшена: пилот Cloudflare → SmartCloud IaaS + S3](initiatives/INIT-0005-production-infrastructure-smartcloud.md)
+- [INIT-0006. Регистрация с уточнением помещения и новый сценарий обращения](initiatives/INIT-0006-registration-and-request-flow.md)
 
-- [ADR-029. Кабинет сотрудника и сеанс Telegram Mini App](decisions/029-worker-mini-app-session.md). [SPEC-0005](specs/SPEC-0005-worker-web-telegram/capability-map.md).
-- [ADR-028. Cloudflare R2 для файлов демонстрационного стенда](decisions/028-r2-attachments.md).
-
-- [ADR-001: вход сотрудников через Telegram и Supabase Auth](decisions/001-telegram-auth.md).
-- [ADR-002: React + Refine Core + Ant Design, Vite и Cloudflare Pages](decisions/002-admin-cloudflare-pages.md).
-
-ADR фиксируют решения об аутентификации и размещении админки, принятые 2026-10-16. Развёртывание кабинета на Cloudflare Pages выполнено 2026-10-16 ([ADR-002](decisions/002-admin-cloudflare-pages.md)). Вход через Telegram OIDC ещё не настроен — [инструкция по настройке](setup-telegram-oidc.md). Требования собраны в отдельной спецификации; открытые вопросы требуют дальнейшего согласования.
-
-- [ADR-003: TypeScript, Edge Functions и разделение сред](decisions/003-edge-functions-and-environments.md) — облачный прототип с вымышленными данными, рабочая система в Казахстане; пересмотр обязательного отдельного фонового процесса.
-
-- [ADR-004: начальная регистрация, импорт и идентичность VS-2](decisions/004-vs2-registration-bootstrap.md)
-
-## Настройка среды
-
-- [Настройка Telegram OIDC](setup-telegram-oidc.md) — BotFather, провайдер `custom:telegram` в Supabase, привязка профиля и проверка входа (ADR-001).
-
-
-- [Приёмка VS-2 и команды бота](vs2-acceptance.md)
-
-- [ADR-005: регион API рядом с облачной БД](decisions/005-api-region-near-database.md) — настройка маршрутизации и измерения задержки.
-
-- [ADR-006: обращения, вложения и граница VS-3](decisions/006-vs3-request-files-and-boundaries.md)
-- [Приёмка VS-3 и команды бота](vs3-acceptance.md)
-
-- [Состояние реализации и приёмка VS-5](vs5-acceptance.md) — независимый TIM/NTF и незавершённая интеграция с VS-4.
-- [Промежуточная проверка VS-4](vs4-acceptance.md)
-
-- [ADR-008: аудитория аварии и выбранные медиа публикации](decisions/008-vs7-audience-and-publication-media.md)
-- [Реализация и проверки VS-7](vs7-acceptance.md) — SQL/сквозная и нагрузочная приёмка отложены.
-- [ADR-007: отдельный статический лендинг жителей](decisions/007-resident-landing.md) — публичная страница и независимый Cloudflare Pages.
-- [Лендинг: сборка и публикация](../source/landing/README.md).
-- [ADR-009: два Telegram-бота — жители и сотрудники ОСИ](decisions/009-two-telegram-bots.md) — разделение канала доставки без изменения бизнес-правил.
-
-- [ADR-010: шаблоны сообщений ботов](decisions/010-bot-message-templates.md) — каталог, версии и отложенный рендер.
-- [Приёмка шаблонов сообщений](bot-message-templates-acceptance.md).
-
-- [ADR-011: целые сообщения и кнопки по сценариям](decisions/011-bot-message-scenarios.md).
-- [Приёмка каталога целых сообщений](bot-message-scenarios-acceptance.md).
-
-- [ADR-012: действия внутри единственной шторки карточки](decisions/012-card-drawer-actions.md).
-- [Приёмка действий в шторках](card-drawer-actions-acceptance.md).
-
-- [ADR-013: исполнителем задания может быть любой сотрудник ОСИ](decisions/013-task-assignee-any-staff.md) — назначение конкретного задания независимо от роли и домов, общий PDP и проверка кандидатов (ROL-02e).
-
-- [ADR-014: управление сотрудниками и наследование ролей](decisions/014-staff-role-management.md) — перечень ролей, временная область всего ОСИ и личные уведомления Telegram (ROL-02f).
-
-- [ADR-015: анкета-минимум и обращения без привязки помещения](decisions/015-registration-lite.md) — регистрация без дома/помещения/роли, адресные обращения в общую очередь, файловый диалог и дом текстом (REG-01/02, REQ-02/03).
-
-- [Приёмка управления сотрудниками](staff-management-acceptance.md) — реализация ROL-02f, проверки и границы прогона.
-
-- [ADR-016: единая анкета, исправления и прекращение доступа](decisions/016-registration-management.md)
-
-## Предложения по интерфейсу
-
-- [Обращения сотрудников в боте](specs/SPEC-staff-bot-requests.md) — спецификация согласована 21.10.2026: очереди, карточка, действия и задания, общее кнопочное управление обоих ботов. [Технический план](../tasks/plan-staff-bot-requests.md) и [задачи](../tasks/todo-staff-bot-requests.md) согласованы, реализация — PR #66; [приёмка и выпуск](staff-bot-requests-acceptance.md).
-- [ADR-017: контекст ботов и служебная работа с обращениями](decisions/017-staff-bot-request-interaction.md) — принято: изоляция диалогов, персональные отметки чтения и аудитория файлов.
-
-- [UI/UX бота жителя: сообщения, формы и кнопки](resident-bot-ui-ux-review.md) — аудит каталога и проект для анализа и корректировки, 18.10.2026; изменения поведения ещё не реализованы.
-
-- [ADR-021: Главная кабинета — серверные очереди и аналитика](decisions/021-home-dashboard.md).
-- [Проверка новой главной кабинета](home-dashboard-acceptance.md).
-
-## Модернизация клиентских приложений
-
-[Карта приложений жителя и сотрудника](../CLIENTS-CAPABILITY-MAP.md) и [обследование исходной реализации](hld/modernization-assessment.md).
-
-[ADR-022. Клиенты жителя и сотрудника](decisions/022-local-client-apps.md)
-- [ADR-023. Общий UI жителя и сотрудника на shadcn/ui](decisions/023-shadcn-ui.md).
-- [ADR-024. Регистрация жителя до появления профиля](decisions/024-resident-registration-session.md).
-- [ADR-025. Привязка профиля по числовому Telegram ID](decisions/025-telegram-oidc-profile-id.md).
-- [ADR-026. Хранение и обработка заявок на доступ](decisions/026-access-applications.md).
-- [ADR-027. Кабинет жителя в браузере и Telegram](decisions/027-resident-web-telegram.md). [SPEC-0003](specs/SPEC-0003-resident-web-telegram/requirements.md).
-- [Сообщения бота жителя · SPEC-0004](specs/SPEC-0004-resident-bot-messages/capability-map.md) — согласованная карта и проекты требований к оформлению, личным уведомлениям, оповещениям по домам и опросам.
-- [Приёмка заявок на проезд и пропуска](access-applications-acceptance.md).
-
-[Локальный запуск](../MANUAL.md) · [Инициатива](initiatives/INIT-0001-local-clients.md) · [Приёмка первого среза](specs/SPEC-0001-local-clients/tasks.md)
-
-## Правила разработки
-
-- [Проектные исключения платформы](agent-policy.md) — стек, документы, проверки и модели, отклоняющиеся от Go Product Platform.

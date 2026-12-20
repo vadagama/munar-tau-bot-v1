@@ -120,7 +120,7 @@ function harness(
       }
       if (sql.startsWith("select * from premises where id=$1")) {
         return Promise.resolve([
-          { id: "p1", is_test: false, building_id: "b1" },
+          { id: "p1", is_test: false, building_id: "b1", status: "active" },
         ] as T[]);
       }
       if (
@@ -1172,7 +1172,7 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     await registrationStep(h.deps, "100", "ru");
     expect(h.state.step).toBe("name");
     const reply = await registrationStep(h.deps, "100", input);
-    expect(replyText(reply)).toContain("Здесь можно сообщать о проблемах и получать уведомления ОСИ.");
+    expect(replyText(reply)).toContain("Здесь приходят оповещения и личные уведомления ОСИ.");
     expect(h.state).toEqual({});
   });
 
@@ -1180,7 +1180,7 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     const h = harness();
     const reply = await registrationStep(h.deps, "100", "/start");
     const text = replyText(reply);
-    expect(text).toContain("Здесь можно сообщать о проблемах и получать уведомления ОСИ.");
+    expect(text).toContain("Здесь приходят оповещения и личные уведомления ОСИ.");
     expect(text).not.toContain("/help");
     // Полная справка остаётся на /help: там раздел «Обращения».
     expect(text).not.toContain("Доступы собственника");
@@ -1389,13 +1389,13 @@ it("/add manual: при ошибке — номера помещений ссы�
   expect(h.state.step).toBe("role");
 });
 
-it.each(["/start", "/cancel", "Старт"])("%s: регистрация скрыта только при действующем профиле", async input => {
+it.each(["/start", "/cancel", "Старт"])("%s: приложение доступно с любым состоянием регистрации", async input => {
   for (const profile of [false, true]) {
     const h = harness({ profile });
     const reply = await registrationStep(h.deps, "100", input);
     expect(typeof reply).toBe("object");
     if (typeof reply === "string") throw new Error("Ожидалось меню");
-    expect(reply.buttons?.flat().some(button => button.data === "/register")).toBe(!profile);
+    expect(reply.buttons?.flat().map(button => button.webApp)).toEqual([true]);
   }
 });
 
@@ -1458,7 +1458,7 @@ describe("бот: приглашение и привязка жильца (ADR-0
       buttons: [
         [{ text: "Арендатор", data: "/bind 1 1 tenant" }],
         [{ text: "Проживающий", data: "/bind 1 1 resident" }],
-        [{ text: "Пользователь", data: "/bind 1 1 other" }],
+        [{ text: "Родственник", data: "/bind 1 1 other" }],
       ],
     });
     const done = await registrationStep(h.deps, "100", "/bind 1 1 tenant");

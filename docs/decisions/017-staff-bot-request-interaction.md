@@ -4,7 +4,7 @@
 
 ## Контекст
 
-[Спецификация](../specs/SPEC-staff-bot-requests.md) расширяет worker-бот
+[Спецификация](../specs/SPEC-0010-staff-bot-requests/requirements.md) расширяет worker-бот
 сценариями обработки обращений. Один человек может одновременно вести
 регистрацию/обращение в resident и служебный диалог в worker.
 ADR-009 оставил `bot_dialog` общим по Telegram ID как временное упрощение.
@@ -53,7 +53,7 @@ ADR-009 оставил `bot_dialog` общим по Telegram ID как врем�
 модели. Выбор индексов и планы запросов проверяются при реализации.
 Реализация: добавляющие миграции `20261021173310_staff_bot_dialogs.sql` и
 `20261021173636_staff_request_reading.sql`. Старый `bot_dialog` не удаляется.
-Фактические проверки и ограничения выпуска — в [приёмке](../staff-bot-requests-acceptance.md).
+Фактические проверки и ограничения выпуска — в приёмке.
 
 ## Альтернативы
 
@@ -90,4 +90,4 @@ ADR-009 оставил `bot_dialog` общим по Telegram ID как врем�
   `source/core/src/domains/requests/service.ts`, `messages.ts`;
   `source/core/src/domains/tasks/start-request-work.ts`.
 - [Telegram: глубокие ссылки](https://core.telegram.org/bots/features#deep-linking).
-- [План реализации](../../tasks/plan-staff-bot-requests.md).
+- План реализации.

@@ -48,7 +48,6 @@ export const cabinetSections = {
   "/settings/assistant": { label: "AI-ассистент", icon: Sparkles },
   "/time-rules": { label: "Регламенты", icon: CalendarClock },
   "/templates": { label: "Шаблоны сообщений", icon: FileStack },
-  "/emulation": { label: "Эмуляция ролей (пилот)", icon: UserRoundCog },
 } satisfies Record<string, { label: string; icon: LucideIcon }>;
 
 export function cabinetSection(path: string) {

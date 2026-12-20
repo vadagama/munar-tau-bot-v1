@@ -1,4 +1,14 @@
 import type { TemplateDef } from "./types.ts";
+import { requestNoticeTemplates } from "./request-notices.ts";
+const cardContext = {
+  variables: [
+    { name: "date", description: "Дата и время события по Алматы", example: "14.12.2026 15:21" },
+    { name: "status", description: "Текущий статус карточки", example: "В работе" },
+  ],
+  ru: "Дата события: {date}\nТекущий статус: {status}",
+  kk: "Оқиға уақыты: {date}\nАғымдағы күйі: {status}",
+};
+
 export const noticesTemplates: readonly TemplateDef[] = [
   {
     key: "notices.incidents.recovery", section: "notices", title: "Восстановление после аварии → жителю",
@@ -56,21 +66,50 @@ export const noticesTemplates: readonly TemplateDef[] = [
       kk: { row_title: "Суық су ажыратылады", interval: "16.12 10:00–16:30", row_body: "Жұмыстар жалғасуда", buildings: "12, 14" },
     }],
   },
+  {
+    key: "notices.worker_card.context", section: "notices", title: "Контекст карточки → сотруднику",
+    description: "Дата события и текущий статус заявки, обращения или задания.",
+    scenario: "Уведомления · Кабинет сотрудника",
+    ...cardContext,
+    buttons: [{ id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" }],
+    examples: [{
+      id: "default", title: "Заявка в работе",
+      ru: { date: "14.12.2026 15:21", status: "В работе" },
+      kk: { date: "14.12.2026 15:21", status: "Жұмыста" },
+      buttons: [[{ id: "open" }]],
+    }],
+  },
+  {
+    key: "notices.resident_card.open", section: "notices", title: "Переход в приложение → жителю",
+    description: "Кнопка открытия карточки обращения или заявки в приложении жителя.",
+    scenario: "Уведомления · Кабинет жителя", variables: [],
+    ru: "Подробности в приложении.", kk: "Толық ақпарат қолданбада.",
+    buttons: [{ id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" }],
+    examples: [{ id: "default", title: "Переход в карточку", ru: {}, kk: {}, buttons: [[{ id: "open" }]] }],
+  },
+  {
+    key: "notices.resident_card.context", section: "notices", title: "Контекст карточки → жителю",
+    description: "Дата события и текущий статус заявки или обращения.",
+    scenario: "Уведомления · Кабинет жителя",
+    ...cardContext,
+    examples: [{
+      id: "default", title: "Ожидает подтверждения",
+      ru: { date: "19.12.2026 22:39", status: "Ожидает подтверждения" },
+      kk: { date: "19.12.2026 22:39", status: "Растауды күтуде" },
+    }],
+  },
+  ...requestNoticeTemplates,
+  {
+    key: "notices.access_application.result",
+    section: "notices", title: "Результат заявки → жителю",
+    description: "Результат заявки готов к проверке.", scenario: "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Готов результат", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "<b>По заявке {number} готов результат</b>\nПроверьте результат в карточке заявки.",
+    kk: "<b>{number} өтінімі бойынша нәтиже дайын</b>\nНәтижені өтінім карточкасында тексеріңіз.",
+  },
   ...([
-    ["requests.clarification", "Уточнение по обращению", "<b>По обращению {number} нужно уточнение</b>\nОтветьте на вопрос в карточке обращения.", "<b>{number} өтініші бойынша нақтылау қажет</b>\nСұраққа өтініш карточкасында жауап беріңіз."],
-    ["requests.result", "Результат обращения", "<b>По обращению {number} готов результат</b>\nПроверьте результат в карточке обращения.", "<b>{number} өтініші бойынша нәтиже дайын</b>\nНәтижені өтініш карточкасында тексеріңіз."],
-    ["access_application.clarification", "Уточнение по заявке", "<b>По заявке {number} нужно уточнение</b>\nОтветьте на вопрос в карточке заявки.", "<b>{number} өтінімі бойынша нақтылау қажет</b>\nСұраққа өтінім карточкасында жауап беріңіз."],
-    ["access_application.gate_opened", "Открытие шлагбаума", "<b>Шлагбаум открыт</b>\nЗаявка {number} выполнена.", "<b>Шлагбаум ашылды</b>\n{number} өтінімі орындалды."],
-    ["access_application.result", "Результат заявки", "<b>По заявке {number} готов результат</b>\nПроверьте результат в карточке заявки.", "<b>{number} өтінімі бойынша нәтиже дайын</b>\nНәтижені өтінім карточкасында тексеріңіз."],
-    ["access_application.canceled", "Заявка отменена", "<b>Заявка {number} отменена</b>\nПодробности в карточке заявки.", "<b>{number} өтінімі тоқтатылды</b>\nТолық ақпарат өтінім карточкасында."],
-    ["access_application.rejected", "Заявка отклонена", "<b>Заявка {number} отклонена</b>\nПодробности в карточке заявки.", "<b>{number} өтінімі қабылданбады</b>\nТолық ақпарат өтінім карточкасында."],
-  ] as const).map(([id, title, ru, kk]) => ({
-    key: `notices.${id}`, section: "notices" as const, title: `${title} → жителю`, description: title, ru, kk,
-    scenario: id.startsWith("requests.") ? "Уведомления · Обращения" : "Уведомления · Заявки на доступ",
-    variables: [{ name: "number", description: "Номер обращения или заявки", example: "З-26-00001" }],
-    examples: [{ id: "default", title, ru: { number: "З-26-00001" }, kk: { number: "З-26-00001" } }],
-  })),
-  ...([
+    ["gate_opened", "Открытие шлагбаума → жителю", "Шлагбаум открыт. Заявка {number} выполнена.", "Шлагбаум ашылды. {number} өтінімі орындалды."],
     ["remind_author", "Напоминание о результате → жителю", "По заявке {number} готов результат. Откройте карточку и подтвердите его или верните на доработку.", "{number} өтінімінің нәтижесі дайын. Оны растаңыз немесе пысықтауға қайтарыңыз."],
     ["check_result", "Проверка результата → управляющему", "Автор заявки {number} ещё не подтвердил результат. Проверьте заявку.", "{number} өтінімінің авторы нәтижені әлі растаған жоқ. Өтінімді тексеріңіз."],
   ] as const).map(([id,title,ru,kk]) => ({
@@ -148,7 +187,6 @@ export const noticesTemplates: readonly TemplateDef[] = [
     key: `notices.registration.correction_${decision}`, section: "notices" as const, scenario: "Уведомления · Исправление анкеты", title: `${({ approve: "Исправления подтверждены", reject: "Исправления отклонены", clarify: "Уточнение исправлений" })[decision]} → заявителю`,
     description: "Решение ОСИ без изменения прежнего доступа при отказе или уточнении",
     variables: [{ name: "reason", description: "Причина решения", example: "Уточните телефон" }], ru, kk,
-    buttons: [{ id: "open", ru: decision === "clarify" ? "Исправить анкету" : "Открыть анкету", kk: decision === "clarify" ? "Сауалнаманы түзету" : "Сауалнаманы ашу" }],
     examples: [{ id: "default", title: "Решение по исправлениям", ru: { reason: "Уточните телефон" }, kk: { reason: "Телефонды нақтылаңыз" } }],
   })),
 
@@ -530,6 +568,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_create_request_1",
+    "deprecated": true,
     "section": "notices",
     "title": "Обращение зарегистрировано → автору",
     "description":
@@ -581,6 +620,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_2",
+    "deprecated": true,
     "section": "notices",
     "title": "Черновик отправлен → автору",
     "description":
@@ -631,6 +671,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_3",
+    "deprecated": true,
     "section": "notices",
     "title": "Состояние обращения изменилось → участнику",
     "description":
@@ -688,6 +729,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_messages_add_message_1",
+    "deprecated": true,
     "section": "notices",
     "title": "Новое сообщение → участнику обращения",
     "description":
@@ -719,6 +761,57 @@ export const noticesTemplates: readonly TemplateDef[] = [
             },
           ],
         ],
+      },
+    ],
+    "buttons": [
+      {
+        "id": "request",
+        "ru": "Открыть обращение",
+        "kk": "Өтінішті ашу",
+      },
+    ],
+  },
+  {
+    "key": "notices.request_staff_reply",
+    "deprecated": true,
+    "section": "notices",
+    "title": "Ответ сотрудника → участнику обращения",
+    "description": "Номер обращения, время по Алматы и текст ответа сотрудника.",
+    "variables": [
+      {
+        "name": "row_number",
+        "description": "Номер обращения",
+        "example": "3-26-00028",
+      },
+      {
+        "name": "sent_at",
+        "description": "Дата и время ответа по Алматы",
+        "example": "06.12.2026 23:08",
+      },
+      {
+        "name": "reply_text",
+        "description": "Текст ответа сотрудника",
+        "example": "А что именно у вас случилось?",
+      },
+    ],
+    "ru": "Ответ по вашему обращению {row_number}\n\"{sent_at} - {reply_text}\"",
+    "kk": "{row_number} өтінішіңізге жауап\n\"{sent_at} - {reply_text}\"",
+    "scenario": "Уведомления · Обращения",
+    "examples": [
+      {
+        "id": "default",
+        "title": "Пример доставки",
+        "ru": {
+          "row_number": "3-26-00028",
+          "sent_at": "06.12.2026 23:08",
+          "reply_text": "А что именно у вас случилось?",
+        },
+        "kk": {
+          "row_number": "3-26-00028",
+          "sent_at": "06.12.2026 23:08",
+          "reply_text": "Нақты не болды?",
+        },
+        "buttons": [[{ "id": "request" }]],
       },
     ],
     "buttons": [
@@ -1478,6 +1571,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Публикация → подписчику. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1489,18 +1583,20 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Работы завершены",
       },
     ],
-    "ru": "{row_title}\n{row_body}",
-    "kk": "{row_title}\n{row_body}",
+    "ru": "{row_title}\n{row_body}\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "row_body": "Работы завершены",
         },
@@ -1514,6 +1610,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановление ожидается → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
@@ -1532,21 +1629,23 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.",
+      "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.\n\nДата публикации: {published_at}",
     "kk":
-      "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады.",
+      "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады.\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "buildings": "12, 14",
           "row_body": "Работы завершены",
@@ -1562,6 +1661,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановлено → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
       { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
@@ -1585,15 +1685,16 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}",
+      "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}\n\nДата публикации: {published_at}",
     "kk":
-      "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}",
+      "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
         "id": "default",
         "title": "Пример доставки",
         "ru": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "buildings": "12, 14",
           "row_body": "Работы завершены",
@@ -1601,6 +1702,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
           "restored_at": "18.10.2026 12:00",
         },
         "kk": {
+          "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
           "buildings": "12, 14",
           "row_body": "Работы завершены",
@@ -1828,6 +1930,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_create_request_101",
+    "deprecated": true,
     "section": "notices",
     "title": "Новое обращение → администратору",
     "description":
@@ -1871,6 +1974,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_102",
+    "deprecated": true,
     "section": "notices",
     "title": "Отправлен черновик → администратору",
     "description":
@@ -1914,6 +2018,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_service_transition_request_103",
+    "deprecated": true,
     "section": "notices",
     "title": "Состояние обращения → администратору",
     "description":
@@ -1971,6 +2076,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
   },
   {
     "key": "notices.requests_messages_add_message_101",
+    "deprecated": true,
     "section": "notices",
     "title": "Сообщение в обращении → администратору",
     "description":

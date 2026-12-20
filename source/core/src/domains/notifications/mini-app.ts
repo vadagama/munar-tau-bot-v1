@@ -2,6 +2,7 @@ import { isUuid } from "../../bot/text.ts";
 
 type NoticeTargets = {
   request?: unknown;
+  requestAction?: boolean;
   application?: unknown;
   incident?: unknown;
   outage?: unknown;
@@ -22,5 +23,6 @@ export function residentMiniAppMarkup(username: string | undefined, markup: unkn
     : command === "poll" ? "poll" : null;
   const id = kind ? targets[kind] : undefined;
   if (!kind || typeof id !== "string" || !isUuid(id)) return markup;
-  return { inline_keyboard: [[{ text: button.text, url: `https://t.me/${username}?startapp=${kind}_${id}` }]] };
+  const target = kind === "request" && targets.requestAction ? "request-action" : kind;
+  return { inline_keyboard: [[{ text: button.text, url: `https://t.me/${username}?startapp=${target}_${id}` }]] };
 }

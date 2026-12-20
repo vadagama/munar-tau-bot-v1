@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
-import { DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
+import { DashboardApplicationsChart, DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
 import { analyticsLink, useDashboardResource } from "../lib/dashboard";
 const harness = vi.hoisted(() => ({ data: undefined as unknown, error: undefined as string | undefined }));
 vi.mock("../lib/dashboard", async importOriginal => ({
@@ -119,4 +119,19 @@ it("анкеты и привязки ведут к отфильтрованно�
   renderChart(<DashboardRegistrationsChart period="month" />);
   expect(screen.getByRole("link", { name: "26.10: анкеты 2" })).toHaveAttribute("href", "/registrations?kind=primary");
   expect(screen.getByRole("link", { name: "26.10: привязки 1" })).toHaveAttribute("href", "/registrations?kind=binding");
+});
+
+it("открывает закрытые заявки за выбранный месяц в архиве", () => {
+  harness.data = { ...period, buckets: [{ ...bucket, submitted: 3 }], states: { closed: 2, new: 1 } };
+  renderChart(<DashboardApplicationsChart kind="application-states" period="month" />);
+  expect(screen.getByRole("link", { name: "Закрыта 2" })).toHaveAttribute("href",
+    "/access-applications?archive=true&state=closed&from=2026-10-01&to=2026-10-31");
+});
+
+it("открывает все заявки интервала при нажатии на столбец, в том числе пустой", () => {
+  harness.data = { ...period, buckets: [{ label: "18–24", from: "2026-12-19T18:00:00+05:00",
+    to: "2026-12-20T00:00:00+05:00", submitted: 0 }], states: {} };
+  renderChart(<DashboardApplicationsChart kind="application-flow" period="day" />);
+  expect(screen.getByRole("link", { name: "18–24: подано заявок — 0" })).toHaveAttribute("href",
+    "/access-applications?archive=all&from=2026-12-19&to=2026-12-19&hour=18");
 });
