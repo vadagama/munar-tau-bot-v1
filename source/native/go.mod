@@ -1,6 +1,6 @@
 module munartau.local/client
 
-go 1.26.0
+go 1.26.12
 
 require github.com/wailsapp/wails/v3 v3.1.0
 
