@@ -1,8 +1,8 @@
 // Реализация ChatRuntime на Pi Durable (PiHarness) — S1.1/S1.3. Тонкая склейка:
 // юнит-тестов нет (только typecheck), вся логика чата покрыта тестами ChatServer
-// на фейке. Ключ провайдера приходит по POST /v1/assistant/runtime-token с JWT
-// пользователя (ADR-021), держится только в памяти изолята — ни в pi_*,
-// ни в логах; resolve авторизации вызывается лениво, при запросе модели.
+// на фейке. Для POST /v1/assistant/runtime-token требуются JWT пользователя
+// и секрет Worker (ADR-029). Ключ хранится только в памяти изолята,
+// без записи в pi_* и логи. Авторизация выполняется при запросе модели.
 //
 // Lifecycle монополизирует alarm() DO (доки agents 0.30.x), поэтому «память
 // 05:00→05:00» реализована не будильником, а эпохами: DO на сутки/очистку —
@@ -35,7 +35,7 @@ export interface PiRuntimeDeps {
   ctx: DurableObjectState;
   /** JWT пользователя текущего сеанса (после auth гейта); до auth — undefined. */
   getAccessToken: () => string | undefined;
-  /** Вызов POST /v1/assistant/runtime-token с Bearer JWT (инъекция для тестов типа). */
+  /** DO добавляет подтверждение Worker к JWT пользователя только для этого вызова. */
   fetchRuntimeToken: (jwt: string) => Promise<RuntimeTokenResponse | null>;
   /** GET /v1-ресурса с Bearer JWT (путь начинается с /v1/…) — инструменты
    *  сущностей S2.1 (ADR-021: данные только через API под PDP). */
