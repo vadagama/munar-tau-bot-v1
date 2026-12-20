@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
-import { DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
+import { DashboardApplicationsChart, DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
 import { analyticsLink, useDashboardResource } from "../lib/dashboard";
 const harness = vi.hoisted(() => ({ data: undefined as unknown, error: undefined as string | undefined }));
 vi.mock("../lib/dashboard", async importOriginal => ({
@@ -119,4 +119,11 @@ it("анкеты и привязки ведут к отфильтрованно�
   renderChart(<DashboardRegistrationsChart period="month" />);
   expect(screen.getByRole("link", { name: "26.10: анкеты 2" })).toHaveAttribute("href", "/registrations?kind=primary");
   expect(screen.getByRole("link", { name: "26.10: привязки 1" })).toHaveAttribute("href", "/registrations?kind=binding");
+});
+
+it("открывает закрытые заявки за выбранный месяц в архиве", () => {
+  harness.data = { ...period, buckets: [{ ...bucket, submitted: 3 }], states: { closed: 2, new: 1 } };
+  renderChart(<DashboardApplicationsChart kind="application-states" period="month" />);
+  expect(screen.getByRole("link", { name: "Закрыта 2" })).toHaveAttribute("href",
+    "/access-applications?archive=true&state=closed&from=2026-10-01&to=2026-10-31");
 });

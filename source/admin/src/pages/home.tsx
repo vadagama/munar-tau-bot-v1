@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { PageLayout } from "../components/page-layout";
 import { dashboardPeriodOptions, useDashboardIdentity, useDashboardResource, parseDashboardPreferences, moveWidget, type DashboardPreferences, type DashboardResponse } from "../lib/dashboard";
 import { AssistantPanel } from "../assistant/assistant-panel";
-import { DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
+import { DashboardApplicationsChart, DashboardChart, DashboardIncidentsChart, DashboardQualityChart, DashboardRegistrationsChart, DashboardTasksChart, DashboardTasksWorkload } from "./home-charts";
 import "./home.css";
 
 const states: Record<string, string> = { new: "Новое", reviewing: "На рассмотрении", need_clarification: "Нужно уточнение", in_work: "В работе", on_hold: "Отложено", awaiting_confirmation: "Ожидает подтверждения", rework: "На доработке", pending_review: "На проверке", disputed: "Оспаривается", created: "Ожидает назначения", awaiting_acceptance: "Ожидает принятия", on_review: "На проверке", signal_check: "Проверка сигнала", confirmed: "Подтверждена", mitigation: "Устранение", recovery_check: "Проверка устранения" };
@@ -55,6 +55,7 @@ function Dashboard({ storageKey }: { storageKey: string }) {
     ...(result.data?.analytics ? [
       { id: "flow", title: "Динамика обращений" }, { id: "kinds", title: "Виды обращений" },
       { id: "lead", title: "Длительность обращений" }, { id: "overdue", title: "Просрочки" }, { id: "rating", title: "Оценки жителей" },
+      { id: "application-flow", title: "Динамика заявок" }, { id: "application-states", title: "Состояние заявок" },
       { id: "task-flow", title: "Динамика заданий" }, { id: "task-states", title: "Состояния заданий" }, { id: "task-load", title: "Нагрузка исполнителей" },
       { id: "incident-flow", title: "Динамика аварий" },
       ...(result.data?.registration_analytics ? [{ id: "registrations-flow", title: "Регистрации жителей" }] : []),
@@ -132,6 +133,7 @@ function Dashboard({ storageKey }: { storageKey: string }) {
               </List.Item>} />
               <Link to={widget.href}>Открыть список ({widget.total}) →</Link>
             </> : id === "flow" || id === "kinds" ? <DashboardChart kind={id} period={period} />
+              : id === "application-flow" || id === "application-states" ? <DashboardApplicationsChart kind={id} period={period} />
               : id === "task-flow" || id === "task-states" ? <DashboardTasksChart kind={id} period={period} />
               : id === "lead" || id === "overdue" || id === "rating" ? <DashboardQualityChart kind={id} period={period} />
               : id === "task-load" ? <DashboardTasksWorkload />
