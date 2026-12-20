@@ -89,7 +89,7 @@ const STAFF: Record<string, string[]> = {
 };
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Ошибка запроса";
-// Колонки доски — все статусы в порядке жизненного цикла (docs/request-lifecycle.md §3).
+// Колонки доски — все статусы в порядке жизненного цикла.
 const BOARD_COLUMNS = Object.entries(REQUEST_STATES).map(([value, label]) => ({
   value,
   label,

@@ -454,3 +454,21 @@
 .resident-application-detail { overflow-wrap:anywhere; }
 .resident-application-detail [data-slot=badge] { white-space:normal; height:auto; max-width:100%; }
 .resident-application-detail .resident-message { min-width:0; }
+
+.resident-ui [data-slot=button].resident-wrap-button { height: auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.resident-ui .resident-alert-timeline { list-style: none; padding: 0; }
+.resident-ui .resident-alert-timeline li { border-top: 1px solid var(--border); padding: .75rem 0; overflow-wrap: anywhere; }
+.resident-ui .resident-alert-timeline time { color: var(--muted-foreground); }
+.resident-ui .resident-alert-timeline h3 { margin: .25rem 0; }
+.resident-ui .resident-alert-timeline p { white-space: pre-wrap; }
+.resident-ui .resident-alert-timeline dl div { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+.resident-ui .resident-alert-timeline dd { margin: 0; }
+.resident-ui .resident-sections { width: min(46rem,92%); margin: 1rem auto 0; }
+.resident-ui .resident-app-stack { display:grid; gap:.75rem; }
+.resident-ui .resident-app-stack label { display:grid; gap:.25rem; }
+.resident-ui .resident-app-stack :is(input,select,textarea) {
+  width:100%; min-height:44px; color:var(--foreground); background:var(--background);
+  border:1px solid var(--control-border); box-shadow:var(--control-shadow); border-radius:var(--radius); padding:.5rem .75rem; font:inherit;
+}
+.resident-ui .resident-app-stack textarea { min-height:5rem; resize:vertical; }
+.resident-ui .resident-app-stack p { overflow-wrap:anywhere; }

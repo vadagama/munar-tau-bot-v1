@@ -12,6 +12,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"munartau.local/client/shell/internal/authcallback"
 )
 
 // AuthOrigin is set at build time to the same Supabase origin as the frontend.
@@ -47,17 +49,11 @@ func Run(assets embed.FS, title, scheme string) {
 		Title: title, URL: "/", Width: 1180, Height: 800,
 	})
 	handleLogin = func(raw string) {
-		u, err := url.Parse(raw)
-		if err != nil || u.Scheme != scheme || u.Host != "auth" || u.Path != "/callback" || u.User != nil {
+		route, ok := authcallback.Route(raw, scheme)
+		if !ok {
 			return
 		}
-		values := url.Values{}
-		if code := u.Query().Get("code"); code != "" {
-			values.Set("code", code)
-		} else {
-			values.Set("error", "access_denied")
-		}
-		window.SetURL("/?" + values.Encode())
+		window.SetURL(route)
 		window.Focus()
 	}
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {

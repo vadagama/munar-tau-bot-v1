@@ -1,6 +1,6 @@
 import { ResidentLink } from "./presentation";
 import { Button } from "@munar/ui";
-import { Bell, Building2, CircleHelp, ClipboardList, House, Link2, Newspaper, Plus, TicketCheck, TriangleAlert, UserRound } from "lucide-react";
+import { Bell, Building2, CircleHelp, ClipboardList, House, Link2, ListChecks, Newspaper, Plus, TicketCheck, TriangleAlert, UserRound } from "lucide-react";
 import { apiFetch } from "./api";
 import { useEffect, useState } from "react";
 import { premisesAccessRoute, type Lang } from "./premises-model";
@@ -39,6 +39,10 @@ const overviewLinks = [
   ...premisesLinks,
   { href: "#publications", ru: "Публикации", kk: "Жарияланымдар",
     detail: { ru: "Объявления и отчёты о работе ОСИ", kk: "Мүлік иелері бірлестігінің хабарландырулары мен атқарған жұмысы туралы есептері" }, Icon: Newspaper },
+  { href: "#alerts", ru: "Оповещения", kk: "Ескертулер",
+    detail: { ru: "Аварии и плановые отключения", kk: "Апаттар және жоспарлы ажыратулар" }, Icon: Bell },
+  { href: "#polls", ru: "Опросы", kk: "Сауалнамалар",
+    detail: { ru: "Открытые опросы и результаты", kk: "Ашық сауалнамалар және нәтижелер" }, Icon: ListChecks },
 ] as const;
 
 export function ResidentHome({ lang, name }: { lang: Lang; name?: string | null }) {

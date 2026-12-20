@@ -1,4 +1,3 @@
-import { publicationButton } from "./publication-button.ts";
 import { getTask } from "../domains/tasks/service.ts";
 import { FINANCIAL_COMMANDS, financialStep } from "./financial-publications.ts";
 import { getRequest } from "../domains/requests/service.ts";
@@ -7,7 +6,7 @@ import { loadDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
 import { t as templateText } from "../templates/store.ts";
-import { esc, fmtDate, fmtDay, fmtInterval } from "./text.ts";
+import { esc, fmtDate, fmtDay, fmtInterval, isUuid } from "./text.ts";
 import type { Actor } from "../pdp/types.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { ApiError } from "../errors/api.ts";
@@ -129,12 +128,11 @@ async function incidentPlainStep(
       : templateText(deps.templates, L, "incidents.net_dostupnyh_avariy");
   }
   if (command === "/incident") {
-    const [r] = await deps.db.query<{ id: string }>(
-      "select id from incident where number=$1",
-      [id],
-    );
-    if (!r) throw new ApiError("NOT_FOUND");
-    const card = await getIncident(deps, actor, r.id);
+    const incidentId = isUuid(id ?? "") ? id : (await deps.db.query<{ id: string }>(
+      "select id from incident where number=$1", [id],
+    ))[0]?.id;
+    if (!incidentId) throw new ApiError("NOT_FOUND");
+    const card = await getIncident(deps, actor, incidentId);
     return message(
       deps.templates,
       L,
@@ -276,7 +274,6 @@ async function incidentPlainStep(
       text: message(deps.templates, L, template, {
         title: p.title,
         body: p.body,
-        published_at: fmtDate(p.published_at),
         interval: fmtInterval(p.planned_start, p.planned_end),
         restored_at: fmtDate(p.restored_at),
       }),
@@ -293,9 +290,6 @@ async function incidentPlainStep(
           `/workproblem ${id}`,
         ),
       ]];
-    }
-    if (bot === "resident") {
-      reply.buttons = [[publicationButton(deps.templates, L, id)], ...(reply.buttons ?? [])];
     }
     return reply;
   }

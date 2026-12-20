@@ -12,6 +12,7 @@ import { createFinancialObligation, reassignFinancialObligation } from "../../co
 import { listFinancialObligations, getFinancialObligation } from "../../core/src/domains/publications/financial-queries.ts";
 import { recordFinancialPlacement } from "../../core/src/domains/publications/financial-placements.ts";
 import {
+  getOutageUpdates,
   getPublication,
   listPublicationPage,
   savePublication,
@@ -47,6 +48,10 @@ export const PUBLICATION_ROUTES: Route[] = [
   route("GET", "/v1/resident/community/publications", async c => ({
     body: { items: await residentFeed(c.deps.db, c.actor) },
   })),
+  route("GET", "/v1/resident/community/outages", async c => {
+    const page = await listPublicationPage(deps(c), { ...c.actor, assignments: [] }, Number(c.url.searchParams.get("offset") ?? 0));
+    return { body: { ...page, items: page.items.filter(item => item.kind === "outage") } };
+  }),
   route(
     "POST",
     "/v1/publications/:id/problems",
@@ -101,6 +106,11 @@ export const PUBLICATION_ROUTES: Route[] = [
     async (c) => ({
       body: await getPublication(deps(c), c.actor, c.params.id!),
     }),
+  ),
+  route(
+    "GET",
+    "/v1/publications/:id/updates",
+    async (c) => ({ body: await getOutageUpdates(deps(c), c.actor, c.params.id!, c.url.searchParams.get("cursor")) }),
   ),
   route(
     "PATCH",
