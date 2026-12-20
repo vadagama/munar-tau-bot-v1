@@ -305,7 +305,10 @@ function App() {
                 <Button variant="ghost" disabled={!client} onClick={() => { setError(""); setInvite(true); }}>
                   {kk ? "Шақыруды қабылдау" : "Принять приглашение"}
                 </Button>
-                <Button variant="ghost" onClick={() => setLang(kk ? "ru" : "kk")}>{kk ? "Русский" : "Қазақша"}</Button>
+                <Button variant="ghost" lang={kk ? "ru" : "kk"} onClick={() => setLang(kk ? "ru" : "kk")}>
+                  <span aria-hidden="true" className="text-base leading-none">{kk ? "🇷🇺" : "🇰🇿"}</span>
+                  {kk ? "Русский" : "Қазақша"}
+                </Button>
               </div>
             </>}
         </CardContent>
