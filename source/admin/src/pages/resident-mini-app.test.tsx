@@ -1,0 +1,83 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+vi.mock("../lib/supabase", () => ({ getSupabase: () => null }));
+
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+it("ACC-01: житель регистрирует обращение и подтверждает отчёт при следующем запуске из Telegram", async () => {
+  const id = "10000000-0000-4000-8000-000000000001";
+  const sdk = { initData: "resident-launch", ready: vi.fn(), expand: vi.fn() };
+  vi.stubGlobal("Telegram", { WebApp: sdk });
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubEnv("VITE_SUPABASE_URL", "https://edge.test");
+  const actions: unknown[] = [];
+  const launches: string[] = [];
+  let stage: "home" | "submitted" | "result" | "closed" = "home";
+  const creates: { body: unknown; key: string | null }[] = [];
+  vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
+    const base = "/functions/v1/resident-telegram";
+    expect(input.pathname.startsWith(base + "/")).toBe(true);
+    const path = input.pathname.slice(base.length);
+    if (path === "/v1/session") {
+      expect(options.method).toBe("POST");
+      const { init_data } = JSON.parse(String(options.body));
+      if (launches.includes(init_data)) return Response.json({ error: { code: "SESSION_EXPIRED" } }, { status: 401 });
+      launches.push(init_data);
+      return Response.json({ token: "resident-session-" + launches.length, route: stage === "home" ? "#/" : "#requests/" + id }, { status: 201 });
+    }
+    expect(new Headers(options.headers).get("authorization")).toBe("Bearer resident-session-" + launches.length);
+    if (path === "/v1/resident/registration") return Response.json({ access: true, actions: {}, registration: null });
+    if (path === "/v1/resident/notifications" || path.endsWith("/visits")) return Response.json({ items: [] });
+    if (path.includes("/favorites/")) return Response.json({ favorited: false });
+    if (path === "/v1/resident/premises") return Response.json({ premises: [] });
+    if (path === "/v1/resident/requests" || path === "/v1/resident/access-applications") return Response.json({ items: [] });
+    if (path === "/v1/requests" && options.method === "POST") {
+      creates.push({ body: JSON.parse(String(options.body)), key: new Headers(options.headers).get("idempotency-key") });
+      stage = "submitted";
+      return Response.json({ id, number: "ТЗ-1" }, { status: 201 });
+    }
+    if (path === "/v1/resident/requests/" + id) return Response.json({
+      id, number: "ТЗ-1", state: stage === "result" ? "awaiting_confirmation" : stage, version: stage === "closed" ? 8 : 7,
+      description: "Протечка", can_act_as_author: true, created_at: "2026-12-19T05:00:00Z",
+      attachments: [], messages: [], participants: [], confirmation: stage === "submitted" ? null : { version: 2, payload: { summary: "Кран заменён" } },
+    });
+    if (path === "/v1/requests/" + id + "/transitions" && options.method === "POST") {
+      actions.push(JSON.parse(String(options.body)));
+      expect(new Headers(options.headers).get("idempotency-key")).toBeTruthy();
+      stage = "closed";
+      return Response.json({ state: "closed", version: 8 });
+    }
+    throw new Error("Неожиданный запрос: " + path);
+  });
+  const { ResidentApp } = await import("../../../resident/src/main");
+  const launch = render(<ResidentApp />);
+  fireEvent.click(await screen.findByRole("link", { name: "Обращение" }));
+  fireEvent.change(await screen.findByLabelText("Вид обращения"), { target: { value: "request" } });
+  fireEvent.change(screen.getByLabelText("Где возникла проблема"), { target: { value: "other" } });
+  fireEvent.change(screen.getByLabelText("Адрес или место"), { target: { value: "Подъезд 1" } });
+  fireEvent.change(screen.getByLabelText("Описание"), { target: { value: "Протечка" } });
+  fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+  expect(await screen.findByText("Протечка")).toBeInTheDocument();
+  expect(creates).toEqual([{ key: expect.stringMatching(/.+/), body: {
+    kind: "request", text: "Протечка", source: "web", location_text: "Подъезд 1",
+  } }]);
+  launch.unmount();
+  history.replaceState(null, "", "/");
+  stage = "result";
+  sdk.initData = "resident-notification-launch";
+  render(<ResidentApp />);
+  expect(await screen.findByText("Кран заменён")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Подтвердить результат" }));
+  expect(await screen.findByText("Закрыта")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Подтвердить результат" })).not.toBeInTheDocument();
+  expect(actions).toEqual([{ action: "confirm_result", expected_version: 7, reason: "", payload: { confirmation_version: 2 } }]);
+  expect(launches).toEqual(["resident-launch", "resident-notification-launch"]);
+  expect(sdk.ready).toHaveBeenCalledTimes(2);
+  expect(window.location.hash).toBe("#requests/" + id);
+});
