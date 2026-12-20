@@ -46,24 +46,6 @@ adb install -r source/native/bin/staff.apk
 Операции используют действующие API заданий, визитов, файлов и Telegram OIDC.
 Проверка APK на тестовой учётной записи и развёртывание API выполняются отдельно.
 
-## Telegram
-
-Обе кнопки входа используют действующий облачный провайдер custom:telegram и PKCE. Подтверждение личности и полномочия профиля описаны в ADR-001 и ADR-004. Боты жителя и сотрудника используют отдельные токены для webhook и уведомлений. Токены ботов и OIDC Client Secret хранятся на сервере.
-
-Callback, зарегистрированный у провайдера, — https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback. В Supabase Auth → URL Configuration разрешены оба локальных веб-адреса и точные нативные адреса kz.munartau.resident://auth/callback и kz.munartau.staff://auth/callback. После подтверждения Telegram возвращает пользователя через Supabase в исходное приложение.
-
-На Android Supabase возвращает Chrome на отдельную HTTPS-страницу. Адреса https://android-return.osi-admin.pages.dev/resident и https://android-return.osi-admin.pages.dev/staff разрешены по отдельности в URL Configuration. Нажатие кнопки запускает соответствующий пакет Android и передаёт одноразовый PKCE-код. После одобрения на телефоне продолжайте в Chrome эмулятора. При просроченном или повторном callback Supabase может вернуть браузер на Site URL проекта (кабинет ОСИ). Новую попытку начинайте из исходного приложения.
-
-Страница возврата находится в source/native/android-return. Публикация на постоянный адрес ветки Pages выполняется из корня репозитория:
-
-```sh
-npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
-```
-
-В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
-
-[Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
-
 ## Тестовые сборки для iPhone и Android
 
 Для жителя используется `kz.munartau.resident`, для сотрудника — `kz.munartau.staff`. Оба клиента работают с облаком Frankfurt. Для тестирования используйте выделенные профили. Перед каждой следующей загрузкой увеличивайте номер сборки соответствующего приложения.
@@ -92,11 +74,31 @@ python3 source/native/build.py staff play --build-number 1
 
 На обеих платформах проверьте одновременную установку, вход через Telegram, возврат в нужное приложение и разделение сеансов. При проблеме остановите раздачу в соответствующей группе и загрузите исправление с новым номером.
 
-## Регистрация жителя в APK
+## Telegram
 
-Перед включением маршрута на стенде примените миграцию `20261206090000_resident_registration_sessions.sql`. Для подачи и исправления анкеты задайте в окружении функции API `RESIDENT_REGISTRATION_TERMS_VERSION`, `RESIDENT_REGISTRATION_TERMS_RU` и `RESIDENT_REGISTRATION_TERMS_KK`. Это версия и полные тексты условий ОСИ. Для проверок с синтетическими аккаунтами используйте явно обозначенный тестовый текст только в изолированной среде. Для реальных данных требуются утверждённые ОСИ тексты на обоих языках.
+Обе кнопки входа используют действующий облачный провайдер custom:telegram и PKCE. Подтверждение личности и полномочия профиля описаны в ADR-001 и ADR-004. Боты жителя и сотрудника используют отдельные токены для webhook и уведомлений. Токены ботов и OIDC Client Secret хранятся на сервере.
 
-[Приёмка регистрации жителя](docs/specs/SPEC-0002-resident-apk-parity/verification.md).
+Callback, зарегистрированный у провайдера, — https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback. В Supabase Auth → URL Configuration разрешены оба локальных веб-адреса и точные нативные адреса kz.munartau.resident://auth/callback и kz.munartau.staff://auth/callback. После подтверждения Telegram возвращает пользователя через Supabase в исходное приложение.
+
+На Android Supabase возвращает Chrome на отдельную HTTPS-страницу. Адреса https://android-return.osi-admin.pages.dev/resident и https://android-return.osi-admin.pages.dev/staff разрешены по отдельности в URL Configuration. Нажатие кнопки запускает соответствующий пакет Android и передаёт одноразовый PKCE-код. После одобрения на телефоне продолжайте в Chrome эмулятора. При просроченном или повторном callback Supabase может вернуть браузер на Site URL проекта (кабинет ОСИ). Новую попытку начинайте из исходного приложения.
+
+Страница возврата находится в source/native/android-return. Публикация на постоянный адрес ветки Pages выполняется из корня репозитория:
+
+```sh
+npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
+```
+
+В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
+
+[Настройка облачного Telegram OIDC](docs/guides/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+
+### Кабинет жителя в Mini App
+
+Функция `resident-telegram` использует миграцию `resident_telegram_session` и секреты Supabase `TELEGRAM_BOT_TOKEN`, `RESIDENT_TELEGRAM_SESSION_SECRET` и `RESIDENT_TELEGRAM_ORIGIN`. Для ключа сеанса используйте отдельные 32 случайных байта в hex-представлении. Origin задаётся точным HTTPS-адресом кабинета жителя. [Контракт сеанса и ограничения](docs/decisions/026-resident-mini-app-session.md).
+
+На демонстрационной среде сначала примените миграцию и опубликуйте `resident-telegram` с настройками из `source/supabase/config.toml`. Соберите workspace `resident` с публичными параметрами нужного Supabase и опубликуйте его на Pages. Добавьте origin кабинета жителя в `CABINET_ORIGIN` для обычного OIDC API и в разрешённые адреса возврата Supabase Auth. В BotFather настройте Main Mini App бота жителя на этот HTTPS-адрес, затем назначьте ссылку в кнопке меню.
+
+Проверьте запуск из меню, переход с подписанной целью, недоступность пересланной карточки второму профилю, выход и повторное открытие. Только после этого на той же среде задайте `RESIDENT_TELEGRAM_LINKS_ENABLED=true` и имя бота в `TELEGRAM_BOT_USERNAME` без `@`. Новые поддерживаемые уведомления будут открывать карточки внутри Telegram. Уточнения и результаты обращений поддерживают действие из карточки. Анкета, раздел доступов и события визита пока используют чатовые переходы. Для возврата новых уведомлений к чатовым кнопкам выключите флаг. [Настройка запуска Mini App в Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app)
 
 ## Проверки
 
@@ -110,7 +112,7 @@ python3 source/native/build.py staff play --build-number 1
 - Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
-- Playwright: не установлен (см. `docs/agent-policy.md`); браузерные сценарии — jsdom
+- Playwright: не установлен (см. `docs/guides/agent-policy.md`); браузерные сценарии — jsdom
 
 ## Чек-лист готовности
 
@@ -143,6 +145,7 @@ python3 source/native/build.py staff play --build-number 1
 - Дизайн-система — ADR-023 (токены: `#244c43`, `#2e5f54`, `#f6f7f8`, `#24292f`); `docs/ui/DESIGN.md` пока не создан.
 - Эксперименты — `prototypes/dashboard-library` (`PROTOTYPE-0001`, status `testing`); единый стек — React + TypeScript + Vite.
 - Impeccable — глобальный навык; результаты ревью — `.impeccable/`.
+- Мобильный кабинет жителя на вымышленных данных — [прототип и запуск](prototypes/resident-prototype/README.md). Вариант для исполнителя описан в [прототипе исполнителя](prototypes/worker-prototype/README.md).
 
 ## ADE, модели и харнесы
 
@@ -152,7 +155,7 @@ python3 source/native/build.py staff play --build-number 1
 
 ## Проектные исключения
 
-Отклонения от платформы (стек, документы, проверки, модели) — `docs/agent-policy.md`.
+Отклонения от платформы (стек, документы, проверки, модели) — `docs/guides/agent-policy.md`.
 
 ## Результаты проверки (2026-12-05)
 

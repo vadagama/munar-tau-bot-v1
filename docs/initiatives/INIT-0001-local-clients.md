@@ -8,4 +8,4 @@ status: active
 
 После проверки облачного Telegram OIDC следует пройти оба сценария от входа до подтверждения пользователем. Для решения о выпуске нужны проверка на физическом Android, доступность с TalkBack, проверка срока сеанса и приёмка сотрудником и жителем. До этого действующие Telegram-боты и веб-кабинет остаются доступными.
 
-[Карта](../../CLIENTS-CAPABILITY-MAP.md) · [Обследование](../hld/modernization-assessment.md) · [Первый срез](../specs/SPEC-0001-local-clients/requirements.md)
+[ADR-022](../decisions/022-local-client-apps.md) · Обследование · [Первый срез](../specs/SPEC-0001-local-clients/requirements.md)

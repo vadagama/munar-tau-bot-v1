@@ -1,6 +1,6 @@
 # ADR-021: AI-ассистент кабинета на Cloudflare Worker и Durable Objects (Pi Durable)
 
-Дата: 2026-10-25. Статус: черновик, на ревью. Направление AI-ассистента и все продуктовые решения согласованы 25.10.2026 в [`docs/ideas/ai-assistant.md`](../ideas/ai-assistant.md) (два раунда челенжа); настоящий ADR фиксирует только выбор рантайма агента и границы безопасности. План реализации — [`tasks/plan-ai-assistant.md`](../../tasks/plan-ai-assistant.md).
+Дата: 2026-10-25. Статус: черновик, на ревью. Направление AI-ассистента и все продуктовые решения согласованы 25.10.2026 в [`docs/initiatives/INIT-0003-ai-assistant.md`](../initiatives/INIT-0003-ai-assistant.md) (два раунда челенжа); настоящий ADR фиксирует только выбор рантайма агента и границы безопасности. План реализации — `tasks/plan-ai-assistant.md`.
 
 ## Контекст и драйверы
 
@@ -62,4 +62,4 @@
 - [Cloudflare Agents: Pi harness](https://developers.cloudflare.com/agents/harnesses/pi/) — `PiHarness`, таблицы `pi_*`, alarm, восстановление, ограничения beta.
 - [Earendil: Pi Durable](https://earendil.com/posts/pi-durable/) — замысел долгоживущих агентов, пакеты `agents`, `@earendil-works/pi-durable`, `pi-ai`, `chord`.
 
-Смежные: [ADR-002](002-admin-cloudflare-pages.md) (статика кабинета без Functions), [ADR-003](003-edge-functions-and-environments.md) (серверный код и среды), [`docs/ideas/ai-assistant.md`](../ideas/ai-assistant.md) (продуктовые решения и метрика пилота), [`docs/assistant-security-checklist.md`](../assistant-security-checklist.md) (ИБ-чеклист до реальных данных — условие 2).
+Смежные: [ADR-002](002-admin-cloudflare-pages.md) (статика кабинета без Functions), [ADR-003](003-edge-functions-and-environments.md) (серверный код и среды), [`docs/initiatives/INIT-0003-ai-assistant.md`](../initiatives/INIT-0003-ai-assistant.md) (продуктовые решения и метрика пилота); ИБ-чеклист до реальных данных — условие 2.
