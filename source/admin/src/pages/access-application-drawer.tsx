@@ -133,8 +133,8 @@ export function AccessApplicationDrawer({ id, onChange, onClose }: {
         {operationError && !action && <Alert role="alert" type="error" showIcon message={operationError} />}
         <ProcessOverview guidance={guidance} state={applicationState(card.state)} showWaitingFor={false}
           participantLabel="Исполнитель" participant={applicationAssignee(card)}
-          due={terminalStates.has(card.state) ? undefined : card.reaction_due_at}
-          dueLabel="Срок реакции">
+          due={terminalStates.has(card.state) ? undefined : card.processing_due_at ?? card.reaction_due_at}
+          dueLabel={card.processing_due_at ? "Срок обработки" : "Срок реакции"}>
           <ProcessActions primary={step?.primary === "confirm" && card.actions.includes("admin_close") ? "admin_close" : step?.primary}>
             {card.can_accept && <Button key="accept" icon={<Check aria-hidden />} loading={saving}
               onClick={() => void save("accept", { body: { expected_version: card.version } })}>Принять в работу</Button>}
@@ -189,7 +189,9 @@ function ApplicationDetails({ card }: { card: Card }) {
     { label: "Получатель", children: card.recipient_name },
     { label: "Подъезд", children: card.entrance },
     { label: "Ожидаемый приезд (Алматы)", children: card.expected_arrival_at && formatDateTime(card.expected_arrival_at) },
-    { label: "Срок реакции (Алматы)", children: terminalStates.has(card.state) && card.reaction_due_at && formatDateTime(card.reaction_due_at) },
+    { label: "Срок обработки (Алматы)", children: terminalStates.has(card.state) && card.processing_due_at && formatDateTime(card.processing_due_at) },
+    { label: "Срок реакции (Алматы)", children: card.reaction_due_at && card.reaction_due_at !== card.processing_due_at &&
+      (terminalStates.has(card.state) || card.processing_due_at) && formatDateTime(card.reaction_due_at) },
     { label: "Трек", children: card.track_url && /^https?:\/\//i.test(card.track_url)
       ? <Typography.Link href={card.track_url} target="_blank" rel="noreferrer">Открыть трек</Typography.Link> : null },
   ].filter(item => item.children);

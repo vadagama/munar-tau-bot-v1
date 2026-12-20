@@ -1406,8 +1406,8 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "Предложен визит: {detail_a}. Подтвердите интервал в карточке обращения.",
-    "kk": "Сапар ұсынылды: {detail_a}. Аралықты өтініш картасында растаңыз.",
+      "<b>Предложено время визита</b>\n{detail_a}\nПодтвердите интервал в карточке обращения.",
+    "kk": "<b>Келу уақыты ұсынылды</b>\n{detail_a}\nУақытты өтініш карточкасында растаңыз.",
     "scenario": "Уведомления · Задания и работы",
     "examples": [
       {
@@ -1611,6 +1611,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
       "Плановое отключение: восстановление ожидается → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
       { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1628,9 +1629,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено\n\nДата публикации: {published_at}",
+      "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.\n\nДата публикации: {published_at}",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады\n\nЖарияланған күні: {published_at}",
+      "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады.\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
@@ -1639,12 +1640,14 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
         "kk": {
           "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
@@ -1659,6 +1662,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
       "Плановое отключение: восстановлено → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
       { "name": "published_at", "description": "Дата публикации по Алматы", "example": "19.12.2026 15:00" },
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1681,9 +1685,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}\n\nДата публикации: {published_at}",
+      "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}\n\nДата публикации: {published_at}",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}\n\nЖарияланған күні: {published_at}",
+      "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}\n\nЖарияланған күні: {published_at}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
@@ -1692,6 +1696,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
           "restored_at": "18.10.2026 12:00",
@@ -1699,6 +1704,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "published_at": "19.12.2026 15:00",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
           "restored_at": "18.10.2026 12:00",
@@ -2774,6 +2780,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2801,9 +2808,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2812,6 +2819,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2819,6 +2827,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2833,6 +2842,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария с ограничениями → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2865,9 +2875,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2876,6 +2886,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2884,6 +2895,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2899,6 +2911,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария со сроком обновления → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2931,9 +2944,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2942,6 +2955,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2950,6 +2964,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2965,6 +2980,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария с ограничениями и сроком обновления → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -3002,9 +3018,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -3013,6 +3029,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -3022,6 +3039,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",

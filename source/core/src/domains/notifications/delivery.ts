@@ -249,14 +249,16 @@ export async function sendNotifications(
             ? await residentCardNotice(deps.db, row, ref, actor.profile.language, templates, residentMiniAppUrl)
             : null;
           const parts = notificationParts(cardNotice?.text ?? text);
-          const markup = bot === "resident" && actor && residentMiniAppBot
-            ? residentMiniAppMarkup(residentMiniAppBot, row.reply_markup, {
+          const originalMarkup = row.reply_markup ?? REMOVE_KEYBOARD;
+          const appMarkup = bot === "resident" && actor && residentMiniAppBot
+            ? residentMiniAppMarkup(residentMiniAppBot, originalMarkup, {
               request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
               requestAction: ref.miniAppRequestAction,
               application: ref.accessApplicationId, incident: ref.incidentId,
               outage: ref.publicationId, poll: ref.pollId,
-            }) ?? cardNotice?.markup ?? REMOVE_KEYBOARD
-            : cardNotice?.markup ?? row.reply_markup ?? REMOVE_KEYBOARD;
+            })
+            : originalMarkup;
+          const markup = appMarkup === originalMarkup ? cardNotice?.markup ?? originalMarkup : appMarkup;
           for (const [index, part] of parts.entries()) {
             const last = index === parts.length - 1;
             await send(chatId, part, bot, last ? markup : REMOVE_KEYBOARD);
