@@ -325,7 +325,9 @@ it("уведомление об уточнении подсказывает за
   });
   const i = h.writes.findIndex((q) => q.startsWith("insert into notification"));
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(String(h.writeParams[i]?.[1])).toContain("/fix");
+  expect(JSON.parse(String(h.writeParams[i]?.[4]))).toMatchObject({
+    inline_keyboard: [[{ callback_data: "/fix" }]],
+  });
 });
 
 it("уведомление о согласовании без уточнения не содержит /fix", async () => {

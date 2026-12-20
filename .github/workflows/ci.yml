@@ -38,7 +38,13 @@ jobs:
       # Воркспейс assistant — новый прогон добавляется в CI явно (AGENTS.md).
       - run: npm run test -w assistant
       - run: npm run build -w admin
-      - run: npm run build -w landing
+      - run: npm run test:static
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: source/native/go.mod
+          cache: false
+      - run: go test ./shell/internal/authcallback
+        working-directory: source/native
       - run: npm run build -w resident
       - run: npm run test -w worker
       - run: npm run build -w worker

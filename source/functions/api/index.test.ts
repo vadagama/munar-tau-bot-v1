@@ -1030,3 +1030,76 @@ Deno.test("UI-01: общее оформление читается сотруд�
   assertEquals(changes[0]?.before, { theme: "green", artwork: "evening", version: 1 });
   assertEquals(changes[0]?.after, appearance);
 });
+
+// Ошибки переходов должны дойти от доменного сервиса до клиента с исходным
+// статусом и кодом. Незнакомый SQL, включая запись после отказа, роняет тест.
+async function transitionFixture(role: "administrator" | "executor", query: (sql: string, person: string) => unknown[]) {
+  const { deps, admin } = makeDeps();
+  const actor = makeTestActor(role, [B1]);
+  const sub = crypto.randomUUID(), sessionId = crypto.randomUUID();
+  seedIdentity(admin, { sub, sessionId, actor, personId: actor.person.id, profileId: actor.profile.id });
+  class TransitionDb extends MemoryDb {
+    override query<T>(sql: string): Promise<T[]> {
+      if (sql.includes("pg_advisory_xact_lock") || sql.startsWith("select request_hash,response")) return Promise.resolve([]);
+      return Promise.resolve(query(sql, actor.person.id) as T[]);
+    }
+  }
+  deps.db = new TransitionDb();
+  const jwt = await token({ sub, sessionId });
+  return (path: string, body: Record<string, unknown>) => call(deps, path, {
+    method: "POST", token: jwt, body, headers: { "idempotency-key": crypto.randomUUID() },
+  });
+}
+
+Deno.test("REQ-05: повторное подтверждение старой версии не меняет обращение", async () => {
+  const id = crypto.randomUUID();
+  const post = await transitionFixture("executor", (sql, person) => {
+    if (sql.startsWith("select w.id from common_work")) return [];
+    if (sql.startsWith("select * from request where")) return [{
+      id, building_id: B1, premises_id: null, author_person_id: person, state: "closed", version: 8, is_test: false,
+    }];
+    if (sql.startsWith("select exists(select 1 from request_participant")) return [{ active_author: true, participant: false }];
+    throw new Error(sql);
+  });
+  const response = await post("/v1/requests/" + id + "/transitions",
+    { action: "confirm_result", expected_version: 7, payload: { confirmation_version: 2 } });
+  assertEquals(response.status, 409);
+  assertEquals((await response.json()).error.code, "CONCURRENT_MODIFICATION");
+});
+
+Deno.test("WRK-02: исполнитель получает разные причины конфликта версии и начала непринятого задания", async () => {
+  const id = crypto.randomUUID(), requestId = crypto.randomUUID();
+  const post = await transitionFixture("executor", (sql, person) => {
+    if (sql.startsWith("select t.*") && sql.includes("where t.id=$1")) return [{
+      id, request_id: requestId, building_ids: [B1], assignee_person_id: person, is_test: false,
+      state: "awaiting_acceptance", version: 3,
+    }];
+    if (sql.startsWith("select state from request where")) return [{ state: "in_work" }];
+    throw new Error(sql);
+  });
+  for (const [version, code] of [[2, "CONCURRENT_MODIFICATION"], [3, "INVALID_TRANSITION"]] as const) {
+    const response = await post("/v1/tasks/" + id + "/transitions", { action: "start", version });
+    assertEquals(response.status, 409);
+    assertEquals((await response.json()).error.code, code);
+  }
+});
+
+Deno.test("EMG-05: нельзя завершить аварию при частичном восстановлении или сохраняющейся опасности", async () => {
+  const id = crypto.randomUUID(), zones = [crypto.randomUUID(), crypto.randomUUID()];
+  const post = await transitionFixture("administrator", (sql, person) => {
+    if (sql.startsWith("select * from incident where")) return [{
+      id, state: "recovery_check", version: 4, responsible_person_id: person, forecast: "Идёт проверка", is_test: false,
+    }];
+    if (sql.startsWith("select * from incident_scope")) return zones.map(zone => ({ id: zone, building_id: B1 }));
+    throw new Error(sql);
+  });
+  const input = { action: "complete", expected_version: 4, reason: "Проверка", public_text: "Осмотр завершён",
+    recovery_at: "2026-01-01T00:00:00Z", check_method: "Осмотр", final_report: "Проверка зон" };
+  const path = "/v1/incidents/" + id + "/transitions";
+  const partial = await post(path, { ...input, recovered_scope_ids: zones.slice(0, 1), danger_remains: false });
+  assertEquals(partial.status, 409);
+  assertEquals((await partial.json()).error.code, "INVALID_TRANSITION");
+  const unsafe = await post(path, { ...input, recovered_scope_ids: zones, danger_remains: true });
+  assertEquals(unsafe.status, 400);
+  assertEquals((await unsafe.json()).error.code, "VALIDATION_FAILED");
+});
