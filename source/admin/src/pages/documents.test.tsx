@@ -25,12 +25,15 @@ it("читатель видит версии без служебных дейс�
   vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/documents/obligations" ? { items: [] } : path === "/v1/documents" ? { items: [{ id: "d", title: "Инструкция", kind: "instruction", version: 3 }] } : {
     id: "d", title: "Инструкция", document_date: "2026-10-23", audience: "resident", version: 3,
     can_prepare: false, can_review: false, can_manage: false,
-    versions: [{ id: "v", version: 1, state: "approved", attachment_id: "f" }], history: [],
+    versions: [{ id: "v", version: 1, state: "approved", attachment_id: "f", author_name: "Анна Ким", created_at: "2026-10-22T21:30:00Z" }], history: [{ reason: "Создание документа" }],
  });
   render(<DocumentsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Инструкция" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText("Проверен")).toBeInTheDocument();
+  expect(within(dialog).getByText("Автор: Анна Ким")).toBeVisible();
+  expect(within(dialog).getByText(/23\.10\.2026, 02:30/)).toBeVisible();
+  expect(within(dialog).queryByText("История проверки")).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Вернуть" })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: "Новая версия" })).not.toBeInTheDocument();
 });

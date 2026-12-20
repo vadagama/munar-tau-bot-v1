@@ -15,13 +15,14 @@ import { ConfigurableTable } from "../components/configurable-table";
 import { DetailSection } from "../components/detail-section";
 import { CardDrawer } from "./card-drawer";
 import { ActionPanel } from "./action-panel";
+import { formatDateTime } from "../lib/format-date";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 type Row = Record<string, unknown>;
-interface Version extends Row { id: string; version: number; state: string; attachment_id: string; signed_attachment_id?: string }
-interface Card extends Row { id: string; title: string; version: number; versions: Version[]; history: Row[]; can_prepare: boolean; can_review: boolean; can_manage: boolean }
+interface Version extends Row { id: string; version: number; state: string; attachment_id: string; signed_attachment_id?: string; author_name?: string; created_at?: string }
+interface Card extends Row { id: string; title: string; version: number; versions: Version[]; can_prepare: boolean; can_review: boolean; can_manage: boolean }
 const kinds: Record<string, string> = { act: "Акт", work_report: "Отчёт работы", invoice: "Счёт", receipt: "Квитанция", decision_basis: "Основание решения", instruction: "Инструкция", financial_report: "Финансовый отчёт", other: "Другой документ" };
 const audiences: Record<string, string> = { resident: "Жители", owner: "Собственники", staff: "Сотрудники", finance: "Финансовая", service: "Поддержка" };
 const states: Record<string, string> = { draft: "Черновик", on_review: "На проверке", approved: "Проверен", returned: "Возвращён", needs_fix: "Требует исправления" };
@@ -174,6 +175,10 @@ export function DocumentsPage() {
         </DetailSection>
         <DetailSection title="Версии"><List dataSource={card.versions} locale={{ emptyText: "Версий пока нет" }} renderItem={v => <List.Item><Space direction="vertical" style={{ width: "100%" }}>
           <Space wrap><Typography.Text>Версия {v.version}</Typography.Text><Tag color={v.state === "needs_fix" ? "error" : undefined}>{states[v.state] ?? v.state}</Tag></Space>
+          <Space wrap>
+            <Typography.Text type="secondary">Создана (Алматы): {formatDateTime(v.created_at)}</Typography.Text>
+            <Typography.Text type="secondary">Автор: {v.author_name || "—"}</Typography.Text>
+          </Space>
           {!!v.review_comment && <Typography.Paragraph>{String(v.review_comment)}</Typography.Paragraph>}
           {v.signed_attachment_id && (card.can_prepare || card.can_review || card.can_manage) && <Typography.Paragraph>Способ проверки подписи: {String(v.signature_method ?? "—")}<br />Основание: {String(v.signature_basis ?? "—")}</Typography.Paragraph>}
           <Space wrap><Button onClick={() => void download(v.attachment_id)} disabled={busy}>Файл версии {v.version}</Button>{v.signed_attachment_id && <Button onClick={() => void download(v.signed_attachment_id!)} disabled={busy}>Подписанный экземпляр</Button>}
@@ -182,7 +187,6 @@ export function DocumentsPage() {
             {card.can_manage && v.state === "approved" && card.published_version_id !== v.id && <Button onClick={() => void begin("publish", v)}>Опубликовать</Button>}
           </Space>
         </Space></List.Item>} /></DetailSection>
-        {!!card.history.length && <DetailSection title="История проверки"><List dataSource={card.history} renderItem={h => <List.Item>{String(h.reason)}</List.Item>} /></DetailSection>}
       </>}
       <ActionPanel open={!!action} title={names[action ?? ""] ?? "Документ"} busy={busy} error={error} form={form} hasUnsavedChanges={() => !!file} onCancel={() => { setAction(null); setError(null); if (created) void open(created.id); }} onOk={() => void submit()} okText="Сохранить">
         <Form layout="vertical" form={form}>

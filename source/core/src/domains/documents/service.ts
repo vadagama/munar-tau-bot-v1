@@ -161,12 +161,17 @@ export async function getDocument(deps: RegistryDeps, actor: Actor, id: string) 
   const row = await requireDocument(deps.db, actor, id);
   const resource = await documentResource(deps.db, actor, row);
   const internal = internalDocumentReader(actor, resource);
-  const versions = await deps.db.query<DocumentVersionRow>("select * from document_version where document_id=$1 and ($2 or was_published or ($3 and state='approved') or id=any($4::uuid[])) order by version desc", [id, internal, resource.documentAccess!.assignedTask && !resource.documentAccess!.financial, resource.documentAccess!.financialVersionIds ?? []]);
+  const versions = await deps.db.query<DocumentVersionRow & { author_name: string; created_at: Date | string }>(
+    `select v.*, author.full_name as author_name
+     from document_version v join person author on author.id=v.prepared_by
+     where v.document_id=$1 and ($2 or v.was_published or ($3 and v.state='approved') or v.id=any($4::uuid[]))
+     order by v.version desc`, [id, internal, resource.documentAccess!.assignedTask && !resource.documentAccess!.financial, resource.documentAccess!.financialVersionIds ?? []]);
   const scope = await deps.db.query<{ building_id: string }>("select building_id from document_scope where document_id=$1 order by building_id", [id]);
   const history = internal ? await deps.db.query("select action,document_version_id,reason,at from document_log where document_id=$1 order by id", [id]) : [];
   const visible = internal ? row : { id: row.id, title: row.title, kind: row.kind, audience: row.audience, version: row.version,
     document_date: row.document_date, document_number: row.document_number, parties: row.parties, published_version_id: row.published_version_id };
-  return { ...visible, versions: internal ? versions : versions.map(v => ({ id: v.id, version: v.version, state: v.state, attachment_id: v.attachment_id, signed_attachment_id: v.signed_attachment_id })),
+  return { ...visible, versions: internal ? versions : versions.map(v => ({ id: v.id, version: v.version, state: v.state, created_at: v.created_at,
+    ...(actor.assignments.length > 0 && { author_name: v.author_name }), attachment_id: v.attachment_id, signed_attachment_id: v.signed_attachment_id })),
     history, building_ids: scope.map(s => s.building_id),
     can_prepare: can(actor, "document.prepare", resource).allow, can_review: can(actor, "document.review", resource).allow,
     can_manage: can(actor, "document.manage", resource).allow };
