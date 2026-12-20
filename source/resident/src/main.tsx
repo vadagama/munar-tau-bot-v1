@@ -5,14 +5,14 @@ import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
 import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BrandLogo } from "../../admin/src/components/brand-logo";
 import { getSupabase } from "../../admin/src/lib/supabase";
 import { logout } from "../../admin/src/lib/logout";
 import { signInWithTelegram } from "../../admin/src/lib/telegram-auth";
 import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/auth-callback";
-import { apiFetch, endTelegramSession, linkedRoute, miniApp, startTelegramSession, telegram } from "./api";
+import { apiFetch, endTelegramSession, linkedRoute, miniApp, onSessionExpired, startTelegramSession, telegram } from "./api";
 import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm";
 import { requestStateText } from "../../core/src/locales/requests";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
@@ -208,6 +208,19 @@ function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [route]);
   const kk = lang === "kk";
   const client = getSupabase();
+  useLayoutEffect(() => {
+    if (!session && !miniReady) return;
+    return onSessionExpired(() => {
+      setProfile(null);
+      setInvite(false);
+      setMiniReady(false);
+      setSession(null);
+      setError("");
+      if (!miniApp) void client?.auth.signOut({ scope: "local" }).catch(() => {
+        // Экран входа уже показан, даже если сервер выхода недоступен.
+      });
+    });
+  }, [client, session, miniReady]);
   useEffect(() => { if (!miniApp && linkedRoute && !window.location.hash) window.location.hash = linkedRoute; }, []);
   useEffect(() => {
     if (miniApp) {
