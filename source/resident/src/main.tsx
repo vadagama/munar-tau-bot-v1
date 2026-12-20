@@ -4,7 +4,6 @@ import { ResidentBack, ResidentHeading, ResidentSelect, ResidentStartup } from "
 import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
 import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
-import { createRoot } from "react-dom/client";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BrandLogo } from "../../admin/src/components/brand-logo";
@@ -189,7 +188,7 @@ function RequestWorkspace({ lang, route, template }: { lang: Lang; route: string
   </main>;
 }
 
-function App() {
+export function ResidentApp() {
   const [lang, setLang] = useState<Lang>(() => localStorage.getItem("resident-lang") === "kk" ? "kk" : "ru");
   const [miniReady, setMiniReady] = useState(false);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -315,5 +314,3 @@ function App() {
       </Card>
     </main>}</div>;
 }
-
-createRoot(document.getElementById("root")!).render(<App />);
