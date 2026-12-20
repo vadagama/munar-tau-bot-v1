@@ -63,6 +63,7 @@ export async function telegramSendMessage(
   chatId: string,
   text: string,
   replyMarkup?: unknown,
+  editMessageId?: number,
 ): Promise<void> {
   const base: Record<string, unknown> = { chat_id: chatId, text };
   const attempts: Record<string, unknown>[] = [
@@ -73,6 +74,19 @@ export async function telegramSendMessage(
       ...(replyMarkup === undefined ? {} : { reply_markup: replyMarkup }),
     },
   ];
+  if (editMessageId !== undefined) {
+    const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...attempts[0], message_id: editMessageId }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (response.ok && result.ok === true) return;
+    if (response.status !== 400) throw telegramDeliveryError(response, result);
+    if (typeof result.description === "string" && /message is not modified/i.test(result.description)) return;
+    // Telegram окончательно отклонил правку. Та же запись отправляет подтверждение отдельно.
+  }
   // Отказ 400: без parse_mode, но с клавиатурой; затем совсем без клавиатуры.
   if (replyMarkup !== undefined) attempts.push({ ...base, reply_markup: replyMarkup });
   attempts.push({ ...base });
@@ -91,12 +105,16 @@ export async function telegramSendMessage(
     if (res.status !== 400) break;
   }
   if (!response.ok || result.ok !== true) {
-    const parameters = result.parameters as { retry_after?: number } | undefined;
-    throw Object.assign(new Error(`TELEGRAM_${response.status}`), {
-      retryAfter: parameters?.retry_after,
-      blocked: response.status === 403,
-    });
+    throw telegramDeliveryError(response, result);
   }
+}
+
+function telegramDeliveryError(response: Response, result: Record<string, unknown>) {
+  const parameters = result.parameters as { retry_after?: number } | undefined;
+  return Object.assign(new Error(`TELEGRAM_${response.status}`), {
+    retryAfter: parameters?.retry_after,
+    blocked: response.status === 403,
+  });
 }
 
 export const JOBS_SECRET_ENV = "X_JOBS_SECRET";
@@ -199,17 +217,19 @@ export async function handle(
       audit: new SqlAuditRepo(),
     };
     const send: TelegramSender = sender ??
-      ((chatId, text, bot: BotKind, replyMarkup?: unknown) =>
+      ((chatId, text, bot: BotKind, replyMarkup?: unknown, editMessageId?: number) =>
         telegramSendMessage(
           requireEnv(env, botTokenEnv(bot)),
-          chatId, text, replyMarkup,
+          chatId, text, replyMarkup, editMessageId,
         ));
-    const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
+    const residentMiniAppBot = env("RESIDENT_TELEGRAM_LINKS_ENABLED") === "true"
+      ? env("TELEGRAM_BOT_USERNAME") : undefined;
     const launchUrl = env("RESIDENT_TELEGRAM_LAUNCH_URL");
-    const miniAppUrl = launchUrl && (
+    const residentMiniAppUrl = launchUrl && (
       /^https:\/\/t\.me\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/i.test(launchUrl) ||
       launchUrl === "https://osi-resident.pages.dev"
     ) ? launchUrl : undefined;
+    const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
     try {
       if (url.searchParams.get("lane") === "access-applications") {
         const result = await actual.db.transaction(async guard => {
@@ -220,7 +240,7 @@ export async function handle(
           const deadline = Date.now() + 10000;
           const processed = await sweepGateReactions(actual, deadline - 5000) +
             await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, miniAppUrl, workerMiniAppOrigin);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppUrl, workerMiniAppOrigin, residentMiniAppBot);
           return { status: "ok", processed, sent };
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
@@ -297,8 +317,9 @@ export async function handle(
             send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
           } : undefined,
           false,
-          miniAppUrl,
+          residentMiniAppUrl,
           workerMiniAppOrigin,
+          residentMiniAppBot,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

@@ -47,7 +47,8 @@
 - [ADR-026. Сеанс жителя в Telegram Mini App](decisions/026-resident-mini-app-session.md)
 - [ADR-027. Кабинет сотрудника и сеанс Telegram Mini App](decisions/027-worker-mini-app-session.md)
 - [ADR-028. Главная кабинета — серверные очереди и аналитика](decisions/028-home-dashboard.md)
-- [ADR-029. Локальная копия Frankfurt для разработки](decisions/029-local-development-stand.md)
+- [ADR-029. Выдача ключа AI-провайдера только Worker](decisions/029-assistant-runtime-auth.md)
+- [ADR-030. Локальная копия Frankfurt для разработки](decisions/030-local-development-stand.md)
 
 ## Спецификации
 

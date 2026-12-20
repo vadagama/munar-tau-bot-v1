@@ -6,26 +6,32 @@ project_id = "munar-tau-bot"
 # Деплой — только с --use-api: docker-бандлер edge-runtime не резолвит общий
 # код core через symlink и не принимает import_map из config.toml (флаги
 # упразднены, нужен deno.json); --use-api бандлит на стороне Management API.
+# Передаём deno.lock явно: API-бандлер загружает импорты и указанные файлы.
 [functions.api]
 entrypoint = "./functions/api/index.ts"
 verify_jwt = true
+static_files = ["../deno.lock"]
 
 # bot-webhook — обновления Telegram: JWT Supabase не приходит, защита своим
 # секретом X-Telegram-Bot-Api-Secret-Token (LLD-03 §6).
 [functions.bot-webhook]
 entrypoint = "./functions/bot-webhook/index.ts"
 verify_jwt = false
+static_files = ["../deno.lock"]
 
 # jobs — вызов pg_cron→pg_net: сервисный JWT + заголовок x-jobs-secret (LLD-01 §2).
 [functions.jobs]
 entrypoint = "./functions/jobs/index.ts"
 verify_jwt = true
+static_files = ["../deno.lock"]
 
-# Mini App проверяет подписанный запуск Telegram и собственный сеанс.
+# ADR-026: Telegram initData и собственный сеанс проверяются внутри функции.
 [functions.resident-telegram]
 entrypoint = "./functions/resident-telegram/index.ts"
 verify_jwt = false
+static_files = ["../deno.lock"]
 
 [functions.worker-telegram]
 entrypoint = "./functions/worker-telegram/index.ts"
 verify_jwt = false
+static_files = ["../deno.lock"]

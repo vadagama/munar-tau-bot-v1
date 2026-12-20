@@ -78,4 +78,4 @@ npm run stand
 - При аварийном выключении во время замены скрипт останавливается, если обнаруживает `munar_previous`. До возобновления проверьте обе локальные БД и том `supabase_storage_munar-frankfurt-local` с каталогом `.previous`. Штатная обработка ошибки возвращает предыдущую копию.
 - Для релиза отправьте в PR код, миграции, настройки и результаты локальной проверки. После согласования примените обычный деплой проекта в Frankfurt. Выгрузка локальной БД в облако в этот процесс не входит. Интеграционные тесты с очисткой Sydney по-прежнему требуют отдельного запроса.
 
-[ADR-029](../decisions/029-local-development-stand.md) · [Перенос управляемой Supabase в self-hosted](https://supabase.com/docs/guides/self-hosting/restore-from-platform) · [Чтение объектов R2](https://developers.cloudflare.com/api/r2/objects/methods/list/)
+[ADR-030](../decisions/030-local-development-stand.md) · [Перенос управляемой Supabase в self-hosted](https://supabase.com/docs/guides/self-hosting/restore-from-platform) · [Чтение объектов R2](https://developers.cloudflare.com/api/r2/objects/methods/list/)

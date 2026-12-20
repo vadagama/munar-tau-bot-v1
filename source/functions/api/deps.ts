@@ -34,6 +34,8 @@ export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   audit: AuditReadRepo;
   /** Сервисный секрет учёта расхода ассистента (X_ASSISTANT_SECRET). */
   assistantSecret?: string;
+  /** Независимое подтверждение Worker при выдаче ключа провайдера (ADR-029). */
+  assistantRuntimeSecret?: string;
 }
 
 let sharedDb: DbClient | undefined;
@@ -73,6 +75,7 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
     audit: new SqlAuditRepo(),
     assistant: new SqlAssistantRepo(),
     assistantSecret: optionalEnv(env, "X_ASSISTANT_SECRET"),
+    assistantRuntimeSecret: optionalEnv(env, "ASSISTANT_RUNTIME_SECRET"),
     keySecret: optionalEnv(env, "ASSISTANT_API_KEY_SECRET"),
   };
 }

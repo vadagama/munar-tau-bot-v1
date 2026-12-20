@@ -12,7 +12,7 @@ npm run build -w @munar/worker
 deno test --allow-env functions/worker-telegram/index.test.ts
 ```
 
-Vite читает публичные VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY из окружения или из source/admin/.env.local. Результат сборки хранится в worker/dist. Cloudflare Pages обслуживает статику. Для сборки и сеанса используются [SPEC-0005](../../docs/specs/SPEC-0005-worker-web-telegram/capability-map.md) и [ADR-029](../../docs/decisions/029-worker-mini-app-session.md).
+Vite читает публичные VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY из окружения или из source/admin/.env.local. Результат сборки хранится в worker/dist. Cloudflare Pages обслуживает статику. Для сборки и сеанса используются [SPEC-0005](../../docs/specs/SPEC-0005-worker-web-telegram/capability-map.md) и [ADR-027](../../docs/decisions/027-worker-mini-app-session.md).
 
 ## Выпуск
 

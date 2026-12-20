@@ -10,8 +10,9 @@ import { checkVersion } from "../requests/fsm.ts";
 import { dateInput } from "../tasks/service.ts";
 import { buildingInput, requireCommon } from "../tasks/common.ts";
 import { audienceMember } from "../incidents/audience.ts";
-import { queueBroadcast } from "../incidents/broadcast.ts";
-import { fmtDate, fmtInterval } from "../../bot/text.ts";
+import { broadcastBuildingCodes, queueBroadcast } from "../incidents/broadcast.ts";
+import { listPublicAlertUpdates } from "../incidents/public-updates.ts";
+import { fmtDate, fmtInterval, isUuid } from "../../bot/text.ts";
 import { responsibleInput } from "../incidents/service.ts";
 import { validatePublicationRelease } from "./policy.ts";
 import { financialArchive, publicFinancialHeads } from "./financial-access.ts";
@@ -282,21 +283,25 @@ export async function releaseChecks(exec: DbExecutor, row: Publication, actor: A
     standaloneWorkReport: row.common_work_id === null,
   });
 }
-export async function broadcastPublication(exec: DbExecutor, row: Publication) {
+export async function broadcastPublication(exec: DbExecutor, row: Publication, outageUpdated = false) {
   if (row.kind === "financial_report") {
     const notice = await financialPublicationNotice(exec, row.id, String(row.financial_version_id), row.is_test);
     await queueBroadcast(exec, { ...notice, type: "publication", isTest: row.is_test, publicationId: row.id });
     return;
   }
   const scope = await publicationScope(exec, row.id);
+  const outage = row.kind === "outage";
+  const buildings = outage ? [...(await broadcastBuildingCodes(exec, scope)).values()].join(", ") : "";
+  const template = !outage ? "notices.publications_service_broadcast_publication_1"
+    : row.restored_at ? "notices.publications_service_broadcast_publication_1_restored"
+    : outageUpdated ? "notices.publications.outage_updated"
+    : "notices.publications_service_broadcast_publication_1_pending";
   await queueBroadcast(exec, {
     key: `publication:${row.id}:${row.version}`,
     type: row.kind === "work_report" ? "work.report" : "publication",
-    text: templateNotice(row.kind === "outage" ? row.restored_at ? "notices.publications_service_broadcast_publication_1_restored" : "notices.publications_service_broadcast_publication_1_pending" : "notices.publications_service_broadcast_publication_1", {
-      row_title: row.title,
-      row_body: row.body,
-      published_at: fmtDate(row.published_at),
-      interval: row.kind === "outage" ? fmtInterval(row.planned_start, row.planned_end) : "",
+    text: templateNotice(template, {
+      row_title: row.title, row_body: row.body, buildings, published_at: fmtDate(row.published_at),
+      interval: outage ? fmtInterval(row.planned_start, row.planned_end) : "",
       restored_at: row.restored_at ? fmtDate(row.restored_at) : "",
     }),
     scope,
@@ -400,7 +405,7 @@ export async function transitionPublication(
           action,
           reason,
         );
-        if (state === "published") await broadcastPublication(exec, updated!);
+        if (state === "published") await broadcastPublication(exec, updated!, action === "update_outage");
         return updated!;
       },
       () =>
@@ -522,4 +527,11 @@ export async function getPublication(
     planned_end: row.planned_end,
     restored_at: row.restored_at,
   };
+}
+
+export async function getOutageUpdates(deps: RegistryDeps, actor: Actor, id: string, cursor: string | null) {
+  if (!isUuid(id)) throw new ApiError("NOT_FOUND");
+  const { row } = await requirePublication(deps.db, actor, id);
+  if (row.kind !== "outage" || row.state !== "published") throw new ApiError("NOT_FOUND");
+  return listPublicAlertUpdates(deps.db, actor, { kind: "outage", id }, cursor);
 }

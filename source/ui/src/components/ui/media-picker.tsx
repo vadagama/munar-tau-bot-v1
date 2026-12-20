@@ -70,6 +70,9 @@ export function MediaPicker({ kk, busy, imageOnly, onPick }: MediaProps) {
           <input type="file" accept={imageOnly ? imageAccept : "image/*,video/*"} multiple={!imageOnly}
             disabled={busy} onChange={pick} />
         </label>
+        {!imageOnly && <label className="media-source"><Paperclip size={17} aria-hidden="true" />{kk ? "Файлды таңдау" : "Выбрать файл"}
+          <input type="file" multiple disabled={busy} onChange={pick} />
+        </label>}
       </PopoverContent>
     </Popover>
     {cameraOpen && <CameraDialog kk={kk} onPick={file => onPick([file])} onClose={() => {

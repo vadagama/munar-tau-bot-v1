@@ -10,3 +10,14 @@ Deno.test("FIN-04: API обязанностей использует эффек�
     assertEquals(matchRoute(route.method, path)?.route.path, route.path);
   }
 });
+
+Deno.test("ALT-08: история аварий и отключений использует права эффективной персоны", () => {
+  const id = "11111111-1111-1111-1111-111111111111";
+  for (const resource of ["incidents", "publications"]) {
+    const path = `/v1/${resource}/${id}/updates`;
+    const matched = matchRoute("GET", path);
+    assertEquals(matched?.route.path, `/v1/${resource}/:id/updates`);
+    assertEquals(matched?.route.action, "incident.use");
+    assertEquals(matched?.route.evaluateAs, "effective");
+  }
+});

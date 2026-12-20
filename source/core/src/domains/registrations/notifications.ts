@@ -4,7 +4,9 @@ import { enqueueNotice, type NoticeOptions } from "../notifications/service.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { langOf } from "../../bot/text.ts";
+import { messageButton } from "../../templates/message.ts";
 import {
+  btn,
   type BotReply,
   type InlineButton,
   inlineMarkup,
@@ -25,8 +27,12 @@ export interface ReplyMarkup {
  * reply-клавиатуру, см. REMOVE_KEYBOARD).
  */
 export function telegramReplyMarkup(reply: BotReply): unknown | undefined {
-  const buttons = typeof reply === "string" ? undefined : reply.buttons;
-  if (buttons?.length) return inlineMarkup(buttons);
+  if (typeof reply === "string") return undefined;
+  if (reply.webApp) {
+    const { text, url } = reply.webApp;
+    return { inline_keyboard: [[{ text, web_app: { url } }]] };
+  }
+  if (reply.buttons?.length) return inlineMarkup(reply.buttons);
   return undefined;
 }
 
@@ -44,6 +50,7 @@ export async function notifyTelegram(
   key: string,
   bot: BotKind = "resident",
   templates?: TemplateStore,
+  options?: { callbackMessageId?: number; templateButton?: { id: string; command: string } },
 ): Promise<void> {
   if (!telegramId) return;
   let reply: BotReply = message as BotReply;
@@ -55,22 +62,33 @@ export async function notifyTelegram(
       "select language from profile where telegram_user_id=$1 and archived_at is null limit 1",
       [telegramId],
     );
-    reply = renderNotice(loc, langOf(p?.language), "template" in message ? templates ?? await loadTemplateStore(exec) : undefined);
+    const lang = langOf(p?.language);
+    const store = "template" in message ? templates ?? await loadTemplateStore(exec) : undefined;
+    const body = renderNotice(loc, lang, store);
+    const control = options?.templateButton;
+    reply = control && "template" in message ? {
+      text: body, buttons: [[btn(messageButton(store, lang, message.template, control.id), control.command)]],
+    } : body;
   }
   const text = replyText(reply);
   const markup = telegramReplyMarkup(reply);
   const parts = notificationParts(text);
+  const callbackMessageId = options?.callbackMessageId;
+  const edit = bot === "resident" && callbackMessageId && parts.length === 1 && typeof reply !== "string" && reply.pollAnswer
+    ? { ...reply.pollAnswer, messageId: callbackMessageId }
+    : null;
   for (const [index, part] of parts.entries()) {
     // Разметка уходит с последней частью: кнопки завершают сообщение.
     const partMarkup = index === parts.length - 1 ? markup : undefined;
     await exec.query(
-      "insert into notification(telegram_user_id,text,dedup_key,channel,bot,reply_markup) values ($1,$2,$3,case when exists(select 1 from profile where telegram_user_id=$1 and is_test=true and archived_at is null) then 'simulator' else 'telegram' end,$4,$5::text::jsonb) on conflict(dedup_key) do nothing",
+      "insert into notification(telegram_user_id,text,dedup_key,channel,bot,reply_markup,event_ref) values ($1,$2,$3,case when exists(select 1 from profile where telegram_user_id=$1 and is_test=true and archived_at is null) then 'simulator' else 'telegram' end,$4,$5::text::jsonb,$6::text::jsonb) on conflict(dedup_key) do nothing",
       [
         telegramId,
         part,
         index === 0 ? key : `${key}:part:${index + 1}`,
         bot,
         partMarkup === undefined ? null : JSON.stringify(partMarkup),
+        JSON.stringify(edit ? { pollAnswerEdit: edit } : {}),
       ],
     );
   }
