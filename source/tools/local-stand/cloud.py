@@ -21,12 +21,18 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class CloudHttpError(RuntimeError):
+    def __init__(self, label, code):
+        super().__init__(f"{label}: HTTP {code}")
+        self.code = code
+
+
 def get(url, headers, label, binary=False):
     try:
         with build_opener(NoRedirect()).open(Request(url, headers=headers), timeout=90) as response:
             return response.read() if binary else json.load(response)
     except HTTPError as error:
-        raise RuntimeError(f"{label}: HTTP {error.code}") from None
+        raise CloudHttpError(label, error.code) from None
 
 
 def pg(name):
@@ -55,6 +61,10 @@ def source_db(config):
     }
 
 
+class R2AccountNotVisible(RuntimeError):
+    pass
+
+
 def r2_config(config, secret_hashes):
     backend = secret_hashes.get("FILE_STORAGE_BACKEND")
     if backend in (None, hashlib.sha256(b"supabase").hexdigest()):
@@ -63,12 +73,14 @@ def r2_config(config, secret_hashes):
         raise RuntimeError("Неизвестный FILE_STORAGE_BACKEND")
     cf = "https://api.cloudflare.com/client/v4/accounts"
     token = config.get("MUNAR_R2_READ_TOKEN") or config.get("CLOUDFLARE_API_TOKEN", "")
+    if not token:
+        raise CloudHttpError("Для чтения R2 нужна авторизация", 401)
     headers = {"Authorization": "Bearer " + token}
     account = config.get("MUNAR_R2_ACCOUNT_ID")
     if not account:
         accounts = get(
             cf,
-            {"Authorization": "Bearer " + config.get("CLOUDFLARE_API_TOKEN", token)},
+            {"Authorization": "Bearer " + (config.get("CLOUDFLARE_API_TOKEN") or token)},
             "Cloudflare accounts",
         )
         account = next(
@@ -79,7 +91,9 @@ def r2_config(config, secret_hashes):
             ),
             None,
         )
-    if not account or hashlib.sha256(account.encode()).hexdigest() != secret_hashes.get("R2_ACCOUNT_ID"):
+    if not account:
+        raise R2AccountNotVisible("Аккаунт R2 Frankfurt недоступен. Проверьте MUNAR_R2_ACCOUNT_ID.")
+    if hashlib.sha256(account.encode()).hexdigest() != secret_hashes.get("R2_ACCOUNT_ID"):
         raise RuntimeError("Укажите MUNAR_R2_ACCOUNT_ID аккаунта Frankfurt.")
     for bucket in ("files-resident", "files-internal"):
         get(
@@ -88,6 +102,30 @@ def r2_config(config, secret_hashes):
             f"{bucket}: проверьте MUNAR_R2_READ_TOKEN",
         )
     return cf, account, headers
+
+
+def r2_source(config, hashes, directory):
+    try:
+        return r2_config(config, hashes)
+    except (CloudHttpError, R2AccountNotVisible) as error:
+        if config.get("MUNAR_R2_READ_TOKEN") or (isinstance(error, CloudHttpError) and error.code not in (401, 403)):
+            raise
+        # Wrangler may already have a session with R2 access on this Mac.
+        # Run outside the checkout so its .env files cannot select the rejected token.
+        wrangler = Path(__file__).resolve().parents[2] / "node_modules/.bin/wrangler"
+        if not wrangler.is_file():
+            raise
+        result = subprocess.run(
+            [wrangler, "auth", "token", "--json"], cwd=directory,
+            env={k: os.environ[k] for k in ("PATH", "HOME", "USER", "TMPDIR") if k in os.environ},
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if result.returncode:
+            raise
+        token = json.loads(result.stdout).get("token")
+        if not token:
+            raise
+        return r2_config({**config, "CLOUDFLARE_API_TOKEN": token}, hashes)
 
 
 def snapshot(directory, config, supabase_only=False):
@@ -102,7 +140,7 @@ def snapshot(directory, config, supabase_only=False):
     for name in ("MUNAR_RESIDENT_BOT_TOKEN", "MUNAR_WORKER_BOT_TOKEN"):
         if config.get(name) and hashlib.sha256(config[name].encode()).hexdigest() in live_bots:
             raise RuntimeError("Задан токен облачного бота. Для стенда нужен отдельный тестовый бот.")
-    r2 = None if supabase_only else r2_config(config, hashes)
+    r2 = None if supabase_only else r2_source(config, hashes, directory)
     if supabase_only:
         print("Диагностика Supabase: файлы R2 исключены из этой проверки.", flush=True)
     functions = manage("/functions")
@@ -212,6 +250,7 @@ def snapshot(directory, config, supabase_only=False):
             get(url, storage_headers, bucket, True),
             meta.get("eTag"),
         )
+    (directory / "supabase-objects.json").write_text(json.dumps(list(files.values())))
     if r2:
         cf, account, headers = r2
         for bucket in ("files-resident", "files-internal"):

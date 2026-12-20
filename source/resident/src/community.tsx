@@ -1,3 +1,4 @@
+import { isAllowedFileUrl } from "./file-url";
 import { ResidentBack } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder } from "@munar/ui";
 import { useEffect, useRef, useState } from "react";
@@ -59,7 +60,7 @@ export function ResidentCommunityCard({ route, lang }: { route: string; lang: La
     setBusy(true); setError(""); setFileUrl("");
     try {
       const { url } = await apiFetch<{ url: string }>(path);
-      if (new URL(url).protocol !== "https:") throw new Error(kk ? "Файл қолжетімсіз" : "Файл недоступен");
+      if (!isAllowedFileUrl(url)) throw new Error(kk ? "Файл қолжетімсіз" : "Файл недоступен");
       setFileUrl(url);
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }

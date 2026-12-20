@@ -32,6 +32,8 @@ DOCKER = ["docker", "--context", "orbstack"]
 SERVICES = ["auth", "storage", "realtime", "rest", "kong"]
 CLEAN = {k: os.environ[k] for k in ("PATH", "HOME", "USER", "TMPDIR", "LANG") if k in os.environ}
 CLI = ["npx", "--yes", "supabase@2.122.1"]
+S3_IMAGE = "chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168"
+S3_ENDPOINT = "http://127.0.0.1:55323"
 
 
 def run(args, *, env=CLEAN, data=None):
@@ -242,7 +244,7 @@ def bootstrap(cfg, external_url=None):
 
 
 @contextmanager
-def restore(directory, status):
+def restore(directory, status, retired):
     services = service_names()
     # Keep old file versions alongside the previous DB until the API and clients pass.
     volume = "supabase_storage_" + PROJECT
@@ -380,8 +382,70 @@ def restore(directory, status):
         run([*DOCKER, "start", *services])
         raise
     else:
-        sql(f"drop database {previous} with (force);", "template1")
-        storage_action("rm -rf /mnt/.previous")
+        retired.callback(storage_action, "rm -rf /mnt/.previous")
+        retired.callback(sql, f"drop database {previous} with (force);", "template1")
+
+
+@contextmanager
+def local_s3(retired):
+    # A fresh volume removes objects deleted upstream. Keep its predecessor through cutover.
+    name = PROJECT + "-s3"
+    previous = name + "-previous"
+    label = "org.munar.local-stand"
+    creds = STATE / "s3.env"
+    if not creds.exists():
+        with creds.open("x") as handle:
+            handle.write("AWS_ACCESS_KEY_ID=" + secrets.token_hex(12) + "\n")
+            handle.write("AWS_SECRET_ACCESS_KEY=" + secrets.token_hex(32) + "\n")
+    credentials = dict(line.split("=", 1) for line in creds.read_text().splitlines())
+    if not all(credentials.get(key) for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")):
+        raise RuntimeError(f"Проверьте локальные ключи в {creds}")
+
+    def container_id(target):
+        rows = run([*DOCKER, "ps", "-a", "--filter", f"name=^/{target}$", "--format",
+                    '{{.ID}} {{.Label "' + label + '"}}']).decode().strip()
+        if not rows:
+            return None
+        identity, _, owner = rows.partition(" ")
+        if owner != PROJECT:
+            raise RuntimeError(f"Контейнер {target} принадлежит другому проекту")
+        return identity
+
+    if container_id(previous):
+        raise RuntimeError("Обнаружен предыдущий том S3. См. руководство local-stand.md")
+    old = container_id(name)
+    new = None
+    renamed = False
+    try:
+        if old:
+            run([*DOCKER, "rename", old, previous])
+            renamed = True
+            run([*DOCKER, "stop", old])
+        new = run([
+            *DOCKER, "create", "--name", name, "--label", label + "=" + PROJECT,
+            "--network", NETWORK, "--restart", "unless-stopped",
+            "-p", "127.0.0.1:55323:8333", "--mount", "type=volume,destination=/data",
+            "--env-file", str(creds), S3_IMAGE, "mini", "-dir=/data",
+            "-bucket=files-resident,files-internal", "-master.volumeSizeLimitMB=64",
+            "-admin.allowInsecureBind=false", "-webdav.allowInsecureBind=false",
+            "-s3.allowedOrigins=http://localhost:5173,http://localhost:5174,http://localhost:5188",
+        ]).decode().strip()
+        run([*DOCKER, "start", new])
+        yield {
+            "FILE_STORAGE_BACKEND": "local-s3", "LOCAL_S3_ENDPOINT": S3_ENDPOINT,
+            "AWS_ACCESS_KEY_ID": credentials["AWS_ACCESS_KEY_ID"],
+            "AWS_SECRET_ACCESS_KEY": credentials["AWS_SECRET_ACCESS_KEY"],
+        }
+    except BaseException:
+        if new:
+            run([*DOCKER, "rm", "-fv", new])
+        if renamed:
+            run([*DOCKER, "rename", old, name])
+            run([*DOCKER, "start", old])
+        raise
+    else:
+        if old:
+            retired.callback(run, [*DOCKER, "rm", "-v", old])
 
 
 def copy_objects(directory, status):
@@ -395,7 +459,7 @@ def copy_objects(directory, status):
     )
     if legacy != restored:
         raise RuntimeError("Состав Storage изменился во время снимка. Повторите обновление.")
-    for f in json.loads((directory / "objects.json").read_bytes()):
+    for f in json.loads((directory / "supabase-objects.json").read_bytes()):
         path = quote(f["bucket"], safe="") + "/" + quote(f["key"])
         data = (directory / f["sha256"]).read_bytes()
         request = Request(
@@ -455,7 +519,7 @@ def apply_branch_migrations(directory):
     )
 
 
-def serve(status, jobs_secret, config, stack):
+def serve(status, jobs_secret, config, s3_env, stack):
     gateway = "http://127.0.0.1:55320"
     env = {
         **CLEAN,
@@ -497,7 +561,6 @@ def serve(status, jobs_secret, config, stack):
     if poll_roles:
         net += ",api.telegram.org"
     lockfile = STATE / "deno.lock"
-    shutil.copyfile(SOURCE / "deno.lock", lockfile)
     edge = subprocess.Popen(
         [
             "deno",
@@ -513,7 +576,7 @@ def serve(status, jobs_secret, config, stack):
             HERE / "serve.ts",
         ],
         cwd=SOURCE,
-        env=env,
+        env={**env, **s3_env},
         start_new_session=True,
     )
     stack.callback(stop_child, edge)
@@ -528,6 +591,7 @@ def serve(status, jobs_secret, config, stack):
             "VITE_SUPABASE_PUBLISHABLE_KEY": status["PUBLISHABLE_KEY"],
             "VITE_SUPABASE_FUNCTION_REGION": "",
             "VITE_ASSISTANT_WS_URL": "",
+            "VITE_LOCAL_S3_ORIGIN": S3_ENDPOINT,
         },
     )
     stack.callback(stop_child, web)
@@ -606,18 +670,28 @@ def main():
             return
         print("Восстанавливаю снимок в OrbStack…", flush=True)
         status = bootstrap(cfg, config.get("MUNAR_AUTH_EXTERNAL_URL"))
-        with restore(directory, status) as jobs_secret:
+        # Both stores commit before cleanup starts; a cleanup error keeps the new pair active.
+        with ExitStack() as retired, local_s3(retired) as s3_env, restore(directory, status, retired) as jobs_secret:
             apply_branch_migrations(directory)
             run([*DOCKER, "start", *service_names()])
             wait_services(service_names())
             wait_http(status["API_URL"] + "/auth/v1/health")
             copy_objects(directory, status)
+            lockfile = STATE / "deno.lock"
+            shutil.copyfile(SOURCE / "deno.lock", lockfile)
+            run([
+                "deno", "run", "--node-modules-dir=none", "--lock=" + str(lockfile),
+                "--config", str(SOURCE / "deno.json"), "--allow-env", "--allow-net=127.0.0.1:55323",
+                "--allow-read=" + str(directory), HERE / "restore-s3.ts", directory,
+            ], env={**CLEAN, **s3_env})
             if not args.supabase_only:
-                missing = sql("""select count(*) from public.attachment a where a.status='complete'
-                  and not exists(select 1 from storage.objects o where o.name=a.storage_path and o.bucket_id='files-'||a.bucket)""")
-                if missing != "0":
-                    raise RuntimeError(f"В локальном Storage отсутствуют завершённые вложения: {missing}")
-            children = serve(status, jobs_secret, config, processes)
+                files = {(o["bucket"], o["key"]) for o in json.loads((directory / "objects.json").read_bytes())}
+                attachments = json.loads(sql("""select coalesce(json_agg(json_build_array('files-'||bucket, storage_path)), '[]')
+                    from public.attachment where status='complete'"""))
+                missing = sum(tuple(a) not in files for a in attachments)
+                if missing:
+                    raise RuntimeError(f"В локальном S3 отсутствуют завершённые вложения: {missing}")
+            children = serve(status, jobs_secret, config, s3_env, processes)
         sql("alter system set cron.launch_active_jobs = 'on'; select pg_reload_conf();", "template1")
         processes.callback(
             sql, "alter system set cron.launch_active_jobs = 'off'; select pg_reload_conf();", "template1"
