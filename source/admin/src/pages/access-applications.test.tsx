@@ -131,3 +131,14 @@ it("показывает фактическое время в архиве и п
   fireEvent.click(initiator);
   expect(screen.getByRole("columnheader", { name: /Инициатор/ })).toBeInTheDocument();
 });
+
+it("загружает активные и архивные заявки за часы, выбранные на главной", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [], has_more: false });
+  render(<MemoryRouter initialEntries={["/access-applications?archive=all&from=2026-12-19&to=2026-12-19&hour=18"]}>
+    <AccessApplicationsPage />
+  </MemoryRouter>);
+  expect(screen.getByRole("radio", { name: "Все" })).toBeChecked();
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications", {
+    query: expect.objectContaining({ archive: "all", from: "2026-12-19", to: "2026-12-19", hour: "18" }),
+  }));
+});

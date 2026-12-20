@@ -179,12 +179,14 @@ export const ACCESS_APPLICATION_ROUTES: Route[] = [
       const from = applicationFilterDate(query.get("from"));
       const to = applicationFilterDate(query.get("to"));
       if (from && to && from > to) throw new ApiError("VALIDATION_FAILED", "Дата начала периода позже даты окончания");
-      const rows = await listStaffApplications(ctx.deps.db, ctx.actor, query.get("archive") === "true",
+      const hour = query.get("hour");
+      if (hour !== null && !["0", "6", "12", "18"].includes(hour)) throw new ApiError("VALIDATION_FAILED", "Некорректный интервал регистрации");
+      const rows = await listStaffApplications(ctx.deps.db, ctx.actor, query.get("archive") === "all" ? null : query.get("archive") === "true",
         Number.isSafeInteger(page) && page > 0 && page <= 2500 ? page * 40 : 0, {
           search: query.get("search")?.trim().slice(0, 300) || undefined,
           buildingId: building ? parseGateId(building, "Выберите здание") : undefined,
           state: query.get("state") || undefined,
-          from, to,
+          from, to, hour: hour === null ? undefined : Number(hour),
         });
       return { body: { items: rows.slice(0, 40), has_more: rows.length > 40 } };
     },

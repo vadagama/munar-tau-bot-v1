@@ -153,6 +153,7 @@ export function listStaffApplicationBuildings(exec: DbExecutor, actor: Actor) {
 }
 
 export interface StaffApplicationFilters {
+  hour?: number;
   search?: string;
   buildingId?: string;
   state?: string;
@@ -161,7 +162,7 @@ export interface StaffApplicationFilters {
 }
 
 export async function listStaffApplications(
-  exec: DbExecutor, actor: Actor, archive: boolean, offset = 0, filters: StaffApplicationFilters = {},
+  exec: DbExecutor, actor: Actor, archive: boolean | null, offset = 0, filters: StaffApplicationFilters = {},
 ) {
   return exec.query<Pick<GateCard, "id" | "number" | "state" | "kind" | "barrier_name" | "reaction_due_at" |
     "variant_name" | "submitted_at" | "assignee_name" | "processing_due_at"> & {
@@ -171,7 +172,7 @@ export async function listStaffApplications(
          coalesce(a.processing_due_at, case when a.kind='entrance_pass' and not a.reserve_escalation then a.reaction_due_at end) as processing_due_at,
          coalesce(a.variant_name,a.kind_name) as variant_name,assignee.full_name as assignee_name,
          author.full_name as author_name,
-         case when $7 then (
+         case when a.state in ('closed','canceled','rejected') then (
            select extract(epoch from (event.at - a.submitted_at))::double precision
              from audit_log event
              where event.entity_type='access_application' and event.entity_id=a.id
@@ -182,16 +183,17 @@ export async function listStaffApplications(
        from access_application a
        left join person assignee on assignee.id=a.assigned_person_id
        left join person author on author.id=a.author_person_id
-       where ${staffApplicationScope} and (a.state in ('closed','canceled','rejected'))=$7
+       where ${staffApplicationScope} and ($7::boolean is null or (a.state in ('closed','canceled','rejected'))=$7)
          and ($8::text is null or strpos(lower(concat_ws(' ',a.number,a.applicant_comment,author.full_name,
            a.variant_name,a.kind_name,a.barrier_name)),lower($8))>0)
          and ($9::uuid is null or ${applicationBuilding}=$9)
          and ($10::text is null or a.state=$10)
          and ($11::date is null or a.submitted_at>=($11::date::timestamp at time zone 'Asia/Almaty'))
          and ($12::date is null or a.submitted_at<(($12::date + 1)::timestamp at time zone 'Asia/Almaty'))
+         and ($14::int is null or extract(hour from a.submitted_at at time zone 'Asia/Almaty') between $14 and $14 + 5)
        order by case when a.state='new' and a.reaction_start_at <= now() then 0 else 1 end,
          least(a.processing_due_at,a.reaction_due_at) nulls last,a.submitted_at desc,a.id limit 41 offset $13`,
     [...staffApplicationParams(actor), archive, filters.search ?? null, filters.buildingId ?? null,
-      filters.state ?? null, filters.from ?? null, filters.to ?? null, offset],
+      filters.state ?? null, filters.from ?? null, filters.to ?? null, offset, filters.hour ?? null],
   );
 }
