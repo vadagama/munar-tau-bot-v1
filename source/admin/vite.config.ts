@@ -12,7 +12,7 @@ import { defineConfig, loadEnv } from "vite";
 // знает только origin кабинета из секрета CABINET_ORIGIN). strictPort не даёт
 // Vite уйти на соседний порт и разорвать пару с VITE_SUPABASE_URL.
 export default defineConfig(({ mode, command, isPreview }) => {
-  const configured = loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
+  const configured = mode === "stand" ? undefined : loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
     ?? process.env.ADMIN_UPSTREAM_URL;
   const upstream = configured?.trim().replace(/\/$/, "");
   const proxy = upstream
