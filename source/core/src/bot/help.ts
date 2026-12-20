@@ -7,6 +7,7 @@ import { t as templateText, type TemplateStore } from "../templates/store.ts";
  * Команды в тексте — обычный текст: Telegram сам делает их кликабельными.
  */
 import { type Lang } from "./text.ts";
+import type { BotReply } from "./keyboard.ts";
 
 /** Полная справка бота жителей: разделы команд, экстренная строка. */
 export function registrationHelp(
@@ -21,15 +22,14 @@ export function workerHelp(lang: Lang = "ru", store?: TemplateStore): string {
   return templateText(store, lang, "help.worker_help");
 }
 
-export function workerWelcome(lang: Lang, store?: TemplateStore) {
+export function workerWelcome(lang: Lang, store?: TemplateStore): BotReply {
   const key = "help.worker_welcome";
   return {
     text: templateText(store, lang, key),
-    buttons: [[{
+    webApp: {
       text: messageButton(store, lang, key, "open_app"),
-      data: "https://osi-worker.pages.dev/",
-      webApp: true as const,
-    }]],
+      url: "https://osi-worker.pages.dev/",
+    },
   };
 }
 

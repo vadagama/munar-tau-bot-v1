@@ -421,7 +421,7 @@ export class SqlAdminRepo implements AdminRepo {
     now: Date,
   ): Promise<void> {
     await exec.query(
-      "update access_session set last_activity_at = $2, last_activity_kind = $3 where id = $1 and revoked_at is null",
+      "update access_session set last_activity_at = $2, last_activity_kind = $3 where id = $1 and revoked_at is null and last_activity_at < $2",
       [sessionId, now.toISOString(), kind],
     );
   }

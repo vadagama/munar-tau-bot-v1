@@ -1,6 +1,9 @@
 import { ProfileMenu } from "./profile-menu";
 import { Badge, Space, Typography } from "../display-ui";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
+import { useSessionActivity } from "../lib/use-session-activity";
+import { apiFetch } from "../lib/api";
+import { SESSION_ACTIVITY_PATH } from "../../../core/src/auth/session";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
 import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
@@ -47,6 +50,7 @@ export function AppLayout() {
   const location = useLocation();
   const { identity, roles, refreshIdentity } = useCabinetIdentity();
   usePageRefresh(refreshIdentity);
+  useSessionActivity(!!identity, method => apiFetch(SESSION_ACTIVITY_PATH, { method }));
   const { mutate: logout } = useLogout();
   const queue = useDayQueue();
   const appearance = useCabinetAppearance(!!identity && canSeeTasks(roles));

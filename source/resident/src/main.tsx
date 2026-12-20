@@ -4,7 +4,6 @@ import { ResidentBack, ResidentHeading, ResidentSelect, ResidentStartup } from "
 import { mergeRowBatch, readRowWindow } from "../../admin/src/lib/row-window";
 import { ScrollBoundary, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, LoadingPlaceholder, Input } from "@munar/ui";
 import "@munar/ui/theme.css";
-import { createRoot } from "react-dom/client";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BrandLogo } from "../../admin/src/components/brand-logo";
@@ -13,6 +12,8 @@ import { logout } from "../../admin/src/lib/logout";
 import { signInWithTelegram } from "../../admin/src/lib/telegram-auth";
 import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/auth-callback";
 import { apiFetch, endTelegramSession, linkedRoute, miniApp, onSessionExpired, startTelegramSession, telegram } from "./api";
+import { useSessionActivity } from "../../admin/src/lib/use-session-activity";
+import { SESSION_ACTIVITY_PATH } from "../../core/src/auth/session";
 import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm";
 import { requestStateText } from "../../core/src/locales/requests";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
@@ -23,6 +24,7 @@ import { ResidentRegistration } from "./registration";
 import { ResidentIdentity } from "./shell";
 import { submitResidentRequest, type ResidentFileTransfer } from "./file-transfer";
 import { ResidentApplications } from "./access-applications";
+import { LinkedRequest } from "./linked-request";
 import "./styles.css";
 
 type Lang = "ru" | "kk";
@@ -31,10 +33,12 @@ interface Page { items: Item[]; next_cursor: string | null }
 const requestFavorites = "#requests/favorites";
 
 function isReturnRoute(route: string) {
-  return route === "#publications" || /^#(?:(?:requests|applications|publications)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(route);
+  return route === "#publications" || /^#(?:(?:requests|applications|publications|polls)|alerts\/(?:incident|outage)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/action)?$/i.test(route);
 }
 
 function Requests({ lang, route }: { lang: Lang; route: string }) {
+  const actionId = route.match(/^#requests\/([a-f0-9-]{36})\/action$/i)?.[1];
+  if (actionId) return <LinkedRequest key={actionId} lang={lang} id={actionId} onBack={() => { window.location.hash = "#requests"; }} />;
   const favoriteId = route.match(/^#requests\/favorites\/([a-f0-9-]{36})$/i)?.[1];
   if (!favoriteId) return <RequestWorkspace lang={lang} route={route} />;
   return <FavoriteForm key={favoriteId} lang={lang} type="request" id={favoriteId} back={requestFavorites}>
@@ -189,7 +193,7 @@ function RequestWorkspace({ lang, route, template }: { lang: Lang; route: string
   </main>;
 }
 
-function App() {
+export function ResidentApp() {
   const [lang, setLang] = useState<Lang>(() => localStorage.getItem("resident-lang") === "kk" ? "kk" : "ru");
   const [miniReady, setMiniReady] = useState(false);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -208,6 +212,7 @@ function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [route]);
   const kk = lang === "kk";
   const client = getSupabase();
+  useSessionActivity(!!session || miniReady, method => apiFetch(SESSION_ACTIVITY_PATH, { method }));
   useLayoutEffect(() => {
     if (!session && !miniReady) return;
     return onSessionExpired(() => {
@@ -315,5 +320,3 @@ function App() {
       </Card>
     </main>}</div>;
 }
-
-createRoot(document.getElementById("root")!).render(<App />);

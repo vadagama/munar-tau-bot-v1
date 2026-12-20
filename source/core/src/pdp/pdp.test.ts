@@ -272,9 +272,9 @@ describe("неизвестное действие", () => {
 });
 
 describe("пределы сеанса AUTH-06 — константы", () => {
-  it("12 часов и 120 минут", () => {
+  it("12 часов и 30 минут", () => {
     expect(SESSION_TOTAL_LIMIT_MS).toBe(12 * 3600 * 1000);
-    expect(SESSION_IDLE_LIMIT_MS).toBe(120 * 60 * 1000);
+    expect(SESSION_IDLE_LIMIT_MS).toBe(30 * 60 * 1000);
   });
 });
 
