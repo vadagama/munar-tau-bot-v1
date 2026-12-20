@@ -43,7 +43,7 @@ function stubNarrowScreen(matches: boolean) {
   return () => Object.defineProperty(window, "matchMedia", { writable: true, value: original });
 }
 function show(path = "/") {
-  render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  render(<MemoryRouter initialEntries={[path]}>
     <Routes><Route element={<AppLayout />}>
       <Route path="*" element={<div>Страница</div>} />
     </Route></Routes>

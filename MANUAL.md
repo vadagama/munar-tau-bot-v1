@@ -119,7 +119,8 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Сборка: `npm run build` (из `source/`)
 - Storybook: `npm run storybook` и `npm run build-storybook` (из `source/`)
 - Сборка кабинета: `npm run build -w admin`
-- Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
+- Функции Deno из `source/`: `export DENO_NO_PACKAGE_JSON=1`, `deno install --frozen --lockfile-only`, затем `deno task check`, `deno task lint`, `deno task test`
+- Аудит зависимостей из `source/`: `npm audit`, `DENO_NO_PACKAGE_JSON=1 deno audit --frozen-lockfile`. В `deno.lock` фиксируется дерево Edge Functions. При обновлении ExcelJS сверяйте `archiver`, `unzipper`, `uuid` и `glob` в обоих lock-файлах и проверяйте чтение и запись XLSX.
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
 - Тест сканера запускается из `source/` командой `sh tools/scripts/check-build-secrets.test.sh`. При совпадении сканер завершается с кодом 1, при ошибке чтения с кодом 2. В журнал попадает только общий статус без совпавших строк и имён файлов.
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
