@@ -23,7 +23,8 @@
     var(--resident-login-backdrop);
 }
 .resident-ui .login h1 { font-size: 1.25rem; line-height: 1.4; }
-.resident-login-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }
+.resident-login-links { display: flex; flex-wrap: wrap; width: 100%; gap: .5rem; }
+.resident-login-links > button { flex: 1 0 auto; padding-inline: .5rem; }
 @media (max-width: 560px) { .resident-ui > header { flex-wrap: wrap; } .resident-ui main { margin-top: 1.5rem; } }
 
 .resident-ui [data-slot=button] { min-height: 44px; }
