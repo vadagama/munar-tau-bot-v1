@@ -38,7 +38,7 @@ it("показывает дату подачи по Алматы, текущее
     }
   });
 
-  render(<MemoryRouter initialEntries={["/access-applications"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  render(<MemoryRouter initialEntries={["/access-applications"]}>
     <Routes><Route path="/access-applications/:id?" element={<AccessApplicationsPage />} /></Routes>
   </MemoryRouter>);
 
@@ -84,7 +84,7 @@ it("закрывает заявку одним нажатием без реда�
     return path.endsWith(card.id) ? card : { items: [], has_more: false };
   });
 
-  render(<MemoryRouter initialEntries={["/access-applications/gate-1"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  render(<MemoryRouter initialEntries={["/access-applications/gate-1"]}>
     <Routes><Route path="/access-applications/:id?" element={<AccessApplicationsPage />} /></Routes>
   </MemoryRouter>);
 
