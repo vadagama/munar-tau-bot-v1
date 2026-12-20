@@ -74,4 +74,4 @@ BEFORE STATEMENT триггер берёт тот же gate перед обыч�
 
 - [PostgreSQL: поведение триггеров](https://www.postgresql.org/docs/current/trigger-definition.html).
 - [PostgreSQL: блокировки и единый порядок](https://www.postgresql.org/docs/current/explicit-locking.html).
-- [Согласованная спецификация опросов](../../SPEC-polls.md).
+- [Согласованная спецификация опросов](../specs/SPEC-0014-polls/requirements.md).
