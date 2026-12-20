@@ -290,3 +290,23 @@ it("недействительное закреплённое основание
   fireEvent.click(getButton("Сохранить изменения",editor));
   await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/publications/pub", expect.objectContaining({ body: expect.objectContaining({ document_version_ids: ["new"] }) })));
 }, 15000);
+
+it("ищет по тексту на следующей странице и учитывает архив и дату Алматы", async () => {
+  const item = { id: "active", title: "Ремонт", body: "Подъезд", kind: "announcement", state: "published", published_at: "2026-12-19T20:00:00Z" };
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path !== "/v1/publications") return { items: [] };
+    if (options?.query?.offset) return { items: [item, { ...item, id: "old", title: "Старый ремонт", state: "archived" }] };
+    return { items: [{ ...item, id: "other", title: "Собрание", body: "Совет" }], next_offset: 200 };
+  });
+  render(<PublicationsPage />);
+  await screen.findByText("Ремонт");
+  const search = screen.getByRole("searchbox", { name: "Поиск публикаций" });
+  fireEvent.change(search, { target: { value: "ПОДЪЕЗД" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(screen.queryByText("Собрание")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Дата публикации с"), { target: { value: "2026-12-20" } });
+  expect(screen.getByText("Ремонт")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Архив" }));
+  expect(screen.getByText("Старый ремонт")).toBeInTheDocument();
+  expect(screen.queryByText("Ремонт")).toBeNull();
+});

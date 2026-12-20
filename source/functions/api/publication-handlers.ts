@@ -13,7 +13,7 @@ import { listFinancialObligations, getFinancialObligation } from "../../core/src
 import { recordFinancialPlacement } from "../../core/src/domains/publications/financial-placements.ts";
 import {
   getPublication,
-  listPublications,
+  listPublicationPage,
   savePublication,
   transitionPublication,
 } from "../../core/src/domains/publications/service.ts";
@@ -84,7 +84,7 @@ export const PUBLICATION_ROUTES: Route[] = [
     "GET",
     "/v1/publications",
     async (c) => ({
-      body: { items: await listPublications(deps(c), c.actor) },
+      body: await listPublicationPage(deps(c), c.actor, Number(c.url.searchParams.get("offset") ?? 0)),
     }),
   ),
   route(
