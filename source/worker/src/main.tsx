@@ -1,7 +1,6 @@
 import { WorkerSelect } from "./worker-select";
 import { BackLink } from "./back-link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Bell,
   ChevronRight,
@@ -122,7 +121,7 @@ function Shortcut(
   );
 }
 
-function App() {
+export function WorkerApp() {
   const [profile, setProfile] = useState<Me | null>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -867,4 +866,3 @@ function RecordView(
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);

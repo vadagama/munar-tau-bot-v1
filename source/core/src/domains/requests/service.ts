@@ -182,6 +182,7 @@ export async function inform(
       type: required ? "request.required" : "request.status",
       requestId: row.id,
       messageId,
+      miniAppRequestAction: required && (row.state === "awaiting_confirmation" || row.state === "need_clarification"),
       audience: "resident",
       important: required,
       isTest: row.is_test,

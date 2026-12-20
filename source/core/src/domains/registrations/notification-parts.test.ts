@@ -22,6 +22,20 @@ describe("Доставка длинных инструкций", () => {
   });
   it("сохраняет короткие сообщения без изменений", () =>
     expect(notificationParts("Готово")).toEqual(["Готово"]));
+  it("сохраняет адрес правки только для подтверждённого ответа из личного callback", async () => {
+    const rows: unknown[][] = [];
+    const exec: DbExecutor = { query: async <T>(_sql: string, params: readonly unknown[] = []): Promise<T[]> => {
+      rows.push([...params]);
+      return [];
+    } };
+    const confirmation = { text: "Ваш ответ: Суббота", pollAnswer: { pollId: "poll", version: 2 } };
+    await notifyTelegram(exec, "123", confirmation, "update:1:reply", "resident", undefined, { callbackMessageId: 42 });
+    await notifyTelegram(exec, "123", confirmation, "update:2:reply", "resident");
+    await notifyTelegram(exec, "123", "Варианты ответа", "update:3:reply", "resident", undefined, { callbackMessageId: 42 });
+    expect(rows.map(row => JSON.parse(String(row[5])))).toEqual([
+      { pollAnswerEdit: { pollId: "poll", version: 2, messageId: 42 } }, {}, {},
+    ]);
+  });
   it("сохраняет полный текст в outbox и устойчивые ключи непосредственного ответа", async () => {
     const rows: readonly unknown[][] = [];
     const collected = rows as unknown[][];

@@ -11,6 +11,7 @@ export function navigationReply(
   store?: TemplateStore,
   input = "",
 ): BotReply {
+  if (typeof reply !== "string" && reply.webApp) return reply;
   const command = menuCommand(input, store) ?? input.trim();
   const existing = typeof reply === "string"
     ? []

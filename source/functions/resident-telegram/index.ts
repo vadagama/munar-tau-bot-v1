@@ -11,7 +11,9 @@ import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } f
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
 import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
-import { digest, hex, verifyLaunch } from "./launch.ts";
+import { miniAppToken } from "../../core/src/auth/telegram-mini-app.ts";
+import { digest, verifyLaunch } from "./launch.ts";
+import { activeSession } from "./sessions.ts";
 
 const SHARED_ROUTES = new Set([
   "GET /v1/resident/favorites",
@@ -39,31 +41,6 @@ const SHARED_ROUTES = new Set([
   "POST /v1/notifications/preferences",
 ]);
 
-interface LaunchSession {
-  id: string;
-  telegram_id: string;
-  started_at: string;
-  last_activity_at: string;
-  expires_at: string;
-  revoked_before: string | null;
-}
-
-async function activeSession(exec: DbExecutor, tokenHash: string): Promise<LaunchSession> {
-  const [row] = await exec.query<LaunchSession>(
-    `select s.id,s.telegram_user_id::text as telegram_id,s.started_at,s.last_activity_at,
-            s.started_at + interval '12 hours' as expires_at, l.revoked_before
-       from resident_telegram_session s
-       left join resident_registration_limit l on l.telegram_user_id=s.telegram_user_id
-      where s.token_hash=$1 and s.revoked_at is null
-        and s.started_at > now() - interval '12 hours'
-        and s.last_activity_at > now() - $2::double precision * interval '1 millisecond'
-        and (l.revoked_before is null or s.started_at > l.revoked_before)`,
-    [tokenHash, SESSION_IDLE_LIMIT_MS],
-  );
-  if (!row) throw new ApiError("SESSION_EXPIRED");
-  return row;
-}
-
 async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string) {
   const [row] = await exec.query<{ id: string }>(
     "select id from profile where telegram_user_id=$1 and archived_at is null and not is_test",
@@ -80,29 +57,35 @@ async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string
 export async function handle(
   request: Request,
   env: EnvSource,
-  getDeps: () => Promise<ApiDeps> = () => defaultDeps(env),
+  loadDeps = defaultDeps,
 ): Promise<Response> {
-  const origin = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? "https://osi-resident.pages.dev";
+  const origin = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? optionalEnv(env, "RESIDENT_TELEGRAM_ORIGIN") ?? "https://osi-resident.pages.dev";
   try {
+    const suppliedOrigin = request.headers.get("origin");
+    if (suppliedOrigin !== null && suppliedOrigin !== origin) throw new ApiError("FORBIDDEN");
     if (request.method === "OPTIONS") return preflightResponse(request, origin);
     const url = new URL(request.url);
     const path = normalizePath(url.pathname);
     const launch = request.method === "POST" && path === "/v1/session";
     const token = launch ? null : bearerToken(request);
     if (token !== null && !/^[0-9a-f]{64}$/.test(token)) throw new ApiError("UNAUTHENTICATED");
-    const deps = await getDeps();
+    const deps = await loadDeps(env);
 
     if (launch) {
-      const { init_data } = await readJsonBody(request);
+      const { init_data, exchange_nonce } = await readJsonBody(request);
       const identity = await verifyLaunch(init_data, requireEnv(env, "TELEGRAM_BOT_TOKEN"));
-      const newToken = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const secret = requireEnv(env, "RESIDENT_TELEGRAM_SESSION_SECRET");
+      if (!/^[a-f0-9]{64}$/.test(secret)) throw new ApiError("INTERNAL");
+      const newToken = await miniAppToken(secret, identity.launchHash, exchange_nonce);
+      const tokenHash = await digest(newToken);
       const [inserted] = await deps.db.query<{ id: string }>(
-        `insert into resident_telegram_session(telegram_user_id,launch_hash,token_hash)
-         values ($1,$2,$3) on conflict(launch_hash) do nothing returning id`,
-        [identity.telegramId, identity.launchHash, await digest(newToken)],
+        `insert into resident_telegram_session(telegram_user_id,launch_hash,token_hash,profile_id)
+         values ($1,$2,$3,(select id from profile where telegram_user_id=$1 and archived_at is null and not is_test))
+         on conflict(launch_hash) do nothing returning id`,
+        [identity.telegramId, identity.launchHash, tokenHash],
       );
-      if (!inserted) throw new ApiError("SESSION_EXPIRED", "Откройте приложение заново в Telegram");
-      return jsonResponse(request, origin, 201, { token: newToken, route: identity.route });
+      if (!inserted) await activeSession(deps.db, tokenHash);
+      return jsonResponse(request, origin, inserted ? 201 : 200, { token: newToken, route: identity.route });
     }
 
     const tokenHash = await digest(token!);
@@ -140,7 +123,7 @@ export async function handle(
       return await handleResidentInvite(request, origin, deps, auth, path === INVITE_PREVIEW);
     }
     const matched = matchRoute(request.method, path);
-    if (!matched || (
+    if (!matched || matched.route.evaluateAs !== "effective" || (
       !/^\/v1\/resident\/(?:premises|requests|access-applications|notifications|community)(?:\/|$)/.test(matched.route.path) &&
       !SHARED_ROUTES.has(`${matched.route.method} ${matched.route.path}`)
     )) throw new ApiError("NOT_FOUND");

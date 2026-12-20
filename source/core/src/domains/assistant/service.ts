@@ -390,8 +390,8 @@ export async function assistantUsageHistory(
 }
 
 /**
- * POST /v1/assistant/runtime-token: расшифрованный токен провайдера — только
- * действующему профилю с assistant.use и включённым конфигом; выдача
+ * После проверки Worker в обработчике API (ADR-029) ключ выдаётся только
+ * для действующего профиля с assistant.use и включённым конфигом. Выдача
  * журналируется. Выключение сотрудника закрывает доступ на следующем запросе.
  */
 export async function issueRuntimeToken(deps: AssistantDeps, actor: Actor) {
