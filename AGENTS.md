@@ -151,7 +151,9 @@
 | Установка зависимостей | `npm install` |
 | Линт всего кода (TS/TSX, кроме functions) | `npm run lint` |
 | Тайпчек по workspaces | `npm run typecheck` |
-| Модульные тесты (Vitest: `core`, `admin`) | `npm test` |
+| Тесты ядра, кабинета, исполнителя, ассистента и статических страниц | `npm test` |
+| Ссылки собранного лендинга и страница возврата Android | `npm run test:static` |
+| Возврат OIDC в нативную оболочку (Go, из `source/native`) | `go test ./shell/internal/authcallback` |
 | Интеграционные тесты (только по явному запросу) | `RUN_INTEGRATION_TESTS=1 npm run test:integration` |
 | Сборка кабинета | `npm run build -w admin` (артефакт `admin/dist`) |
 | Сборка и просмотр лендинга | `npm run build -w landing` / `npm run preview -w landing` (порт 4174) |
@@ -171,7 +173,7 @@
 
 Примечания по флагам деплоя, секретам функций и скриптам ботов — в [`docs/guides/domain-invariants.md`](docs/guides/domain-invariants.md).
 
-CI (`.github/workflows/ci.yml`) на каждый PR (кроме правок только в `docs/`, `tasks/`, `.agents/` и `*.md`) и push в `main`: node (lint → typecheck → test `core` → build → secret-scan), `admin-tests` тремя параллельными шардами в jsdom (`vitest --shard`) и deno (check → lint → test). Деплой — отдельная джоба при push в `main` после проверок, только при наличии секретов репозитория (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_PAGES_PROJECT`); без них джоба зелёная с предупреждением. Новый npm-воркспейс с тестами добавляйте в CI явно: node-джоба гоняет только `core`. Тесты кабинета в jsdom — максимум два процесса (`maxWorkers: 2`), лимит сценария 15 секунд; параллельность не повышать без проверки длительности на CI.
+CI (`.github/workflows/ci.yml`) на каждый PR (кроме правок только в `docs/`, `tasks/`, `.agents/` и `*.md`) и push в `main`: node (lint, typecheck, тесты `core`, `assistant` и `worker`, проверки статических страниц и нативного возврата OIDC, сборки, secret-scan), `admin-tests` тремя параллельными шардами в jsdom (`vitest --shard`) и deno (check → lint → test). Деплой — отдельная джоба при push в `main` после проверок, только при наличии секретов репозитория (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_PAGES_PROJECT`); без них джоба зелёная с предупреждением. Новый npm-воркспейс с тестами добавляйте в CI явно: наборы в node-джобе перечислены по именам. Тесты кабинета в jsdom — максимум два процесса (`maxWorkers: 2`), лимит сценария 15 секунд; параллельность не повышать без проверки длительности на CI.
 
 ## Границы и безопасность (не нарушать)
 

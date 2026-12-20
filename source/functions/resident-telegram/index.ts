@@ -76,7 +76,7 @@ async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string
   return { ...actor, assignments: [] };
 }
 
-export async function handle(request: Request, env: EnvSource): Promise<Response> {
+export async function handle(request: Request, env: EnvSource, loadDeps = defaultDeps): Promise<Response> {
   const origin = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? "https://osi-resident.pages.dev";
   try {
     if (request.method === "OPTIONS") return preflightResponse(request, origin);
@@ -85,7 +85,7 @@ export async function handle(request: Request, env: EnvSource): Promise<Response
     const launch = request.method === "POST" && path === "/v1/session";
     const token = launch ? null : bearerToken(request);
     if (token !== null && !/^[0-9a-f]{64}$/.test(token)) throw new ApiError("UNAUTHENTICATED");
-    const deps = await defaultDeps(env);
+    const deps = await loadDeps(env);
 
     if (launch) {
       const { init_data } = await readJsonBody(request);

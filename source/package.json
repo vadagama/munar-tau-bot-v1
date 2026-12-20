@@ -17,16 +17,18 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present && npm run test:static",
     "test:integration": "npm run test:integration --workspaces --if-present",
     "db:push": "node tools/scripts/supabase-with-env.mjs db push",
     "db:link": "node tools/scripts/supabase-with-env.mjs link",
     "build": "npm run build --workspaces --if-present",
     "storybook": "npm run storybook -w @munar/ui",
-    "build-storybook": "npm run build-storybook -w @munar/ui"
+    "build-storybook": "npm run build-storybook -w @munar/ui",
+    "test:static": "npm run build -w landing && node --test landing/static.test.mjs native/tests/android-return.test.mjs"
   },
   "devDependencies": {
     "eslint": "^9.17.0",
+    "jsdom": "^25.0.1",
     "typescript-eslint": "^8.18.0"
   }
 }
