@@ -12,6 +12,8 @@ import { logout } from "../../admin/src/lib/logout";
 import { signInWithTelegram } from "../../admin/src/lib/telegram-auth";
 import { getAuthCallbackError, hadPkceCodeAtLoad } from "../../admin/src/lib/auth-callback";
 import { apiFetch, endTelegramSession, linkedRoute, miniApp, onSessionExpired, startTelegramSession, telegram } from "./api";
+import { useSessionActivity } from "../../admin/src/lib/use-session-activity";
+import { SESSION_ACTIVITY_PATH } from "../../core/src/auth/session";
 import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm";
 import { requestStateText } from "../../core/src/locales/requests";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
@@ -210,6 +212,7 @@ export function ResidentApp() {
   useEffect(() => { window.scrollTo(0, 0); }, [route]);
   const kk = lang === "kk";
   const client = getSupabase();
+  useSessionActivity(!!session || miniReady, method => apiFetch(SESSION_ACTIVITY_PATH, { method }));
   useLayoutEffect(() => {
     if (!session && !miniReady) return;
     return onSessionExpired(() => {

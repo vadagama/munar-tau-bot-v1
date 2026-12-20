@@ -2,14 +2,16 @@ import { type EnvSource, optionalEnv, requireEnv } from "../../core/src/config/e
 import type { DbExecutor } from "../../core/src/db/client.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { buildActorForProfile } from "../../core/src/domains/admin/actor-service.ts";
-import { miniAppToken } from "../../core/src/auth/telegram-mini-app.ts";
+import { SESSION_IDLE_LIMIT_MS } from "../../core/src/pdp/actor.ts";
+import { isSessionActivityRoute } from "../../core/src/auth/session.ts";
 import type { ApiDeps } from "../api/deps.ts";
 import { matchRoute } from "../api/handlers.ts";
 import { errorResponse, jsonResponse, preflightResponse, readJsonBody } from "../api/http.ts";
 import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } from "../api/index.ts";
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
-import type { ResidentIdentity } from "../api/resident-registration-auth.ts";
+import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
+import { miniAppToken } from "../../core/src/auth/telegram-mini-app.ts";
 import { digest, verifyLaunch } from "./launch.ts";
 import { activeSession } from "./sessions.ts";
 
@@ -93,7 +95,23 @@ export async function handle(
       return jsonResponse(request, origin, 200, { ok: true });
     }
 
-    await deps.db.query("update resident_telegram_session set last_activity_at=now() where id=$1 and revoked_at is null", [session.id]);
+    if (isSessionActivityRoute(request.method, path)) {
+      await limitResidentRegistration(deps.db, session.telegram_id);
+      if (request.method === "POST") {
+        const [updated] = await deps.db.query(
+          `update resident_telegram_session s set last_activity_at=now()
+           where s.id=$1 and s.revoked_at is null
+             and s.started_at > now() - interval '12 hours'
+             and s.last_activity_at > now() - $2::double precision * interval '1 millisecond'
+             and not exists (select 1 from resident_registration_limit l
+               where l.telegram_user_id=s.telegram_user_id and l.revoked_before >= s.started_at)
+           returning s.id`,
+          [session.id, SESSION_IDLE_LIMIT_MS],
+        );
+        if (!updated) throw new ApiError("SESSION_EXPIRED");
+      }
+      return jsonResponse(request, origin, 200, { ok: true });
+    }
     const auth: ResidentIdentity = {
       identify: (exec) => activeSession(exec, tokenHash),
       resolveActor: (exec, identity) => residentActor(deps, exec, identity.telegram_id),
