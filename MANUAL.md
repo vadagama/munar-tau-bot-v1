@@ -24,7 +24,7 @@ npm run dev --prefix source -w resident
 
 ## macOS и Android
 
-Нужны Node.js 22+, Python 3, Go 1.26+, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio.
+Нужны Node.js 22+, Python 3, Go не ниже 1.26.12, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio. Для воспроизведения сборок на Go 1.26.12 задайте `GOTOOLCHAIN=go1.26.12` перед командами сборки.
 
 ```sh
 python3 source/native/build.py resident macos
@@ -39,6 +39,8 @@ adb install -r source/native/bin/staff.apk
 ```
 
 Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
+
+Проверяйте версию компилятора в самом Go-бинарнике командой `go version -m <файл>`, затем запускайте `govulncheck -mode=binary <файл>`. В macOS бинарник находится в `Contents/MacOS/` пакета `.app`. Для Android извлеките `lib/arm64-v8a/libwails.so` из APK. Для iOS проверьте исполняемый файл в `.xcarchive/Products/Applications/<приложение>.app/`. Если формат или метаданные файла не поддерживаются сканером, отдельно зафиксируйте результат проверки исходников или промежуточной сборки для той же платформы.
 
 В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
 Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
