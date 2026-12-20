@@ -662,8 +662,9 @@ Deno.test("assistant: администратор не правит настро�
   assertEquals(response.status, 403);
 });
 
-Deno.test("assistant: сквозной сценарий — включённому доступ и токен, выключенному отказ", async () => {
-  const { deps, admin } = makeDeps();
+async function enabledAssistant() {
+  const { deps, admin, audit } = makeDeps();
+  deps.assistantSecret = "ef".repeat(32);
   const chair = makeTestActor("chairman", [], { personId: "p-chair" });
   seedIdentity(admin, { sub: "sub-chair", sessionId: "s-chair", personId: chair.person.id, profileId: chair.profile.id, actor: chair });
   deps.keySecret = ASSISTANT_KEY_SECRET_BASE64;
@@ -688,12 +689,64 @@ Deno.test("assistant: сквозной сценарий — включённом
   assertEquals(me.status, 200);
   assertEquals((await me.json()).enabled, true);
 
-  // runtime-token: расшифрованный ключ только здесь.
-  const runtime = await call(deps, "/v1/assistant/runtime-token", { token: jwt, method: "POST" });
+  return { deps, audit, jwt, chair, admin };
+}
+
+const runtimePath = "/v1/assistant/runtime-token";
+const workerSecret = "ab".repeat(32);
+const workerHeaders = { "x-assistant-runtime-secret": workerSecret };
+
+Deno.test("assistant: даже включённый председатель без подтверждения Worker не получает ключ", async () => {
+  const { deps, jwt, audit } = await enabledAssistant();
+  deps.assistantRuntimeSecret = workerSecret;
+  const rejected: Record<string, string>[] = [
+    {},
+    { "x-assistant-secret": deps.assistantSecret! },
+    { "x-assistant-runtime-secret": "cd".repeat(32) },
+    { "x-assistant-runtime-secret": deps.assistantSecret! },
+    { "x-assistant-runtime-secret": "short" },
+  ];
+  for (const headers of rejected) {
+    const response = await call(deps, runtimePath, { method: "POST", token: jwt, headers });
+    assertEquals(response.status, 403);
+    assertEquals((await response.json()).error.code, "FORBIDDEN");
+  }
+  assertEquals(audit.entries.some((e) => e.action === "assistant.runtime_token.issued"), false);
+});
+
+Deno.test("assistant: отсутствие или неверная настройка секрета Worker закрывает выдачу", async () => {
+  const { deps, jwt, audit } = await enabledAssistant();
+  for (const secret of [undefined, "", "short", "z".repeat(64), deps.assistantSecret]) {
+    deps.assistantRuntimeSecret = secret;
+    const headers = { "x-assistant-runtime-secret": secret ?? workerSecret };
+    const response = await call(deps, runtimePath, { method: "POST", token: jwt, headers });
+    assertEquals(response.status, 403);
+  }
+  assertEquals(audit.entries.some((e) => e.action === "assistant.runtime_token.issued"), false);
+});
+
+Deno.test("assistant: секрет Worker не заменяет JWT и действующие права сотрудника", async () => {
+  const { deps, admin, jwt } = await enabledAssistant();
+  deps.assistantRuntimeSecret = workerSecret;
+  const request = { method: "POST", headers: workerHeaders };
+  assertEquals((await call(deps, runtimePath, request)).status, 401);
+  admin.assignments.clear();
+  assertEquals((await call(deps, runtimePath, { ...request, token: jwt })).status, 403);
+});
+
+Deno.test("assistant: Worker получает ключ с аудитом, выключение блокирует следующую выдачу", async () => {
+  const { deps, jwt, chair, audit } = await enabledAssistant();
+  deps.assistantRuntimeSecret = workerSecret;
+  const request = { method: "POST", token: jwt, headers: workerHeaders };
+  const runtime = await call(deps, runtimePath, request);
   assertEquals(runtime.status, 200);
+  assertEquals(runtime.headers.get("cache-control"), "no-store");
   const runtimeBody = await runtime.json();
   assertEquals(runtimeBody.api_key, "sk-e2e-token-1111");
   assertEquals(runtimeBody.model_id, "deepseek-chat");
+  assertEquals(audit.entries.filter((e) => e.action === "assistant.runtime_token.issued").length, 1);
+  assertEquals(JSON.stringify(audit.entries).includes(workerSecret), false);
+  assertEquals(JSON.stringify(audit.entries).includes(runtimeBody.api_key), false);
 
   // Выключение — runtime-token на следующем сообщении отклоняется.
   const off = await call(deps, "/v1/assistant/settings", {
@@ -706,7 +759,7 @@ Deno.test("assistant: сквозной сценарий — включённом
     headers: { "idempotency-key": "e2e-2" },
   });
   assertEquals(off.status, 200);
-  const denied = await call(deps, "/v1/assistant/runtime-token", { token: jwt, method: "POST" });
+  const denied = await call(deps, runtimePath, request);
   assertEquals(denied.status, 403);
   assertEquals((await denied.json()).error.code, "FORBIDDEN");
 });
