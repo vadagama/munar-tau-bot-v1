@@ -127,3 +127,11 @@ it("открывает закрытые заявки за выбранный м�
   expect(screen.getByRole("link", { name: "Закрыта 2" })).toHaveAttribute("href",
     "/access-applications?archive=true&state=closed&from=2026-10-01&to=2026-10-31");
 });
+
+it("открывает все заявки интервала при нажатии на столбец, в том числе пустой", () => {
+  harness.data = { ...period, buckets: [{ label: "18–24", from: "2026-12-19T18:00:00+05:00",
+    to: "2026-12-20T00:00:00+05:00", submitted: 0 }], states: {} };
+  renderChart(<DashboardApplicationsChart kind="application-flow" period="day" />);
+  expect(screen.getByRole("link", { name: "18–24: подано заявок — 0" })).toHaveAttribute("href",
+    "/access-applications?archive=all&from=2026-12-19&to=2026-12-19&hour=18");
+});

@@ -22,7 +22,8 @@ export function AccessApplicationsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [view, setView] = useState<"active" | "archive">(() => params.get("archive") === "true" ? "archive" : "active");
+  const [view, setView] = useState<"active" | "archive" | "all">(() => params.get("archive") === "all" ? "all" : params.get("archive") === "true" ? "archive" : "active");
+  const [hour, setHour] = useState(() => params.get("hour") ?? undefined);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [filters, setFilters] = useState<FilterValues>(() => ({ from: params.get("from") ?? "", to: params.get("to") ?? "", state: params.get("state") ?? undefined }));
@@ -36,7 +37,8 @@ export function AccessApplicationsPage() {
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const reload = () => setRefresh(value => value + 1);
-  const openApplication = (row: Application) => navigate(`${accessApplicationsPath}/${encodeURIComponent(row.id)}`);
+  const querySuffix = params.size ? `?${params.toString()}` : "";
+  const openApplication = (row: Application) => navigate(`${accessApplicationsPath}/${encodeURIComponent(row.id)}${querySuffix}`);
 
   useEffect(() => {
     let live = true;
@@ -55,14 +57,14 @@ export function AccessApplicationsPage() {
     if (invalidPeriod) { setBusy(false); return; }
     setBusy(true);
     void apiFetch<Queue>(accessApplicationsApi, { query: {
-      archive: String(view === "archive"), page: String(page), search: appliedSearch || undefined,
+      archive: view === "all" ? "all" : String(view === "archive"), hour, page: String(page), search: appliedSearch || undefined,
       building_id: filters.related, state: filters.state, from: filters.from || undefined, to: filters.to || undefined,
     } })
       .then(data => { if (live) setQueue(data); })
       .catch(e => { if (live) setError(e instanceof Error ? e.message : "Ошибка загрузки"); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [view, page, refresh, appliedSearch, filters, invalidPeriod]);
+  }, [view, page, refresh, appliedSearch, filters, invalidPeriod, hour]);
 
   const columns: TableColumnsType<Application> = [
     { title: "Номер", dataIndex: "number", render: (number, row) =>
@@ -79,16 +81,17 @@ export function AccessApplicationsPage() {
   return <PageLayout title="Заявки" extra={
     <Segmented aria-label="Список заявок" value={view}
       onChange={value => { setView(value); setPage(0); setFilters(current => ({ ...current, state: undefined })); }}
-      options={[{ value: "active", label: "Активные" }, { value: "archive", label: "Архив" }]} />
+      options={[...(params.get("archive") === "all" ? [{ value: "all" as const, label: "Все" }] : []), { value: "active", label: "Активные" }, { value: "archive", label: "Архив" }]} />
   } filters={<ListFilters
     dateCaption="Дата регистрации"
     dateLabels={["Дата регистрации с", "Дата регистрации по"]}
     search={<PageSearch aria-label="Поиск заявок" placeholder="Номер, описание или инициатор" value={search}
       onChange={event => setSearch(event.target.value)} onSearch={() => { setPage(0); setAppliedSearch(search.trim()); }} />}
-    values={filters} onChange={next => { setPage(0); setFilters(next); }}
-    stateLabel="Статус заявки" stateOptions={applicationStatusOptions(view === "archive")}
+    values={filters} onChange={next => { setPage(0); if (next.from !== filters.from || next.to !== filters.to) setHour(undefined); setFilters(next); }}
+    stateLabel="Статус заявки" stateOptions={view === "all" ? [...applicationStatusOptions(false), ...applicationStatusOptions(true)] : applicationStatusOptions(view === "archive")}
     relatedLabel="Фильтр по зданию" relatedOptions={buildings}
   />}>
+    {hour !== undefined && <p>Время регистрации по Алматы: {hour}:00–{Number(hour) + 6}:00</p>}
     {invalidPeriod && <Alert role="alert" type="error" showIcon message="Дата начала периода позже даты окончания" />}
     {buildingsError && <Alert type="warning" showIcon message={buildingsError} />}
     {error && <Alert role="alert" type="error" showIcon message={error} />}
@@ -113,6 +116,6 @@ export function AccessApplicationsPage() {
       <Button disabled={busy || page === 0} onClick={() => setPage(value => value - 1)}>Назад</Button>
       <Button disabled={busy || !queue.has_more} onClick={() => setPage(value => value + 1)}>Далее</Button>
     </Space>}
-    {id && <AccessApplicationDrawer key={id} id={id} onChange={reload} onClose={() => navigate(accessApplicationsPath)} />}
+    {id && <AccessApplicationDrawer key={id} id={id} onChange={reload} onClose={() => navigate(accessApplicationsPath + querySuffix)} />}
   </PageLayout>;
 }
