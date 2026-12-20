@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { hasRequiredRequestFields, requestKinds, ResidentRequestDetail, ResidentRequestForm } from "../../../resident/src/request-view";
 
@@ -48,10 +48,11 @@ it("показывает исходные материалы в описании
   render(<ResidentRequestDetail id="req" lang="ru" />);
   const description = (await screen.findByText("Описание")).parentElement!;
   const thread = screen.getByText("Переписка").parentElement!;
-  expect(description).toHaveTextContent("first.pdf");
+  expect(within(description).getByRole("button", { name: "Просмотреть: first.pdf" })).toBeInTheDocument();
+  expect(description).not.toHaveTextContent("first.pdf");
   expect(thread).toHaveTextContent("Обращение создано");
-  expect(thread).not.toHaveTextContent("first.pdf");
-  expect(thread).toHaveTextContent("reply.pdf");
+  expect(within(thread).queryByRole("button", { name: "Просмотреть: first.pdf" })).toBeNull();
+  expect(within(thread).getByRole("button", { name: "Просмотреть: reply.pdf" })).toBeInTheDocument();
   expect(screen.getAllByText(initial.text)).toHaveLength(2);
 });
 

@@ -172,7 +172,7 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
 
   function attachments(owner: string, type: string) {
     const files = detail?.attachments.filter(item => item.owner_id === owner && item.owner_type === type && item.status === "complete") ?? [];
-    return <SavedMediaGallery files={files} kk={kk} resolveUrl={getResidentMediaUrl} />;
+    return <SavedMediaGallery fullscreen files={files} kk={kk} resolveUrl={getResidentMediaUrl} />;
   }
   const rating = detail?.rating && !detail.rating.withdrawn_at ? detail.rating.value : null;
   const canCancel = detail?.can_act_as_author && !detail.cancel_request &&
@@ -204,7 +204,7 @@ export function ResidentRequestDetail({ id, lang, recovery, onRecoveryClaimed }:
   const canReply = detail?.can_comment && !["draft", "closed", "canceled", "rejected"].includes(detail.state);
   const messageFiles = <>
     <MediaPicker kk={kk} busy={busy} onPick={attach} />
-    <LocalMediaGallery files={files.map(item => item.file)} kk={kk} busy={busy} onRemove={index => {
+    <LocalMediaGallery fullscreen files={files.map(item => item.file)} kk={kk} busy={busy} onRemove={index => {
       messageKey.current = crypto.randomUUID();
       setFiles(previous => previous.filter((_, i) => i !== index));
     }} />
@@ -421,7 +421,7 @@ export function ResidentRequestForm(props: FormProps) {
       </div>
       {props.setFiles && <div className="resident-detail-content">
         <MediaPicker kk={kk} busy={busy} onPick={selected => props.setFiles?.([...(props.files ?? []), ...selected])} />
-        <LocalMediaGallery files={props.files ?? []} kk={kk} busy={busy}
+        <LocalMediaGallery fullscreen files={props.files ?? []} kk={kk} busy={busy}
           onRemove={index => props.setFiles?.(props.files?.filter((_, i) => i !== index) ?? [])} />
       </div>}
       <div className="actions">

@@ -1,9 +1,11 @@
-import { Input } from "@munar/ui";
+import { Input, SavedMediaGallery } from "@munar/ui";
 import { ChevronDown, Search, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { articles } from "./help-articles";
 import type { Lang } from "./premises-model";
 import { ResidentBack, ResidentHeading } from "./presentation";
+
+const screenshotUrl = async (src: string) => new URL(src, window.location.href).href;
 
 const normalize = (text: string) => text.toLowerCase().replaceAll("ё", "е");
 
@@ -44,10 +46,8 @@ export function ResidentHelp({ lang, fromProfile }: { lang: Lang; fromProfile: b
           <div id={panel} hidden={!expanded} className="resident-help-body">
             {expanded && <>
               <ol>{steps.map(step => <li key={step}>{step}</li>)}</ol>
-              <a href={src} target="_blank" rel="noopener noreferrer">
-                <img width="780" height="1688" src={src} alt={title} />
-                {kk ? "Скриншотты үлкейту" : "Увеличить скриншот"}
-              </a>
+              <SavedMediaGallery fullscreen kk={kk} resolveUrl={screenshotUrl}
+                files={[{ id: src, filename: title, mime: "image/png" }]} />
             </>}
           </div>
         </section>;
