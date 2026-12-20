@@ -18,6 +18,7 @@ it("ACC-01: житель регистрирует обращение и подт
   vi.stubEnv("VITE_SUPABASE_URL", "https://edge.test");
   const actions: unknown[] = [];
   const launches: string[] = [];
+  let lostLaunchBody: string | undefined;
   let stage: "home" | "submitted" | "result" | "closed" = "home";
   const creates: { body: unknown; key: string | null }[] = [];
   vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
@@ -26,7 +27,16 @@ it("ACC-01: житель регистрирует обращение и подт
     const path = input.pathname.slice(base.length);
     if (path === "/v1/session") {
       expect(options.method).toBe("POST");
-      const { init_data } = JSON.parse(String(options.body));
+      const body = String(options.body);
+      const { init_data, exchange_nonce } = JSON.parse(body);
+      expect(exchange_nonce).toMatch(/^[a-f0-9]{64}$/);
+      if (init_data === "resident-launch") {
+        if (lostLaunchBody === undefined) {
+          lostLaunchBody = body;
+          throw new TypeError("Соединение прервано");
+        }
+        expect(body).toBe(lostLaunchBody);
+      }
       if (launches.includes(init_data)) return Response.json({ error: { code: "SESSION_EXPIRED" } }, { status: 401 });
       launches.push(init_data);
       return Response.json({ token: "resident-session-" + launches.length, route: stage === "home" ? "#/" : "#requests/" + id }, { status: 201 });

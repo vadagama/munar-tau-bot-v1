@@ -25,8 +25,12 @@ function telegramApi(): string {
 
 export async function startTelegramSession() {
   exchangeNonce ??= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
-  const result = await requestJson<{ token: string; route: string }>(telegramApi(), "/v1/session", {
+  const exchange = () => requestJson<{ token: string; route: string }>(telegramApi(), "/v1/session", {
     method: "POST", body: { init_data: telegram?.initData, exchange_nonce: exchangeNonce },
+  });
+  const result = await exchange().catch(error => {
+    if (!(error instanceof TypeError)) throw error;
+    return exchange();
   });
   token = result.token;
   return result.route === "#/" && linkedRoute ? linkedRoute : result.route;
