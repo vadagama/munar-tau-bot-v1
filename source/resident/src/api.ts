@@ -39,6 +39,28 @@ export async function endTelegramSession() {
   telegram?.close();
 }
 
-export function apiFetch<T>(path: string, request: ApiRequest = {}) {
-  return miniApp ? requestJson<T>(telegramApi(), path, request, token) : oidcFetch<T>(path, request);
+let expireSession: (() => void) | undefined;
+
+export function onSessionExpired(handler: () => void) {
+  expireSession = handler;
+  return () => {
+    if (expireSession === handler) expireSession = undefined;
+  };
+}
+
+export async function apiFetch<T>(path: string, request: ApiRequest = {}) {
+  const expire = expireSession;
+  try {
+    // У кабинета жителя собственный экран входа, без перехода на /login админки.
+    return await (miniApp ? requestJson<T>(telegramApi(), path, request, token)
+      : oidcFetch<T>(path, { ...request, redirectOnUnauthorized: false }));
+  } catch (error) {
+    if (expire && expire === expireSession && error instanceof ApiClientError &&
+        error.status === 401 && error.code !== "NO_PROFILE") {
+      expireSession = undefined;
+      token = null;
+      expire();
+    }
+    throw error;
+  }
 }

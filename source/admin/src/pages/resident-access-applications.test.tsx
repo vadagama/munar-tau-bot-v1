@@ -187,8 +187,8 @@ it("ZAY-02: клиент загружает фотографию при отпр
   fireEvent.click(screen.getByRole("button", { name: "Отправить заявку" }));
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/v1/resident/access-applications/${exampleId}/submit`,
     expect.objectContaining({ method: "POST", body: { expected_version: 1 } })));
-  expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/upload", { method: "POST", file });
-  expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/complete", { method: "POST" });
+  expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/upload", { redirectOnUnauthorized: false, method: "POST", file });
+  expect(apiFetch).toHaveBeenCalledWith("/v1/files/photo/complete", { redirectOnUnauthorized: false, method: "POST" });
 });
 
 it.each([null, "Вымыть пол на третьем этаже"])("сохраняет клининг со зданием и описанием %s, принимает видео", async description => {
@@ -224,8 +224,8 @@ it.each([null, "Вымыть пол на третьем этаже"])("сохр�
     method: "POST", body: { kind: "cleaning", target_building_id: "building", applicant_comment: description,
       expected_version: undefined },
   })));
-  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/complete", { method: "POST" }));
-  expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/upload", { method: "POST", file });
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/complete", { redirectOnUnauthorized: false, method: "POST" }));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/files/video/upload", { redirectOnUnauthorized: false, method: "POST", file });
 });
 
 it("подаёт новый пропуск с фотографией и повторяет отправку без повторной загрузки", async () => {

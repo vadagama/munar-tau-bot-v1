@@ -21,7 +21,7 @@ it("PUB-01: после доступов есть ссылка на список 
   const link = await screen.findByRole("link", { name: /Ремонт двора/ });
   expect(link).toHaveAttribute("href", "#publications/" + id);
   expect(link.textContent).toBe(item.title + item.body);
-  expect(apiFetch).toHaveBeenCalledWith(base, {});
+  expect(apiFetch).toHaveBeenCalledWith(base, { redirectOnUnauthorized: false });
 });
 
 it("PUB-01: фотография открывается в просмотрщике через ссылку публикации", async () => {
@@ -36,7 +36,7 @@ it("PUB-01: фотография открывается в просмотрщи�
   Object.assign(dialog, { showModal: () => dialog.setAttribute("open", "") });
   fireEvent.click(tile);
   expect(await screen.findByAltText("Двор.jpg")).toHaveAttribute("src", "https://example.org/photo");
-  expect(apiFetch).toHaveBeenLastCalledWith(base + "/" + id + "/files/photo/url", {});
+  expect(apiFetch).toHaveBeenLastCalledWith(base + "/" + id + "/files/photo/url", { redirectOnUnauthorized: false });
 });
 
 it("PUB-03: показаны только документы текущего финансового выпуска", async () => {

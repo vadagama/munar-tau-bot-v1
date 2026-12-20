@@ -37,15 +37,14 @@ interface RegistrationStatus {
 }
 
 const path = "/v1/resident/registration";
-const keepSession = { redirectOnUnauthorized: false };
 
 async function loadRegistration(): Promise<RegistrationStatus> {
   try {
-    return await apiFetch<RegistrationStatus>(path, keepSession);
+    return await apiFetch<RegistrationStatus>(path);
   } catch (error) {
     if (!(error instanceof ApiClientError) || error.code !== "NOT_FOUND") throw error;
     // Until the server exposes registration, its existing API still authorizes a resident's requests.
-    await apiFetch("/v1/resident/requests", { ...keepSession, query: { limit: "1" } });
+    await apiFetch("/v1/resident/requests", { query: { limit: "1" } });
     return {
       access: true, registration: null, terms: null, profileUnavailable: true,
       actions: { submit: false, edit: false, delete: false },
@@ -74,7 +73,6 @@ const copy = {
     denied: "Действие недоступно для вашего профиля.",
     noProfile: "Вход выполнен. Сервер ОСИ пока не смог связать его с профилем жителя.",
     telegramIdUnavailable: "Telegram подтвердил вход, но для связи с профилем ОСИ нужен числовой идентификатор. После обновления настроек входа войдите через Telegram заново.",
-    sessionRejected: "Сервер не принял сеанс. Выйдите из приложения и войдите через Telegram ещё раз.",
     profileUnavailable: "Просмотр и изменение анкеты станут доступны после обновления сервера.",
     stateChanged: "Действие недоступно в текущем состоянии. Проверьте статус анкеты.",
     sent: "Анкета отправлена в ОСИ.", saved: "Исправления отправлены в ОСИ.",
@@ -99,7 +97,6 @@ const copy = {
     denied: "Бұл әрекет профиліңізге қолжетімді емес.",
     noProfile: "Кіру орындалды. ОСИ сервері оны тұрғынның профилімен әлі байланыстыра алмады.",
     telegramIdUnavailable: "Telegram кіруді растады. ОСИ профилімен байланыстыру үшін сандық идентификатор қажет. Кіру баптаулары жаңартылған соң Telegram арқылы қайта кіріңіз.",
-    sessionRejected: "Сервер сеансты қабылдамады. Қолданбадан шығып, Telegram арқылы қайта кіріңіз.",
     profileUnavailable: "Сервер жаңартылған соң сауалнаманы қарап, өзгерте аласыз.",
     stateChanged: "Әрекет осы күйде қолжетімді емес. Сауалнама күйін тексеріңіз.",
     sent: "Сауалнама ОСИ-ге жіберілді.", saved: "Түзетулер ОСИ-ге жіберілді.",
@@ -110,7 +107,6 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   if (error instanceof ApiClientError) {
     if (error.code === "NO_PROFILE") return words.noProfile;
     if (error.code === "TELEGRAM_ID_UNAVAILABLE") return words.telegramIdUnavailable;
-    if (error.status === 401) return words.sessionRejected;
     switch (error.code) {
       case "VALIDATION_FAILED": return words.invalid;
       case "FORBIDDEN": return words.denied;
@@ -215,14 +211,14 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     try {
       if (operation === "delete") {
         await apiFetch(path, {
-          ...keepSession, method: "DELETE", idempotencyKey: deleteKey,
+          method: "DELETE", idempotencyKey: deleteKey,
           body: { expected_version: status.registration?.version },
         });
         await onDeleted();
         return;
       }
       const updated = await apiFetch<RegistrationStatus>(path, {
-        ...keepSession, method: operation === "edit" ? "PATCH" : "POST",
+        method: operation === "edit" ? "PATCH" : "POST",
         body: {
           full_name: name.trim(), phone_e164: phone.trim(), language: formLang, consent,
           terms_version: status.terms?.version,
