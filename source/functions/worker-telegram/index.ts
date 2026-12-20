@@ -2,7 +2,7 @@ import { verifyTelegramLaunch } from "../../core/src/auth/telegram-mini-app.ts";
 import { verifyJwt } from "../../core/src/auth/jwt.ts";
 import {
   checkSessionLimits,
-  countsAsActivity,
+  isSessionActivityRoute,
 } from "../../core/src/auth/session.ts";
 import { actorForTelegram } from "../../core/src/bot/registration.ts";
 import { botTokenEnv } from "../../core/src/bot/bots.ts";
@@ -35,26 +35,21 @@ const opaque = /^[a-f0-9]{64}$/;
 async function fromOidc(
   deps: ApiDeps,
   token: string,
-  method: string,
-  path: string,
+  now: Date,
 ) {
   const claims = await verifyJwt(token, deps.jwtKeys);
   if (!claims.sessionId) throw new ApiError("UNAUTHENTICATED");
   const profile = await findProfileForAuth(deps.admin, deps.db, claims.sub);
-  const now = new Date();
   const session = await deps.admin.ensureAccessSession(
     deps.db,
     claims.sessionId,
     profile.id,
     now,
   );
-  if (!checkSessionLimits(session, now).ok) {
+  if (session.profileId !== profile.id || !checkSessionLimits(session, now).ok) {
     throw new ApiError("SESSION_EXPIRED");
   }
   const actor = await buildActorForProfile(deps.admin, deps.db, profile, now);
-  if (canOpenWorker(actor) && countsAsActivity(method, path)) {
-    await deps.admin.touchAccessSession(deps.db, session.id, "worker-web", now);
-  }
   return { actor, session };
 }
 
@@ -84,7 +79,8 @@ export async function handleWorker(
     const exchange = path === sessionPath && method === "POST";
     const revoke = path === sessionPath && method === "DELETE";
     const notices = path === noticesPath && method === "GET";
-    if (!exchange && !revoke && !notices && !matched) {
+    const sessionActivity = isSessionActivityRoute(method, path);
+    if (!exchange && !revoke && !notices && !matched && !sessionActivity) {
       throw new ApiError("NOT_FOUND");
     }
     if (exchange) {
@@ -124,12 +120,14 @@ export async function handleWorker(
       await revokeMiniSession(deps.db, token);
       return reply({ ok: true });
     }
-    const { actor, session } = opaque.test(token)
+    const now = new Date();
+    const miniApp = opaque.test(token);
+    const { actor, session } = miniApp
       ? await (async () => {
         const stored = await readMiniSession(
           deps.db,
           token,
-          countsAsActivity(method, path),
+          false,
         );
         const current = await resolveActor(deps, stored.telegram_user_id);
         if (
@@ -151,9 +149,16 @@ export async function handleWorker(
           },
         };
       })()
-      : await fromOidc(deps, token, method, path);
+      : await fromOidc(deps, token, now);
     if (!canOpenWorker(actor)) throw new ApiError("FORBIDDEN");
     await deps.rateLimit?.(actor.profile.id);
+    if (sessionActivity) {
+      if (method === "POST") {
+        if (miniApp) await readMiniSession(deps.db, token, true);
+        else await deps.admin.touchAccessSession(deps.db, session.id, "interaction", now);
+      }
+      return reply({ ok: true });
+    }
     if (notices) return reply(await listWorkerNotices(deps, actor));
     if (
       !matched || (path.startsWith("/v1/requests") && !canOpenRequests(actor))

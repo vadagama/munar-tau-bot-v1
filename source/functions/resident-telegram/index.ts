@@ -3,13 +3,14 @@ import type { DbExecutor } from "../../core/src/db/client.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { buildActorForProfile } from "../../core/src/domains/admin/actor-service.ts";
 import { SESSION_IDLE_LIMIT_MS } from "../../core/src/pdp/actor.ts";
+import { isSessionActivityRoute } from "../../core/src/auth/session.ts";
 import type { ApiDeps } from "../api/deps.ts";
 import { matchRoute } from "../api/handlers.ts";
 import { errorResponse, jsonResponse, preflightResponse, readJsonBody } from "../api/http.ts";
 import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } from "../api/index.ts";
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
-import type { ResidentIdentity } from "../api/resident-registration-auth.ts";
+import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
 import { digest, hex, verifyLaunch } from "./launch.ts";
 
 const SHARED_ROUTES = new Set([
@@ -55,7 +56,7 @@ async function activeSession(exec: DbExecutor, tokenHash: string): Promise<Launc
        left join resident_registration_limit l on l.telegram_user_id=s.telegram_user_id
       where s.token_hash=$1 and s.revoked_at is null
         and s.started_at > now() - interval '12 hours'
-        and s.last_activity_at >= now() - $2::double precision * interval '1 millisecond'
+        and s.last_activity_at > now() - $2::double precision * interval '1 millisecond'
         and (l.revoked_before is null or s.started_at > l.revoked_before)`,
     [tokenHash, SESSION_IDLE_LIMIT_MS],
   );
@@ -76,7 +77,11 @@ async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string
   return { ...actor, assignments: [] };
 }
 
-export async function handle(request: Request, env: EnvSource): Promise<Response> {
+export async function handle(
+  request: Request,
+  env: EnvSource,
+  getDeps: () => Promise<ApiDeps> = () => defaultDeps(env),
+): Promise<Response> {
   const origin = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? "https://osi-resident.pages.dev";
   try {
     if (request.method === "OPTIONS") return preflightResponse(request, origin);
@@ -85,7 +90,7 @@ export async function handle(request: Request, env: EnvSource): Promise<Response
     const launch = request.method === "POST" && path === "/v1/session";
     const token = launch ? null : bearerToken(request);
     if (token !== null && !/^[0-9a-f]{64}$/.test(token)) throw new ApiError("UNAUTHENTICATED");
-    const deps = await defaultDeps(env);
+    const deps = await getDeps();
 
     if (launch) {
       const { init_data } = await readJsonBody(request);
@@ -107,7 +112,23 @@ export async function handle(request: Request, env: EnvSource): Promise<Response
       return jsonResponse(request, origin, 200, { ok: true });
     }
 
-    await deps.db.query("update resident_telegram_session set last_activity_at=now() where id=$1 and revoked_at is null", [session.id]);
+    if (isSessionActivityRoute(request.method, path)) {
+      await limitResidentRegistration(deps.db, session.telegram_id);
+      if (request.method === "POST") {
+        const [updated] = await deps.db.query(
+          `update resident_telegram_session s set last_activity_at=now()
+           where s.id=$1 and s.revoked_at is null
+             and s.started_at > now() - interval '12 hours'
+             and s.last_activity_at > now() - $2::double precision * interval '1 millisecond'
+             and not exists (select 1 from resident_registration_limit l
+               where l.telegram_user_id=s.telegram_user_id and l.revoked_before >= s.started_at)
+           returning s.id`,
+          [session.id, SESSION_IDLE_LIMIT_MS],
+        );
+        if (!updated) throw new ApiError("SESSION_EXPIRED");
+      }
+      return jsonResponse(request, origin, 200, { ok: true });
+    }
     const auth: ResidentIdentity = {
       identify: (exec) => activeSession(exec, tokenHash),
       resolveActor: (exec, identity) => residentActor(deps, exec, identity.telegram_id),

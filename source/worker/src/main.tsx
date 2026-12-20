@@ -26,6 +26,8 @@ import {
   LoadingPlaceholder,
 } from "@munar/ui";
 import { BrandLogo } from "../../admin/src/components/brand-logo";
+import { useSessionActivity } from "../../admin/src/lib/use-session-activity";
+import { SESSION_ACTIVITY_PATH } from "../../core/src/auth/session";
 import { ROLE_LABELS, ROLE_LABELS_KK } from "../../core/src/pdp/roles";
 import {
   api,
@@ -124,6 +126,14 @@ function App() {
   const [profile, setProfile] = useState<Me | null>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  function expire() {
+    setProfile(null);
+    setError("Сеанс завершён. Войдите снова.");
+    void logout().catch(() => {});
+  }
+  useSessionActivity(!!profile, method => api(SESSION_ACTIVITY_PATH, { method }).catch((cause: unknown) => {
+    if (blocked(cause)) expire();
+  }));
   useEffect(() => {
     let active = true;
     function signIn() {
@@ -202,10 +212,7 @@ function App() {
         exit={exit}
         leaving={busy}
         exitError={error}
-        expire={() => {
-          setProfile(null);
-          setError("Сеанс завершён. Войдите снова.");
-        }}
+        expire={expire}
       />
     );
   }
