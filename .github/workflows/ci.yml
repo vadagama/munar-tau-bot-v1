@@ -16,6 +16,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   node:
     name: "Node: lint / typecheck / test / build / secret-scan"
@@ -25,19 +28,32 @@ jobs:
         working-directory: source
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: source/.nvmrc
           cache: npm
           cache-dependency-path: source/package-lock.json
       - run: npm ci
+      - name: Тест сканера секретов
+        run: sh tools/scripts/check-build-secrets.test.sh
       - run: npm run lint
       - run: npm run typecheck
       # Тесты кабинета вынесены в параллельные шарды (job admin-tests).
       - run: npm run test -w core
       # Воркспейс assistant — новый прогон добавляется в CI явно (AGENTS.md).
       - run: npm run test -w assistant
-      - run: npm run build -w admin
+      - name: Собрать кабинеты для публикации
+        # Параметры целевой среды публичны и нужны только при push в main.
+        env:
+          VITE_SUPABASE_URL: ${{ github.event_name == 'push' && vars.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && vars.VITE_SUPABASE_PUBLISHABLE_KEY || '' }}
+          VITE_SUPABASE_FUNCTION_REGION: ${{ github.event_name == 'push' && vars.VITE_SUPABASE_FUNCTION_REGION || '' }}
+          VITE_ASSISTANT_WS_URL: ${{ github.event_name == 'push' && vars.VITE_ASSISTANT_WS_URL || '' }}
+        run: |
+          npm run build -w admin
+          npm run build -w resident
       - run: npm run test:static
       - uses: actions/setup-go@v5
         with:
@@ -45,7 +61,6 @@ jobs:
           cache: false
       - run: go test ./shell/internal/authcallback
         working-directory: source/native
-      - run: npm run build -w resident
       - run: npm run test -w worker
       - run: npm run build -w worker
       - run: sh tools/scripts/check-build-secrets.sh worker/dist
@@ -56,6 +71,15 @@ jobs:
         run: sh tools/scripts/check-build-secrets.sh admin/dist
       - name: Секреты в статической сборке жителя
         run: sh tools/scripts/check-build-secrets.sh resident/dist
+      - name: Сохранить проверенные сборки кабинетов
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pages-static
+          path: |
+            source/admin/dist
+            source/resident/dist
+          if-no-files-found: error
+          retention-days: 1
 
   # Полностраничные jsdom-сценарии кабинета — самый долгий шаг CI (~6,5 мин
   # одним прогоном). Vitest шардит файлы детерминированно (алфавитными
@@ -103,12 +127,10 @@ jobs:
   # облачный прогон слишком затратен. Тесты сохраняются в Git и запускаются
   # локально только по отдельному явному запросу (AGENTS.md, «Команды»).
 
-  # Task 8: деплой из CI — только push в main, после зелёного CI.
-  # Каждый шаг выполняется при наличии своих секретов; если секреты не
-  # настроены — джоба завершается успехом с предупреждением (деплой ещё
-  # не настроен, R3). Секреты задаются в настройках репозитория GitHub.
-  deploy:
-    name: "Deploy (условный): Supabase DB / functions / Cloudflare Pages"
+  # Публикация только при push в main после проверок. В окружении задач
+  # доступны флаги конфигурации. Секреты получает только команда провайдера.
+  deploy-supabase:
+    name: "Deploy: Supabase DB / functions"
     needs: [node, admin-tests, deno]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -116,61 +138,110 @@ jobs:
       run:
         working-directory: source
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CF_RESIDENT_PAGES_PROJECT: ${{ vars.CF_RESIDENT_PAGES_PROJECT }}
-      CF_PAGES_PROJECT: ${{ secrets.CF_PAGES_PROJECT }}
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-      VITE_SUPABASE_FUNCTION_REGION: ${{ vars.VITE_SUPABASE_FUNCTION_REGION }}
-      # Адрес Worker ассистента (ADR-021): публичный, попадает в статику кабинета.
-      VITE_ASSISTANT_WS_URL: ${{ vars.VITE_ASSISTANT_WS_URL }}
+      SUPABASE_CONFIGURED: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_PROJECT_ID != '' }}
+    outputs:
+      configured: ${{ steps.target.outputs.configured }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Определить доступность Supabase
+        id: target
+        run: |
+          printf 'configured=%s\n' "$SUPABASE_CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [ "$SUPABASE_CONFIGURED" != true ]; then
+            echo "::warning::Секреты Supabase не настроены. Публикация Supabase пропущена."
+          fi
+        working-directory: .
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: env.SUPABASE_CONFIGURED == 'true'
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        if: env.SUPABASE_CONFIGURED == 'true'
+        with:
+          version: '2.122.1'
+
+      - name: Supabase — миграции БД (supabase db push)
+        if: env.SUPABASE_CONFIGURED == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --project-ref "$SUPABASE_PROJECT_ID"
+
+      - name: "Supabase — деплой функций (--use-api: docker-бандлер не резолвит core через symlink)"
+        if: env.SUPABASE_CONFIGURED == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: |
+          for function_name in api resident-telegram bot-webhook jobs; do
+            supabase functions deploy "$function_name" --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
+          done
+
+  deploy-pages:
+    name: "Deploy: Cloudflare Pages"
+    needs: [node, deploy-supabase]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_ADMIN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.CF_PAGES_PROJECT != '' }}
+      DEPLOY_RESIDENT: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && vars.CF_RESIDENT_PAGES_PROJECT != '' && needs.deploy-supabase.outputs.configured == 'true' }}
+    steps:
+      - name: Cloudflare Pages не настроен для публикации кабинетов
+        if: env.DEPLOY_ADMIN != 'true' && env.DEPLOY_RESIDENT != 'true'
+        run: echo "::warning::Параметры Cloudflare Pages не настроены. Публикация кабинетов пропущена."
+      - name: Проверить публичные параметры сборки
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
+        env:
+          PUBLIC_CONFIGURED: ${{ vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != '' }}
+        run: |
+          if [ "$PUBLIC_CONFIGURED" != true ]; then
+            echo "::error::Для публикации нужны VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
         with:
           node-version-file: source/.nvmrc
           cache: npm
           cache-dependency-path: source/package-lock.json
-
-      - name: Supabase — миграции БД (supabase db push)
-        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_ID != ''
-        run: npx --yes supabase@^2 db push --project-ref "$SUPABASE_PROJECT_ID"
-
-      - name: "Supabase — деплой функций (--use-api: docker-бандлер не резолвит core через symlink)"
-        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_ID != ''
+      - name: Установить Wrangler из package-lock.json
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
+        working-directory: source
+        run: npm ci --ignore-scripts --workspace @munar/assistant
+      - name: Получить проверенные сборки этого запуска CI
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pages-static
+          path: ${{ runner.temp }}/pages-static
+      - name: Проверить полученный артефакт
+        if: env.DEPLOY_ADMIN == 'true' || env.DEPLOY_RESIDENT == 'true'
         run: |
-          npx --yes supabase@^2 functions deploy api --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
-          npx --yes supabase@^2 functions deploy resident-telegram --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
-          npx --yes supabase@^2 functions deploy bot-webhook --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
-          npx --yes supabase@^2 functions deploy jobs --use-api --import-map deno.json --project-ref "$SUPABASE_PROJECT_ID"
-          echo "::notice::Функции задеплоены. Секреты функций (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, X_JOBS_SECRET) задаются отдельно: supabase secrets set (R3)."
-
-      - name: Сборка кабинета для целевой среды
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CF_PAGES_PROJECT != ''
-        run: |
-          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
-          npm ci
-          npm run build -w admin
-          sh tools/scripts/check-build-secrets.sh admin/dist
-
+          for workspace in admin resident; do
+            directory="$RUNNER_TEMP/pages-static/$workspace/dist"
+            test -s "$directory/index.html"
+            test ! -e "$directory/functions"
+            test ! -e "$directory/_worker.js"
+          done
+          sh source/tools/scripts/check-build-secrets.sh \
+            "$RUNNER_TEMP/pages-static/admin/dist" "$RUNNER_TEMP/pages-static/resident/dist"
       - name: Cloudflare Pages — публикация статики кабинета
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CF_PAGES_PROJECT != ''
-        run: npx --yes wrangler@^4 pages deploy admin/dist --project-name "$CF_PAGES_PROJECT" --branch main
-
-      - name: Cloudflare Pages — сборка и публикация кабинета жителя
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CF_RESIDENT_PAGES_PROJECT != '' && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_ID != ''
-        run: |
-          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
-          npm ci
-          npm run build -w resident
-          sh tools/scripts/check-build-secrets.sh resident/dist
-          npx --yes wrangler@^4 pages deploy resident/dist --project-name "$CF_RESIDENT_PAGES_PROJECT" --branch main
-
-      - name: Деплой не настроен — предупреждение
-        if: env.SUPABASE_ACCESS_TOKEN == '' && env.CLOUDFLARE_API_TOKEN == ''
-        run: |
-          echo "::warning::Секреты деплоя не настроены (SUPABASE_*, CLOUDFLARE_*) — публикация пропущена. Настройка: см. AGENTS.md, раздел «Команды» (R3)."
+        if: env.DEPLOY_ADMIN == 'true'
+        working-directory: ${{ runner.temp }}/pages-static/admin/dist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: ${{ secrets.CF_PAGES_PROJECT }}
+        run: '"$GITHUB_WORKSPACE/source/node_modules/.bin/wrangler" pages deploy . --no-bundle --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"'
+      - name: Cloudflare Pages — публикация статики кабинета жителя
+        if: env.DEPLOY_RESIDENT == 'true'
+        working-directory: ${{ runner.temp }}/pages-static/resident/dist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_RESIDENT_PAGES_PROJECT: ${{ vars.CF_RESIDENT_PAGES_PROJECT }}
+        run: '"$GITHUB_WORKSPACE/source/node_modules/.bin/wrangler" pages deploy . --no-bundle --project-name "$CF_RESIDENT_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"'
