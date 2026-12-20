@@ -1,6 +1,9 @@
 import { APPLICATION_PROCESSING_RULES } from "../../../core/src/domains/access-applications/settings-catalog";
-import { FilePlus2 } from "lucide-react";
+import { Popconfirm } from "../interactive-ui";
+import { FilePlus2, Trash2 } from "lucide-react";
 import { Alert, Space, Typography } from "../display-ui";
+import { DeadlineDetails, deadlineExamples } from "./deadline-details";
+import { WorkScheduleDetails } from "./work-schedule-details";
 import { CardDrawer } from "./card-drawer";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
@@ -11,7 +14,7 @@ import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
-interface Rule {
+export interface Rule {
   contract?: {version:number;start:string;calendar_pause:string;business_pause:string;finish:string;effect:string};
   contract_legacy?:boolean;
   id: string;
@@ -80,7 +83,7 @@ const ruleDetails=(rule:Rule)=>{
  }
  return `${durationWithClock(p)}${p.clock==="working" ? `; график ${p.start ?? 8}:00–${p.end ?? 20}:00, ${p.timezone ?? "Asia/Almaty"}; дни: ${(p.days ?? [0,1,2,3,4,5,6]).map(d=>["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(", ")}` : ""}`;
 };
-export function TimeRulesPage() {
+export function TimeRulesPage({ onDelete }: { onDelete?: (key: string) => void } = {}) {
   const [rules, setRules] = useState<Rule[]>([]),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
@@ -149,6 +152,17 @@ export function TimeRulesPage() {
     else form.setFieldsValue({...r.params, timezone: r.params.timezone ?? "Asia/Almaty", days: r.params.days ?? [0,1,2,3,4,5,6]});
     setEditing(r);
   };
+  const deleteControl = (rule: Rule, compact = false) => {
+    if (!onDelete) return null;
+    const label = `Удалить регламент «${names[rule.key] ?? rule.key}»`;
+    return <Popconfirm title={label + "?"} okText="Удалить" cancelText="Отмена" okButtonProps={{ danger: true }}
+      onConfirm={() => { onDelete(rule.key); setSelected(null); void load(); }}>
+      <Button danger size={compact ? "icon" : undefined} aria-label={compact ? label : undefined}
+        title={compact ? label : undefined} icon={<Trash2 size={16} aria-hidden />}>
+        {compact ? null : "Удалить регламент"}
+      </Button>
+    </Popconfirm>;
+  };
   const duration = (r: Rule) => !r.version ? "Не настроен" : r.key === "gate_response" ? `${reactionMinutes(r.params.hours)} мин` : r.key === "digest_time" ? "Окончание текущей смены" : r.key === "work_schedule" ? `${r.params.start}:00–${r.params.end}:00 (${r.params.timezone})` : durationWithClock(r.params);
   const renderDetails = (r: Rule) => <Space direction="vertical">
           {r.contract && <Typography.Paragraph>Начало: {r.contract.start}<br/>Отсчёт: {r.contract.calendar_pause}<br/>{r.contract.business_pause}<br/>Погашение: {r.contract.finish}<br/>По истечении: {r.contract.effect}<br/>Условия, версия {r.contract.version}{r.contract_legacy ? " (исходные условия старой версии)" : ""}</Typography.Paragraph>}
@@ -166,7 +180,10 @@ export function TimeRulesPage() {
           <Button type="link" onClick={() => setSelected(r)}>{names[r.key] ?? r.key}</Button>
           <Typography.Text>{duration(r)}</Typography.Text>
           {r.version ? <Typography.Text type="secondary">Версия {r.version}</Typography.Text> : null}
-          {r.key !== "digest_time" && <Button onClick={() => editRule(r)}>Новая версия</Button>}
+          <Space>
+            {r.key !== "digest_time" && <Button icon={<FilePlus2 size={16} aria-hidden />} onClick={() => editRule(r)}>Новая версия</Button>}
+            {deleteControl(r, true)}
+          </Space>
         </div>}
         loading={busy}
         scroll={{ x: 900 }}
@@ -185,17 +202,26 @@ export function TimeRulesPage() {
             title: "Действие",
             rowActions: true,
             render: (_, r) => (
-              <RowActionButton label="Новая версия" icon={FilePlus2} disabled={r.key === "digest_time"} onClick={() => editRule(r)} />
+              <Space><RowActionButton label="Новая версия" icon={FilePlus2} disabled={r.key === "digest_time"} onClick={() => editRule(r)} />
+                {deleteControl(r, true)}
+              </Space>
             ),
           },
         ]}
       />
       <CardDrawer open={!!selected} title={selected ? names[selected.key] ?? selected.key : "Регламент"} onClose={() => setSelected(null)}
-        footer={selected && selected.key !== "digest_time" && <Button onClick={() => {
-          setSelected(null);
-          editRule(selected);
-        }}>Новая версия</Button>}>
-        {selected && renderDetails(selected)}
+        footer={selected && <Space wrap>
+          {deleteControl(selected)}
+          {selected.key !== "digest_time" && <Button icon={<FilePlus2 size={16} aria-hidden />} onClick={() => {
+            setSelected(null);
+            editRule(selected);
+          }}>Новая версия</Button>}
+        </Space>}>
+        {selected?.key === "work_schedule"
+          ? <WorkScheduleDetails rule={selected} versions={history.filter(v => v.key === selected.key && v.version)} />
+          : selected?.version && Object.hasOwn(deadlineExamples, selected.key)
+            ? <DeadlineDetails rule={selected} duration={duration(selected)} history={history.filter(v => v.key === selected.key && v.version)} describe={ruleDetails} />
+            : selected && renderDetails(selected)}
       </CardDrawer>
       <CardDrawer
         title={editing ? names[editing.key] ?? editing.key : "Регламент"}
