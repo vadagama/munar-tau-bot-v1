@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiClientError, apiFetch } from "../lib/api";
 import { AccessApplicationSettingsPage } from "./access-application-settings";
@@ -23,7 +23,7 @@ it("при старой версии API показывает имеющиеся
   render(<AccessApplicationSettingsPage />);
   const row = await screen.findByRole("row", { name: /Постоянный доступ на паркинг/ });
   expect(within(row).getByText("Дежурный парковки")).toBeInTheDocument();
-  expect(within(row).queryByRole("button", { name: "Постоянный доступ на паркинг" })).toBeNull();
+  expect(within(row).getByRole("button", { name: /Редактировать/ })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Добавить вид заявки" })).toBeNull();
   expect(screen.getByText(/Редактирование будет доступно после обновления сервера/)).toBeInTheDocument();
 });
@@ -39,6 +39,7 @@ it("показывает дежурного и резервного для ка�
     ],
   });
   render(<AccessApplicationSettingsPage />);
+  expect(screen.queryByRole("columnheader", { name: /Базовый сценарий|Объекты/ })).toBeNull();
   const gate = await screen.findByRole("row", { name: /Открыть шлагбаум/ });
   expect(within(gate).getByText("Основной сотрудник")).toBeInTheDocument();
   expect(within(gate).getByText("Резервный сотрудник")).toBeInTheDocument();
@@ -46,31 +47,39 @@ it("показывает дежурного и резервного для ка�
     expect(screen.getByText(label)).toBeInTheDocument();
   }
   const parking = screen.getByRole("row", { name: /Постоянный доступ на паркинг/ });
-  fireEvent.click(within(parking).getByRole("button", { name: "Постоянный доступ на паркинг" }));
+  fireEvent.click(within(parking).getByRole("button", { name: /Редактировать/ }));
   const parkingForm = await screen.findByRole("dialog", { name: "Постоянный доступ на паркинг" });
   fireEvent.click(within(parkingForm).getByRole("button", { name: "Отмена" }));
-
-  fireEvent.click(within(gate).getByRole("button", { name: "Открыть шлагбаум" }));
+  fireEvent.click(within(gate).getByRole("button", { name: /Редактировать/ }));
   const form = await screen.findByRole("dialog", { name: "Открыть шлагбаум" });
   expect(within(form).getByRole("combobox", { name: "Дежурный" })).toBeInTheDocument();
   expect(within(form).getByRole("combobox", { name: "Резервный дежурный" })).toBeInTheDocument();
   expect(within(form).queryByRole("combobox", { name: /Режим/ })).toBeNull();
 });
 
-it("показывает ранее созданный вид без колонки сценария и кнопок действий", async () => {
-  vi.mocked(apiFetch).mockResolvedValue({
+it("удаляет созданный вид только после подтверждения", async () => {
+  vi.mocked(apiFetch).mockImplementation(async (_, req) => {
+    if (req?.method === "DELETE") return { id: "variant" };
+    return {
       staff: [], assignments: [],
       variants: [{ id: "variant", name: "Гостевой проход", kind: "gate_opening",
         barrier_ids: [], building_ids: [], premises_ids: [], is_test: false }],
+    };
   });
   render(<AccessApplicationSettingsPage />);
   const row = await screen.findByRole("row", { name: /Гостевой проход/ });
   expect(screen.queryByRole("button", { name: "Добавить вид заявки" })).toBeNull();
   expect(within(row).queryByRole("button", { name: "Редактировать «Гостевой проход»" })).toBeNull();
-  expect(within(row).queryByRole("button", { name: /Удалить/ })).toBeNull();
-  expect(screen.queryByRole("columnheader", { name: /Базовый сценарий|Объекты/ })).toBeNull();
-  expect(screen.queryByRole("columnheader", { name: "Действия" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Клининг" })).toBeEnabled();
+  fireEvent.click(within(row).getByRole("button", { name: "Удалить «Гостевой проход»" }));
+  const dialog = await screen.findByRole("dialog", { name: "Удалить «Гостевой проход»?" });
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/access-applications/variants/variant", { method: "DELETE" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Удалить" }));
+  await waitFor(() => expect(screen.queryByRole("row", { name: /Гостевой проход/ })).toBeNull());
+  expect(apiFetch).toHaveBeenCalledWith("/v1/access-applications/variants/variant", { method: "DELETE" });
+  const base = screen.getByRole("row", { name: /Открыть шлагбаум/ });
+  const baseDelete = within(base).getByRole("button", { name: /Удалить/ });
+  expect(baseDelete).toBeDisabled();
+  expect(baseDelete).toHaveAttribute("title", "Базовый вид заявки");
 });
 
 it("показывает срок реакции из настроек вида или актуального регламента", async () => {
@@ -78,9 +87,6 @@ it("показывает срок реакции из настроек вида 
     if (path === "/v1/registry/time-rules") return { items: [
       { key: "gate_response", version: 2, params: { hours: 2.5 / 60, clock: "calendar" } },
       { key: "gate_response", version: 1, params: { hours: 1, clock: "calendar" } },
-      { key: "parking_access_processing", version: 1, params: { hours: 24, clock: "calendar" } },
-      { key: "permanent_vehicle_processing", version: 1, params: { hours: 24, clock: "calendar" } },
-      { key: "cleaning_processing", version: 1, params: { hours: 8, clock: "calendar" } },
       { key: "entrance_pass_issue", version: 1, params: '{"hours":24,"clock":"working"}' },
     ] };
     return {
@@ -96,23 +102,9 @@ it("показывает срок реакции из настроек вида 
     ["Постоянный доступ в подъезд", "24 ч (рабочее время)"],
     ["Постоянный доступ на паркинг", "5 мин"],
     ["Гостевой проезд", "8 мин"],
-    ["Постоянный доступ в ЖК", "24 ч"],
-    ["Клининг", "8 ч"],
+    ["Постоянный доступ в ЖК", "Срок не задан"],
   ] as const) {
     const row = await screen.findByRole("row", { name: new RegExp(name) });
     expect(await within(row).findByText(duration)).toBeInTheDocument();
   }
-});
-
-it("показывает названия зданий и дежурного в настройках клининга", async () => {
-  vi.mocked(apiFetch).mockResolvedValue({
-    assignments: [], staff: [], buildings: [{ id: "building", name: "Дом 7" }],
-  });
-  render(<AccessApplicationSettingsPage />);
-
-  fireEvent.click(await screen.findByRole("button", { name: "Клининг" }));
-  const form = await screen.findByRole("dialog", { name: "Клининг" });
-  expect(within(form).getByRole("textbox", { name: "Название заявки" })).toHaveValue("Клининг");
-  expect(within(form).getByRole("combobox", { name: "Дежурный" })).toBeInTheDocument();
-  expect(within(form).getByRole("list", { name: "Здания, которые может выбрать житель" })).toHaveTextContent("Дом 7");
 });

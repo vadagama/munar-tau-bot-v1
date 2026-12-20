@@ -675,9 +675,12 @@ export async function reviewRegistration(
     await notifyTelegram(
       exec,
       row.telegram_user_id,
-      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: reason ?? "" })
-        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:reason ? " "+reason : ""}),
+      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: "" })
+        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:""}),
       `${id}:${state}:${row.updated_at}`,
+      "resident",
+      deps.templates,
+      correction ? undefined : { templateButton: { id: "open", command: decision === "clarify" ? "/fix" : "/status" } },
     );
     await recordAudit(
       deps,

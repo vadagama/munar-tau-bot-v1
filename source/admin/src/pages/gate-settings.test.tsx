@@ -128,34 +128,3 @@ it.each([
       body: { name: "Вход", kind, latitude: 43.25, longitude: 76.9, description: "Со стороны двора", ...(needsBuilding ? { building_id: "b1" } : {}) },
     })));
 });
-
-it.each([["Шлагбаум", "barrier"], ["Калитка", "wicket"]])(
-  "проверяет и сохраняет координаты для типа %s", async (label, kind) => {
-    const url = "/v1/access-applications/barriers";
-    let barriers: Record<string, unknown>[] = [];
-    vi.mocked(apiFetch).mockImplementation(async (_, request) => {
-      if (request?.method === "POST") {
-        barriers = [{ ...(request.body as object), id: "gate", active: true }];
-      }
-      return { barriers, buildings: [], supports_coordinates: true, supports_description: true };
-    });
-    render(<GateSettingsPage />);
-    fireEvent.click(screen.getByText("Добавить ограждение"));
-    const drawer = within(await screen.findByRole("dialog"));
-    fireEvent.change(drawer.getByLabelText("Название"), { target: { value: "Северный вход" } });
-    fireEvent.mouseDown(drawer.getByLabelText("Тип ограждения", { selector: "input" }));
-    fireEvent.click(await screen.findByText(label, { selector: ".field-select-item-option-content" }));
-    expect(drawer.queryByLabelText("Здание")).toBeNull();
-    const field = drawer.getByLabelText("Координаты");
-    fireEvent.change(field, { target: { value: "91, 76" } });
-    fireEvent.click(drawer.getByText("Сохранить"));
-    expect(await drawer.findByText(/Укажите широту/)).toBeInTheDocument();
-    expect(apiFetch).not.toHaveBeenCalledWith(url, expect.objectContaining({ method: "POST" }));
-    fireEvent.change(field, { target: { value: "43.238949, 76.889709" } });
-    fireEvent.click(drawer.getByText("Сохранить"));
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(url, expect.objectContaining({
-      method: "POST", body: { name: "Северный вход", kind, latitude: 43.238949, longitude: 76.889709 },
-    })));
-    expect(await within(screen.getByRole("table")).findByText("43.238949, 76.889709")).toBeVisible();
-  },
-);

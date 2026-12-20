@@ -11,6 +11,62 @@ const cardContext = {
 
 export const noticesTemplates: readonly TemplateDef[] = [
   {
+    key: "notices.incidents.recovery", section: "notices", title: "Восстановление после аварии → жителю",
+    description: "Полное восстановление подтверждено", scenario: "Уведомления · Аварии",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Подача холодной воды" },
+      { name: "row_public_text", description: "Опубликованное обновление", example: "Услуга восстановлена" },
+      { name: "restored_at", description: "Время восстановления", example: "16.12.2026 16:18" },
+      { name: "buildings", description: "Дома в охвате", example: "12, 14" },
+    ],
+    ru: "<b>Восстановление подтверждено</b>\n{row_title}\nДома: {buildings}\nФактическое время: {restored_at}\n{row_public_text}",
+    kk: "<b>Қалпына келтіру расталды</b>\n{row_title}\nҮйлер: {buildings}\nНақты уақыт: {restored_at}\n{row_public_text}",
+    examples: [{ id: "default", title: "Работы завершены",
+      ru: { row_title: "Подача холодной воды", row_public_text: "Услуга восстановлена", restored_at: "16.12.2026 16:18", buildings: "12, 14" },
+      kk: { row_title: "Суық су беру", row_public_text: "Қызмет қалпына келтірілді", restored_at: "16.12.2026 16:18", buildings: "12, 14" },
+    }],
+  },
+  {
+    key: "notices.incidents.partial_recovery", section: "notices", title: "Частичное восстановление → жителю",
+    description: "Опубликованы сведения о восстановлении в проверенных зонах", scenario: "Уведомления · Аварии",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Подача холодной воды" },
+      { name: "row_public_text", description: "Опубликованное обновление", example: "Проверяем остальные зоны" },
+      { name: "restored_at", description: "Время восстановления", example: "16.12.2026 16:18" },
+      { name: "areas", description: "Подтверждённые зоны", example: "12 · первый подъезд" },
+    ],
+    ru: "<b>Подтверждено частичное восстановление</b>\n{row_title}\nПодтверждённые зоны: {areas}\nФактическое время: {restored_at}\n{row_public_text}",
+    kk: "<b>Ішінара қалпына келтіру расталды</b>\n{row_title}\nРасталған аймақтар: {areas}\nНақты уақыт: {restored_at}\n{row_public_text}",
+    examples: [{ id: "default", title: "Восстановление в одной зоне",
+      ru: { row_title: "Подача холодной воды", row_public_text: "Проверяем остальные зоны", restored_at: "16.12.2026 16:18", areas: "12 · первый подъезд" },
+      kk: { row_title: "Суық су беру", row_public_text: "Қалған аймақтар тексерілуде", restored_at: "16.12.2026 16:18", areas: "12 · бірінші кіреберіс" },
+    }],
+  },
+  {
+    key: "notices.resident_alerts.controls", section: "notices", title: "Переход из оповещения → жителю",
+    description: "Переход к опубликованному оповещению", scenario: "Уведомления · Аварии и отключения", variables: [],
+    ru: "Оповещение", kk: "Ескерту",
+    buttons: [{ id: "open", ru: "Открыть оповещение", kk: "Ескертуді ашу" }],
+    examples: [{ id: "default", title: "Открытие карточки", ru: {}, kk: {}, buttons: [[{ id: "open" }]] }],
+  },
+  {
+    key: "notices.publications.outage_updated", section: "notices", title: "Изменение планового отключения → жителю",
+    description: "Опубликовано обновление плана отключения", scenario: "Уведомления · Публикации",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Отключение холодной воды" },
+      { name: "row_body", description: "Опубликованное обновление", example: "Работы продолжаются" },
+      { name: "interval", description: "Новый плановый интервал", example: "16.12 10:00–16:30" },
+      { name: "buildings", description: "Дома в охвате", example: "12, 14" },
+    ],
+    ru: "<b>Обновлён план отключения</b>\n{row_title}\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}",
+    kk: "<b>Ажырату жоспары жаңартылды</b>\n{row_title}\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}",
+    examples: [{
+      id: "default", title: "Опубликован новый интервал",
+      ru: { row_title: "Отключение холодной воды", interval: "16.12 10:00–16:30", row_body: "Работы продолжаются", buildings: "12, 14" },
+      kk: { row_title: "Суық су ажыратылады", interval: "16.12 10:00–16:30", row_body: "Жұмыстар жалғасуда", buildings: "12, 14" },
+    }],
+  },
+  {
     key: "notices.worker_card.context", section: "notices", title: "Контекст карточки → сотруднику",
     description: "Дата события и текущий статус заявки, обращения или задания.",
     scenario: "Уведомления · Кабинет сотрудника",
@@ -270,9 +326,10 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Жұмыста",
       },
     ],
-    "ru": "Состояние регистрации: {state_ru}.{reason}",
-    "kk": "Тіркелу күйі: {state_kk}.{reason}",
+    "ru": "<b>Решение по анкете</b>\nСостояние регистрации: {state_ru}.",
+    "kk": "<b>Сауалнама бойынша шешім</b>\nТіркелу күйі: {state_kk}.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [{ "id": "open", "ru": "Открыть анкету", "kk": "Сауалнаманы ашу" }],
     "examples": [
       {
         "id": "default",
@@ -314,10 +371,11 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "Состояние регистрации: {state_ru}.{reason} Исправьте анкету: отправьте боту /fix.",
+      "<b>В анкете нужно уточнение</b>\nОткройте анкету, чтобы внести исправления.",
     "kk":
-      "Тіркелу күйі: {state_kk}.{reason} Түзету үшін ботыға /fix жіберіңіз.",
+      "<b>Сауалнаманы нақтылау қажет</b>\nТүзету енгізу үшін сауалнаманы ашыңыз.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [{ "id": "open", "ru": "Исправить анкету", "kk": "Сауалнаманы түзету" }],
     "examples": [
       {
         "id": "default",
@@ -1444,9 +1502,10 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Пример",
       },
     ],
-    "ru": "Связь прекращена: {after_revoked_reason}",
-    "kk": "Байланыс тоқтатылды: {after_revoked_reason}",
+    "ru": "<b>Доступ к помещению отозван</b>\nДействующие доступы можно посмотреть в своём профиле.",
+    "kk": "<b>Үй-жайға қолжетімділік кері қайтарылды</b>\nАғымдағы қолжетімділікті профиліңізден көре аласыз.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [{ "id": "objects", "ru": "Мои помещения", "kk": "Менің үй-жайларым" }],
     "examples": [
       {
         "id": "default",

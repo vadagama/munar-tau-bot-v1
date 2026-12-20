@@ -153,7 +153,7 @@ export async function applicationStep(
     const id = commandId(state.application_id);
     const current = await requireGateCard(deps.db, actor, id);
     const version = Number(action);
-    const operation = arg as ApplicationAction;
+    const operation = arg === "request_cancel" ? "cancel" : arg as ApplicationAction;
     if (current.version !== version || current.author_person_id !== actor.person.id ||
         !applicationActions(actor, current).includes(operation)) throw new ApiError("INVALID_TRANSITION");
     if (operation === "confirm" || operation === "cancel") {

@@ -1,6 +1,8 @@
 import { ResidentPublications } from "./publications";
 import { ResidentBack, ResidentLink, ResidentSelect, ResidentStartup } from "./presentation";
 import { ResidentCommunityCard } from "./community";
+import { ResidentAlertCard, ResidentAlerts } from "./alerts";
+import { ResidentPollCard, ResidentPolls } from "./polls";
 import { PremisesInvite } from "./premises-invite";
 import { ResidentHelp } from "./help";
 import { premisesLinks, ResidentHome, ResidentNav } from "./shell";
@@ -279,10 +281,14 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const showNotices = status?.access && section === "notices";
   const showPublications = status?.access && (section === "publications" || route.startsWith("#community/publications/"));
   const showCommunity = status?.access && section === "community" && !showPublications;
+  const showAlerts = status?.access && section === "alerts";
+  const showPolls = status?.access && section === "polls";
+  const alert = /^#alerts\/(incident|outage)\/([0-9a-f-]{36})$/i.exec(route);
+  const poll = /^#polls\/([0-9a-f-]{36})$/i.exec(route);
   const showSettings = status?.access && section === "settings" && !showAccesses;
   const showHelp = status?.access && section === "help";
   const showHome = status?.access && section === "";
-  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showPublications && !showCommunity && !showSettings && !showHelp && !showAccesses;
+  const showRegistration = !showHome && !showRequests && !showApplications && !showPremises && !showNotices && !showPublications && !showCommunity && !showAlerts && !showPolls && !showSettings && !showHelp && !showAccesses;
   const registration = status?.registration;
   const updatedAt = registration
     ? new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-KZ", {
@@ -299,6 +305,13 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     {showNotices && <ResidentNotices lang={lang} feed={notices} />}
     {showPublications && <ResidentPublications key={route} route={route} lang={lang} />}
     {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
+    {showAlerts && (alert
+      ? <ResidentAlertCard key={route} target={{ kind: alert[1] === "incident" ? "incident" : "outage", id: alert[2]! }}
+          lang={lang} onBack={() => { window.location.hash = "#alerts"; }} />
+      : <ResidentAlerts lang={lang} />)}
+    {showPolls && (poll
+      ? <ResidentPollCard key={route} id={poll[1]!} lang={lang} onBack={() => { window.location.hash = "#polls"; }} />
+      : <ResidentPolls lang={lang} />)}
     {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
     {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
       onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}

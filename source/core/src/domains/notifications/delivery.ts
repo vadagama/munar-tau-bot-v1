@@ -30,6 +30,12 @@ import {
 import { type EventType, retryPolicy } from "./policy.ts";
 import { resolvePublicationFile, type PublicationDeliveryFile } from "./publication-files.ts";
 import type { FileStorage } from "../requests/files.ts";
+import { actorForTelegram } from "../../bot/registration.ts";
+import { getPoll } from "../polls/service.ts";
+import { ApiError } from "../../errors/api.ts";
+import { residentMiniAppMarkup } from "./mini-app.ts";
+
+interface PollAnswerEdit { pollId: string; version: number; messageId: number }
 /** Отправка с необязательной разметкой клавиатуры (срез UX B). */
 export interface TelegramSender {
   (
@@ -37,6 +43,7 @@ export interface TelegramSender {
     text: string,
     bot: BotKind,
     replyMarkup?: unknown,
+    editMessageId?: number,
   ): Promise<void>;
 }
 async function residentCardNotice(
@@ -84,6 +91,7 @@ export async function sendNotifications(
   accessApplicationsOnly = false,
   residentMiniAppUrl?: string,
   workerMiniAppOrigin = WORKER_MINI_APP_ORIGIN,
+  residentMiniAppBot?: string,
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -109,7 +117,7 @@ export async function sendNotifications(
     });
     if (!row) break;
     try {
-      const ref = jsonValue<NoticeOptions & { items?: DigestItem[]; day?: string }>(row.event_ref ?? {});
+      const ref = jsonValue<NoticeOptions & { items?: DigestItem[]; day?: string; pollAnswerEdit?: PollAnswerEdit }>(row.event_ref ?? {});
       let actor: Awaited<ReturnType<typeof recipientActor>> = null;
       if (row.recipient_person_id) {
         actor = await recipientActor(
@@ -213,6 +221,21 @@ export async function sendNotifications(
             continue;
           }
           await publicationFiles.send(chatId, bot, file);
+        } else if (ref.pollAnswerEdit && bot === "resident") {
+          const edit = ref.pollAnswerEdit;
+          const voter = await actorForTelegram(deps, chatId);
+          const current = voter ? await getPoll(deps, voter, edit.pollId).catch(error => {
+            if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
+            throw error;
+          }) : null;
+          if (!current?.own_answer?.included || current.own_answer.version !== edit.version || !current.can_answer) {
+            await deps.db.query(
+              "update notification set state='canceled',last_error='POLL_REPLY_OUTDATED',lease_token=null where id=$1 and lease_token=$2",
+              [row.id, token],
+            );
+            continue;
+          }
+          await send(chatId, String(row.text), bot, row.reply_markup ?? REMOVE_KEYBOARD, edit.messageId);
         } else {
           const text = String(row.text);
           const cardNotice = bot === "worker" && actor && row.reply_markup &&
@@ -226,7 +249,14 @@ export async function sendNotifications(
             ? await residentCardNotice(deps.db, row, ref, actor.profile.language, templates, residentMiniAppUrl)
             : null;
           const parts = notificationParts(cardNotice?.text ?? text);
-          const markup = cardNotice?.markup ?? row.reply_markup ?? REMOVE_KEYBOARD;
+          const markup = bot === "resident" && actor && residentMiniAppBot
+            ? residentMiniAppMarkup(residentMiniAppBot, row.reply_markup, {
+              request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
+              requestAction: ref.miniAppRequestAction,
+              application: ref.accessApplicationId, incident: ref.incidentId,
+              outage: ref.publicationId, poll: ref.pollId,
+            }) ?? cardNotice?.markup ?? REMOVE_KEYBOARD
+            : cardNotice?.markup ?? row.reply_markup ?? REMOVE_KEYBOARD;
           for (const [index, part] of parts.entries()) {
             const last = index === parts.length - 1;
             await send(chatId, part, bot, last ? markup : REMOVE_KEYBOARD);
@@ -240,7 +270,7 @@ export async function sendNotifications(
         "update notification set state='sent',sent_at=now(),last_error=null,lease_token=null where id=$1 and lease_token=$2",
         [row.id, token],
       );
-      if (directDelivery && !ref.publicationAttachmentId && row.bot === "resident" && syncCommands) {
+      if (directDelivery && !ref.publicationAttachmentId && !ref.pollAnswerEdit && row.bot === "resident" && syncCommands) {
         // Нативное меню команд чата подводим к состоянию регистрации после
         // успешной доставки (REG-01/02). Синк вне транзакции и после записи
         // sent: сбой не ретраит уведомление и не теряет его статус, флаг
