@@ -578,7 +578,9 @@ def main():
     except BlockingIOError:
         if args.stop:
             (STATE / "stop-requested").touch()
-            print("Запрошена остановка локального прогона.")
+            print("Останавливаю локальный прогон…", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            print("Локальный прогон остановлен.")
             return
         raise RuntimeError("Остановите предыдущий запуск стенда (Ctrl+C).") from None
     if args.stop:
@@ -600,6 +602,8 @@ def main():
         directory = Path(tmp)
         print("Читаю снимок Frankfurt, настройки, версии функций и файлы…", flush=True)
         cfg = snapshot(directory, config, args.supabase_only)
+        if stop.exists():
+            return
         print("Восстанавливаю снимок в OrbStack…", flush=True)
         status = bootstrap(cfg, config.get("MUNAR_AUTH_EXTERNAL_URL"))
         with restore(directory, status) as jobs_secret:
