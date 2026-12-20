@@ -14,6 +14,7 @@ import { databaseValidation } from "../../core/src/domains/registry/validation.t
 import {
   createIncident,
   getIncident,
+  getIncidentUpdates,
   listIncidents,
   transitionIncident,
 } from "../../core/src/domains/incidents/service.ts";
@@ -123,6 +124,11 @@ export const INCIDENT_ROUTES: Route[] = [
     "GET",
     "/v1/incidents/:id",
     async (c) => ({ body: await getIncident(deps(c), c.actor, c.params.id!) }),
+  ),
+  route(
+    "GET",
+    "/v1/incidents/:id/updates",
+    async (c) => ({ body: await getIncidentUpdates(deps(c), c.actor, c.params.id!, c.url.searchParams.get("cursor")) }),
   ),
   route(
     "POST",

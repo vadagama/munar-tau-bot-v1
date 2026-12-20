@@ -55,26 +55,17 @@ async function notifyRegistrationReviewers(exec: DbExecutor, row: Row, fullName:
         registrationAccess: { premisesId: row.premises_id ? String(row.premises_id) : null, role: stage } });
   }
 }
-/** Снимок явного согласия, установленный сервером после проверки версии условий. */
-export interface RegistrationConsent {
-  version: string;
-  acceptedAt: string;
-}
-
 /** Предложение исправлений не меняет действующие person/profile до одобрения. */
 export async function reviseRegistration(
-  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row, consent?: RegistrationConsent,
+  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row,
 ): Promise<Row> {
   if (row.superseded_by || row.state === "withdrawn" || (row.total_due_at && row.state !== "approved") ||
     !["approved", "pending_review", "need_clarification", "rejected"].includes(String(row.state)))
     throw new ApiError("INVALID_TRANSITION");
   if (!Number.isInteger(input.expected_version) || input.expected_version !== row.version)
     throw new ApiError("CONCURRENT_MODIFICATION");
-  const draft = {
-    ...jsonValue<Row>(row.draft), full_name: text(input, "full_name"),
-    phone_e164: normalizePhone(input.phone_e164), language: input.language,
-    ...(consent ? { consent: true, terms_version: consent.version, consent_at: consent.acceptedAt } : {}),
-  };
+  const draft = { ...jsonValue<Row>(row.draft), full_name: text(input, "full_name"),
+    phone_e164: normalizePhone(input.phone_e164), language: input.language };
   if (!["ru", "kk"].includes(String(draft.language))) throw new ApiError("VALIDATION_FAILED");
   const premises = row.premises_id ? await getPremises(exec, String(row.premises_id)) : null;
   const stage = row.review_stage === "owner" && row.state !== "approved" && !row.confirmed_draft
@@ -96,7 +87,6 @@ export async function submitRegistration(
   actor: Actor | null,
   input: Row,
   telegramId?: string,
-  consent?: RegistrationConsent,
 ): Promise<Row> {
   const fullName = text(input, "full_name"),
     phone = normalizePhone(input.phone_e164);
@@ -109,11 +99,6 @@ export async function submitRegistration(
     );
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
-    const draft = {
-      full_name: fullName, phone_e164: phone, language: input.language, consent: true,
-      terms_version: consent?.version ?? "registration-v1",
-      ...(consent ? { consent_at: consent.acceptedAt } : {}),
-    };
     const adminSubmission = input.person_id !== undefined;
     // Анкета-минимум (REG-01): заявитель может подать анкету без помещения и
     // роли; заявка от сотрудника всегда привязана к помещению реестра.
@@ -164,17 +149,6 @@ export async function submitRegistration(
             String(premises.building_id),
             actor?.person.isTest ?? false,
           );
-    if (premises && actor && !adminSubmission && !input.registration_id) {
-      const [duplicate] = await exec.query<Row>(
-        `select 1 from registration where person_id=$1 and premises_id=$2 and is_test=$3
-          and superseded_by is null and state in ('pending_review','need_clarification','disputed')
-         union all
-         select 1 from connection where person_id=$1 and premises_id=$2 and status='active'
-         limit 1`,
-        [actor.person.id, premises.id, actor.person.isTest],
-      );
-      if (duplicate) throw new ApiError("INVALID_TRANSITION", "Для помещения уже есть действующая связь или анкета на проверке");
-    }
     if (input.registration_id) {
       const [existing] = await exec.query<Row>(
         "select * from registration where id=$1 and telegram_user_id=$2 for update",
@@ -182,7 +156,7 @@ export async function submitRegistration(
       );
       if (!existing || existing.is_test !== (actor?.person.isTest ?? false))
         throw new ApiError("NOT_FOUND");
-      return reviseRegistration(deps, exec, actor, existing, input, consent);
+      return reviseRegistration(deps, exec, actor, existing, input);
     }
     // Сериализация по Telegram закрывает гонку между диалогами и API. Индекс — второй заслон.
     if (!hasPremises) {
@@ -207,7 +181,7 @@ export async function submitRegistration(
       if (closed) {
         const [reopened] = await exec.query<Row>(
           "update registration set draft=$2::text::jsonb,state='pending_review',withdrawn_at=null,confirmed_draft=null,reactivating=(person_id is not null),review_stage=$3,decided_reason=null,stage_due_at=null,total_due_at=null,overdue_at=null where id=$1 returning *",
-          [closed.id, JSON.stringify(draft), stage],
+          [closed.id, JSON.stringify({ full_name: fullName, phone_e164: phone, language: input.language, consent: true, terms_version: "registration-v1" }), stage],
         );
         const due = await startTimer(exec, "registration_stage", String(closed.id), stage);
         await exec.query("update registration set stage_due_at=$2 where id=$1", [closed.id, due.toISOString()]);
@@ -226,7 +200,13 @@ export async function submitRegistration(
       values ($1,$2::text::jsonb,$3,$4,$5,$6,$7,$8,$9) returning *`,
       [
         personId,
-        JSON.stringify(draft),
+        JSON.stringify({
+          full_name: fullName,
+          phone_e164: phone,
+          language: input.language,
+          consent: true,
+          terms_version: "registration-v1",
+        }),
         premises?.id ?? null,
         premises ? input.role : null,
         adminSubmission ? "admin" : "bot",
@@ -366,13 +346,13 @@ export async function listRegistrations(
   }));
 }
 export async function editRegistration(
-  deps: RegistryDeps, actor: Actor, id: string, input: Row, consent?: RegistrationConsent,
+  deps: RegistryDeps, actor: Actor, id: string, input: Row,
 ): Promise<Row> {
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     const [row] = await exec.query<Row>("select * from registration where id=$1 and person_id=$2 for update", [id, actor.person.id]);
     if (!row || row.is_test !== actor.person.isTest) throw new ApiError("NOT_FOUND");
-    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input }, consent);
+    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input });
   });
 }
 
@@ -675,9 +655,12 @@ export async function reviewRegistration(
     await notifyTelegram(
       exec,
       row.telegram_user_id,
-      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: reason ?? "" })
-        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:reason ? " "+reason : ""}),
+      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: "" })
+        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:""}),
       `${id}:${state}:${row.updated_at}`,
+      "resident",
+      deps.templates,
+      { templateButton: { id: "open", command: decision === "clarify" ? "/fix" : "/status" } },
     );
     await recordAudit(
       deps,
@@ -796,9 +779,6 @@ export async function acceptInvite(
       "select * from invite where token=$1 for update",
       [token],
     );
-    if (invite?.premises_id === null && invite.status === "used" && invite.used_by_profile === actor.profile.id) {
-      return { status: "used", invite_id: String(invite.id) };
-    }
     if (
       !invite ||
       invite.premises_id !== null ||
@@ -815,8 +795,6 @@ export async function acceptInvite(
     );
     if (creator?.is_test !== actor.person.isTest)
       throw new ApiError("NOT_FOUND");
-    if (invite.created_by === actor.person.id)
-      throw new ApiError("INVALID_TRANSITION", "Собственное приглашение принять нельзя");
     await exec.query(
       "update invite set status='used',used_at=now(),used_by_profile=$2 where id=$1",
       [invite.id, actor.profile.id],
@@ -843,32 +821,17 @@ export async function acceptInvite(
   });
 }
 
-/** Уже поданная анкета или архивный профиль требуют обычного процесса регистрации. */
-export async function inviteNeedsRegistrationReview(exec: DbExecutor, telegramId: string) {
-  const [previous] = await exec.query(
-    `select 1 from registration where telegram_user_id=$1 and premises_id is null and superseded_by is null
-     union all
-     select 1 from profile where telegram_user_id=$1 limit 1`, [telegramId],
-  );
-  return Boolean(previous);
-}
-
 /** ADR-020: по ссылке новый пользователь регистрируется без помещения — связь создаёт собственник через /bind. */
 export async function acceptInviteForNewTelegram(
   deps: RegistryDeps,
   telegramId: string,
   token: string,
   input: Row,
-  options?: { consent: RegistrationConsent; supabaseUserId?: string },
 ): Promise<Row> {
   if (input.consent !== true)
     throw new ApiError("VALIDATION_FAILED", "Требуется согласие");
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
-    await exec.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [`registration:${telegramId}`]);
-    if (await inviteNeedsRegistrationReview(exec, telegramId))
-      throw new ApiError("INVALID_TRANSITION", "Проверьте статус существующей анкеты");
-
     const [invite] = await exec.query<Row>(
       "select * from invite where token=$1 and status='active' and expires_at>now() for update",
       [token],
@@ -881,15 +844,14 @@ export async function acceptInviteForNewTelegram(
     );
     if (!creator || creator.is_test !== false)
       throw new ApiError("NOT_FOUND");
-    if (input.language !== "ru" && input.language !== "kk") throw new ApiError("VALIDATION_FAILED");
     const fullName = text(input, "full_name");
     const [person] = await exec.query<Row>(
       "insert into person(full_name,phone_e164) values ($1,$2) returning *",
       [fullName, normalizePhone(input.phone_e164)],
     );
     const [profile] = await exec.query<Row>(
-      "insert into profile(person_id,telegram_user_id,language,supabase_user_id) values ($1,$2,$3,$4) returning *",
-      [person!.id, telegramId, input.language, options?.supabaseUserId ?? null],
+      "insert into profile(person_id,telegram_user_id,language) values ($1,$2,$3) returning *",
+      [person!.id, telegramId, input.language],
     );
     const [registration] = await exec.query<Row>(
       `insert into registration(person_id,draft,source,telegram_user_id,state,checker_id,decided_at,decided_reason,is_test)
@@ -901,7 +863,6 @@ export async function acceptInviteForNewTelegram(
           phone_e164: normalizePhone(input.phone_e164),
           language: input.language,
           consent: true,
-          ...(options ? { terms_version: options.consent.version, consent_at: options.consent.acceptedAt } : {}),
         }),
         telegramId,
         invite.created_by,
@@ -967,8 +928,6 @@ export async function bindResident(
     if (personId === actor.person.id)
       throw new ApiError("NOT_FOUND", "Себя привязать нельзя");
     const premises = await getPremises(exec, text(input, "premises_id"));
-    if (premises.is_test !== actor.person.isTest || premises.status !== "active")
-      throw new ApiError("NOT_FOUND");
     await activeOwner(exec, actor, String(premises.id));
     validateConnectionRole(String(premises.kind), role);
     if (role === "owner")
@@ -979,8 +938,8 @@ export async function bindResident(
       `select n.id from person n
       where n.id=$1 and n.status='active' and n.is_test=$2
       and exists(
-        select 1 from invite i join profile pr on pr.id=i.used_by_profile and pr.archived_at is null
-        where i.created_by=$3 and i.status='used' and i.premises_id is null and pr.person_id=n.id) for update`,
+        select 1 from invite i join profile pr on pr.id=i.used_by_profile
+        where i.created_by=$3 and i.status='used' and pr.person_id=n.id) for update`,
       [personId, actor.person.isTest, actor.person.id],
     );
     if (!invited)

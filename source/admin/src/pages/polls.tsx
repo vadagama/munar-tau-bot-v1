@@ -15,7 +15,7 @@ import { PollDetails } from "./poll-details";
 import { PollResults } from "./poll-results";
 import { PollDraftEditor } from "./poll-draft-editor";
 import { PollTransitionEditor } from "./poll-transition-editor";
-import { pollDate,pollStates,type PollListItem,type PollView } from "./poll-types";
+import { pollDate,pollStates,type PollView } from "./poll-types";
 const failure=(e:unknown)=>e instanceof Error?e.message:"Не удалось загрузить опросы";
 
 function PollReminderButton({id,version}:{id:string;version:number}){
@@ -47,7 +47,7 @@ function PollReminderButton({id,version}:{id:string;version:number}){
 export function PollsPage(){
   const {identity,roles}=useCabinetIdentity(),manager=roles.some(role=>["chairman","administrator","deputy"].includes(role));
   const identityKey=`${identity?.me?.person?.id??identity?.id??""}:${identity?.me?.emulation?.session_id??""}:${[...roles].sort().join(",")}:${JSON.stringify(identity?.me?.assignments??[])}`;
-  const [rows,setRows]=useState<PollListItem[]>([]),[nextOffset,setNextOffset]=useState<number | null>(null),[state,setState]=useState<string|undefined>();
+  const [rows,setRows]=useState<PollView[]>([]),[nextOffset,setNextOffset]=useState<number | null>(null),[state,setState]=useState<string|undefined>();
   const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null),[card,setCard]=useState<PollView|null>(null),[selectedId,setSelectedId]=useState<string|null>(null);
   const [drawer,setDrawer]=useState(false),[cardLoading,setCardLoading]=useState(false),[cardError,setCardError]=useState<string|null>(null),[action,setAction]=useState<"create"|"edit"|"open"|"cancel"|null>(null);
   const listGeneration=useRef(0),cardGeneration=useRef(0);
@@ -57,7 +57,7 @@ export function PollsPage(){
    setError(null);
    try {
      const result = await readRowWindow(offset, count,
-       start => apiFetch<{items:PollListItem[];has_more:boolean}>("/v1/polls",{query:{offset:String(start),limit:"20",state}}),
+       start => apiFetch<{items:PollView[];has_more:boolean}>("/v1/polls",{query:{offset:String(start),limit:"20",state}}),
        page => page.items, (page, start) => page.has_more ? start + page.items.length : null,
        () => g === listGeneration.current);
      if (g !== listGeneration.current) return;
@@ -89,15 +89,9 @@ export function PollsPage(){
     options={Object.entries(pollStates).map(([value,label])=>({value,label}))} onChange={value=>{setState(value);}}/>}>
 
     {error&&<Alert role="alert" type="error" showIcon message={error}/>}
-    {!loading&&!error&&!rows.length?<Empty description="Опросов пока нет"/>:<ConfigurableTable onMobileRowClick={row => void open(row.id)} rowKey="id" loading={loading} dataSource={rows} onLoadMore={nextOffset !== null && !drawer ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} mobileRender={row => <div className="mobile-summary"><Button type="link" onClick={() => void open(row.id)}>{row.question}</Button><div><Tag>{pollStates[row.state]}</Tag></div><div>Количество ответов: {row.answer_count ?? "—"}</div>
-        <div>Автор опроса: {row.author_name || "—"}</div>
-        <div>Время публикации, Алматы: {pollDate(row.opened_at)}</div>
-        <Typography.Text type="secondary">Окончание, Алматы: {pollDate(row.closes_at)}</Typography.Text></div>} scroll={{x:900}} columns={[
-      {key:"question",title:"Вопрос",dataIndex:"question",render:(_value:string,row:PollListItem)=><Button type="link" onClick={()=>void open(row.id)}>{row.question}</Button>},
+    {!loading&&!error&&!rows.length?<Empty description="Опросов пока нет"/>:<ConfigurableTable onMobileRowClick={row => void open(row.id)} rowKey="id" loading={loading} dataSource={rows} onLoadMore={nextOffset !== null && !drawer ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} mobileRender={row => <div className="mobile-summary"><Button type="link" onClick={() => void open(row.id)}>{row.question}</Button><div><Tag>{pollStates[row.state]}</Tag></div><Typography.Text type="secondary">Окончание, Алматы: {pollDate(row.closes_at)}</Typography.Text></div>} scroll={{x:640}} columns={[
+      {key:"question",title:"Вопрос",dataIndex:"question",render:(_value:string,row:PollView)=><Button type="link" onClick={()=>void open(row.id)}>{row.question}</Button>},
       {key:"state",title:"Состояние",dataIndex:"state",render:(value:PollView["state"])=><Tag>{pollStates[value]}</Tag>},
-      {key:"answer_count",title:"Количество ответов",dataIndex:"answer_count",render:(count?:number|null)=>count ?? "—"},
-      {key:"author_name",title:"Автор опроса",dataIndex:"author_name",render:(name?:string)=>name || "—"},
-      {key:"opened_at",title:"Время публикации, Алматы",dataIndex:"opened_at",render:pollDate},
       {key:"closes_at",title:"Окончание, Алматы",dataIndex:"closes_at",render:pollDate},
     ]}/>}
 

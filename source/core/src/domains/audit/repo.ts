@@ -3,7 +3,6 @@
 // Видимость AUD-02 фильтруется в SQL — те же правила, что isVisibleEntry.
 
 import type { DbExecutor } from "../../db/client.ts";
-import { staffActionLabels } from "./staff-actions.ts";
 import { decodeAuditCursor, encodeAuditCursor } from "./logic.ts";
 import type {
   AuditEntry,
@@ -19,7 +18,6 @@ interface AuditRow {
   at: Date | string;
   actor_person_id: string | null;
   actor_name?: string | null;
-  cursor_at: string;
   actor_profile_id: string | null;
   emulation_session_id: string | null;
   emulated_person_id: string | null;
@@ -139,23 +137,11 @@ export class SqlAuditRepo implements AuditReadRepo {
 
   public listActors(exec: DbExecutor, visibility: AuditVisibility) {
     const params: unknown[] = [];
-    const scope = visiblePredicates(visibility, params);
-    const visible = scope.length
-      ? [`exists (select 1 from audit_log a where a.actor_person_id=p.id and ${scope.join(" and ")})`]
-      : [];
-    if (!visibility.allBuildings && visibility.scopeBuildingIds.length) {
-      params.push(JSON.stringify(visibility.scopeBuildingIds));
-      visible.push(`exists (select 1 from staff_assignment sa join staff_scope ss on ss.assignment_id=sa.id
-        where sa.person_id=p.id and sa.status='active'
-          and (sa.valid_from is null or sa.valid_from<=now()) and (sa.valid_until is null or sa.valid_until>now())
-          and ss.building_id::text in (select jsonb_array_elements_text($${params.length}::text::jsonb)))`);
-    }
+    const where = ["a.actor_person_id = p.id", ...visiblePredicates(visibility, params)];
     return exec.query<{ id: string; full_name: string }>(
       `select p.id, p.full_name from person p
-       where not p.is_test and p.status='active'
-         and exists (select 1 from staff_assignment s where s.person_id=p.id and s.status='active'
-           and (s.valid_from is null or s.valid_from<=now()) and (s.valid_until is null or s.valid_until>now()))
-         ${visible.length ? `and (${visible.join(" or ")})` : ""}
+       where p.id in (select person_id from staff_assignment)
+         and exists (select 1 from audit_log a where ${where.join(" and ")})
        order by p.full_name, p.id`,
       params,
     );
@@ -168,19 +154,6 @@ export class SqlAuditRepo implements AuditReadRepo {
   ): Promise<AuditPage> {
     const params: unknown[] = [];
     const where = visiblePredicates(visibility, params);
-
-    if (filter.staffActivity) {
-      params.push(JSON.stringify(Object.keys(staffActionLabels)));
-      where.push(`a.action in (select jsonb_array_elements_text($${params.length}::text::jsonb))`, "not p.is_test",
-        "a.emulation_session_id is null and a.emulated_person_id is null",
-        "a.entity_type not in ('audit','access')",
-        `coalesce((a.meta->>'staff_at_event')::boolean, exists (
-           select 1 from staff_assignment s where s.person_id=p.id and s.status='active'
-           and s.created_at<=a.at and (s.valid_from is null or s.valid_from<=a.at)
-           and (s.valid_until is null or a.at<s.valid_until)))`,
-        `(a.action not in ('task.created','task.assigned') or not exists
-          (select 1 from job_run j where j.task_id=a.entity_id))`);
-    }
 
     if (filter.entityType !== undefined) {
       params.push(filter.entityType);
@@ -203,6 +176,8 @@ export class SqlAuditRepo implements AuditReadRepo {
       where.push(`a.at <= $${params.length}::timestamptz`);
     }
     if (filter.cursor !== undefined) {
+      // Точность курсора — миллисекунды: записи в одну микросекунду крайне
+      // маловероятны; для скелета VS-1 принимается.
       const cursor = decodeAuditCursor(filter.cursor);
       params.push(cursor.at);
       where.push(
@@ -216,7 +191,7 @@ export class SqlAuditRepo implements AuditReadRepo {
     const limitParam = params.length;
 
     const rows = await exec.query<AuditRow>(
-      `select a.id, a.at, a.at::text as cursor_at, a.actor_person_id, a.actor_profile_id, a.emulation_session_id,
+      `select a.id, a.at, a.actor_person_id, a.actor_profile_id, a.emulation_session_id,
               a.emulated_person_id, a.action, a.entity_type, a.entity_id, a.before, a.after,
               a.reason, a.scope_buildings, a.meta, p.full_name as actor_name
        from audit_log a
@@ -229,10 +204,10 @@ export class SqlAuditRepo implements AuditReadRepo {
 
     const hasMore = rows.length > filter.limit;
     const entries = rows.slice(0, filter.limit).map(mapEntry);
-    const last = rows[entries.length - 1];
+    const last = entries[entries.length - 1];
     return {
       entries,
-      nextCursor: hasMore && last ? encodeAuditCursor({at: last.cursor_at, id: Number(last.id)}) : null,
+      nextCursor: hasMore && last ? encodeAuditCursor(last) : null,
     };
   }
 }

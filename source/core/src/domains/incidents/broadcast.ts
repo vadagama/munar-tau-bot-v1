@@ -5,6 +5,17 @@ import type { RegistryDeps } from "../registry/service.ts";
 import { jsonValue } from "../registry/validation.ts";
 import { enqueueNotice } from "../notifications/service.ts";
 import type { AudienceScope } from "./audience.ts";
+
+export async function broadcastBuildingCodes(exec: DbExecutor, scope: readonly AudienceScope[]) {
+  const ids = [...new Set(scope.map(entry => entry.building_id))];
+  if (!ids.length) return new Map<string, string>();
+  const buildings = await exec.query<{ id: string; code: string }>(
+    "select id,code from building_with_address where id=any($1::uuid[]) order by code,id",
+    [ids],
+  );
+  return new Map(buildings.map(building => [building.id, building.code]));
+}
+
 export async function queueBroadcast(
   exec: DbExecutor,
   input: {

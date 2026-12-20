@@ -83,7 +83,7 @@ export function RequestProcess({ card, lang, busy, run }: {
         {!!tasks.length && <label>{t("Отчёт по заданию","Тапсырма есебі")}<WorkerSelect disabled={!reports.length} value={reportId} onChange={e => setReport(e.target.value)}>
           <option value="">{reports.length ? t("Без отчёта","Есепсіз") : t("Нет принятых отчётов","Қабылданған есептер жоқ")}</option>
           {reports.map(r => <option key={r.id} value={r.id}>{r.number} · {t("версия","нұсқа")} {r.version}</option>)}</WorkerSelect></label>}
-        <SavedMediaGallery fullscreen files={photos} resolveUrl={resolvePhoto} kk={lang === "kk"} />
+        <SavedMediaGallery files={photos} resolveUrl={resolvePhoto} kk={lang === "kk"} />
         {!!open.length && <p>{t("При отправке ответа будут отменены открытые задания","Жауап жіберілгенде ашық тапсырмалар тоқтатылады")}: {open.map(task => task.number).join(", ")}.</p>}
       </>}
       {action === "hold" && <>

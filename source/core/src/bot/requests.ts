@@ -4,7 +4,7 @@ import { loadDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
 import { t as templateText } from "../templates/store.ts";
-import { formatBuildingAddress, formatPremisesAddress, label, premiseLabels, sortAddressRows } from "../locales/registry.ts";
+import { formatBuildingAddress, formatPremisesAddress, label, premiseLabels } from "../locales/registry.ts";
 import { preview, requestCardText, requestListText } from "./request-text.ts";
 import {
   findBuilding,
@@ -253,7 +253,7 @@ export async function requestStep(
       exec.query<Row>(
         `select p.id,p.building_id,p.number,p.kind,b.name,b.code from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.status='active' and p.is_test=$2 order by b.code,p.kind,p.number`,
         [actor.person.id, actor.person.isTest],
-      ).then(rows => sortAddressRows(rows, "code", "kind", "number"));
+      );
     const premisesLabel = (p: Row) =>
       formatPremisesAddress(preview(formatBuildingAddress(p.name ?? p.code), 50), p.kind, preview(p.number, 30), L);
     const placeMenu = (items: Row[]) =>
@@ -697,7 +697,6 @@ export async function requestStep(
       return save(
         message(deps.templates, L, "message.requests.sent", {
           number: sent.number,
-          description: sent.description,
           registered: fmtDate(sent.open_at),
         }),
       );

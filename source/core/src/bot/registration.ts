@@ -1,15 +1,12 @@
-import { disputableConnection, disputeResidentConnection } from "../domains/registrations/connection-dispute.ts";
 import { lockAudience } from "../domains/registry/audience-lock.ts";
 import { buildingHints,houseChoice,premiseChoice,premiseHints,validHouseChoice,validPremiseChoice } from "./building-hints.ts";
 import { navigationReply } from "./navigation.ts";
 import { loadDialog, readDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
-import type { TemplateStore } from "../templates/store.ts";
+import { loadTemplateStore, type TemplateStore } from "../templates/store.ts";
 import {
   buildingLabels,
-  compareBuildingAddresses,
-  sortAddressRows,
   formatBuildingAddress,
   formatPremisesAddress,
   label,
@@ -36,6 +33,7 @@ import {
   submitRegistration,
 } from "../domains/registrations/service.ts";
 import { manageRegistration, withdrawUnconfirmedRegistration } from "../domains/registrations/management.ts";
+import { ScenarioRegistry } from "./registry.ts";
 import { menuCommand, registrationHelp, welcomeText } from "./help.ts";
 import { type BotReply, btn, copyBtn, type InlineButton } from "./keyboard.ts";
 import {
@@ -99,8 +97,6 @@ const ROLE_WORDS: Record<string, string> = {
   "жилец": "resident",
   "проживающий": "resident",
   "тұрғын": "resident",
-  "родственник": "other",
-  "туыс": "other",
   "другое": "other",
   "басқа": "other",
   tenant: "tenant",
@@ -175,7 +171,7 @@ async function registeredStatus(
   };
   if (connections.length) {
     vars.premises = safeBlock(
-      sortAddressRows(connections, "code", "number").map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
+      connections.map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
     );
   }
   const key = connections.length
@@ -252,11 +248,11 @@ export async function registrationStep(
     if (cmd === "/cancel") {
       for (const key of Object.keys(state)) delete state[key];
       // Отмена ведёт в главное меню (как /start), а не в справку.
-      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd));
+      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd, Boolean(actor)));
     }
     if (cmd === "/start" && !parts[1]?.startsWith("invite_")) {
       for (const key of Object.keys(state)) delete state[key];
-      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd));
+      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd, Boolean(actor)));
     }
     if (cmd === "/status") {
       const rows = await exec.query<Row>(
@@ -388,11 +384,9 @@ export async function registrationStep(
         });
       }
       const rows = await exec.query<Row>(
-        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(${disputableConnection}) as can_dispute
+        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(select r.id from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state='approved' order by created_at desc limit 1) as registration_id
         from connection c join premises p on p.id=c.premises_id join person n on n.id=c.person_id where c.role<>'owner' and c.status='active' and n.is_test=$2
-        and p.is_test=$2 and p.status='active'
-        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')
-        order by p.number,c.id`,
+        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')`,
         [actor.person.id, actor.person.isTest],
       );
       const invites = await exec.query<Row>(
@@ -404,9 +398,9 @@ export async function registrationStep(
       if (!rows.length && !invites.length) {
         return message(deps.templates, L, "registration.vydannyh_dostupov_net");
       }
-      rows.sort((a, b) => compareBuildingAddresses(String(a.number), String(b.number)));
       state.access_options = rows.map((r) => String(r.id));
-      state.dispute_connection_options = rows.map(r => r.can_dispute ? String(r.id) : null);
+      const disputeRefs = rows.map((r) => r.registration_id).filter(Boolean);
+      state.dispute_options = disputeRefs.map(String);
       state.invite_options = invites.map((r) => String(r.id));
       const blocks: string[] = [];
       const buttons: InlineButton[][] = [];
@@ -467,13 +461,12 @@ export async function registrationStep(
       if (!actor) {
         return save(registerPrompt(deps.templates, L));
       }
-      const linked = await exec.query<Row>(
+      const rows = await exec.query<Row>(
         // Показываем только подтверждённые связи: прекращённые (REG-08a) и
         // неподтверждённые (анкета ещё в работе) в списке жителя не участвуют.
         "select c.id,c.premises_id,c.role,c.status,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active'",
         [actor.person.id],
       );
-      const rows = sortAddressRows(linked, "code", "kind", "number");
       if (!rows.length) {
         // Пустой список — сразу путь добавления помещения отдельной анкетой.
         return save({
@@ -574,17 +567,14 @@ export async function registrationStep(
       if (!parts[1]) {
         const persons = await exec.query<Row>(
           `select n.id, n.full_name from invite i
-          join profile pr on pr.id = i.used_by_profile and pr.archived_at is null
+          join profile pr on pr.id = i.used_by_profile
           join person n on n.id = pr.person_id
-          where i.created_by = $1 and i.status = 'used' and i.premises_id is null
-          and n.status = 'active' and n.is_test = $2 and n.id <> $1
-          and exists (
-            select 1 from connection o join premises p on p.id=o.premises_id
-            where o.person_id = $1 and o.role = 'owner' and o.status = 'active'
-              and p.is_test=$2 and p.status='active' and not exists (
-                select 1 from connection c where c.premises_id=o.premises_id
-                  and c.person_id=n.id and c.status='active'
-              )
+          where i.created_by = $1 and i.status = 'used' and n.status = 'active' and n.is_test = $2
+          and not exists (
+            select 1 from connection c
+            join connection o on o.premises_id = c.premises_id
+              and o.person_id = $1 and o.role = 'owner' and o.status = 'active'
+            where c.person_id = n.id and c.status = 'active'
           )
           group by n.id, n.full_name order by n.full_name`,
           [actor.person.id, actor.person.isTest],
@@ -643,11 +633,10 @@ export async function registrationStep(
       }
       if (!parts[2]) {
         // Помещения, где актор — действующий собственник (как в /objects).
-        const owned = await exec.query<Row>(
+        const rows = await exec.query<Row>(
           "select c.premises_id,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.role='owner' and c.status='active'",
           [actor.person.id],
         );
-        const rows = sortAddressRows(owned, "code", "kind", "number");
         if (!rows.length) {
           return save(
             message(deps.templates, L, "message.registration.owner_only"),
@@ -878,20 +867,6 @@ export async function registrationStep(
         ? "reject"
         : "dispute";
       const reason = parts.slice(2).join(" ");
-      const connectionOptions = state.dispute_connection_options as (string | null)[] | undefined;
-      const connectionTarget = decision === "dispute" && connectionOptions
-        ? connectionOptions.find(id => id === parts[1]) ?? connectionOptions[Number(parts[1]) - 1]
-        : null;
-      if (connectionTarget) {
-        if (!reason) {
-          state.reason_action = "connection_dispute";
-          state.reason_id = connectionTarget;
-          state.step = "reason_prompt";
-          return save(reasonPromptText(deps.templates, L));
-        }
-        await disputeResidentConnection(d, actor, connectionTarget, reason);
-        return save(message(deps.templates, L, "registration.reshenie_sohraneno"));
-      }
       const target = ref([
         state.pending_options as string[],
         state.dispute_options as string[],
@@ -950,16 +925,16 @@ export async function registrationStep(
         where c.person_id=$1 and c.status='pending' and p.status='active' and p.is_test=$2
         and not exists(select 1 from connection a where a.person_id=c.person_id and a.premises_id=c.premises_id and a.status='active')
         and not exists(select 1 from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state in ('pending_review','need_clarification','approved','disputed'))
-        order by b.code,p.number`,
+        order by b.code,p.number limit 20`,
         [actor.person.id, actor.person.isTest],
       );
       const seen = new Set<string>();
-      const options = sortAddressRows(rows, "code", "number").filter((r) => {
+      const options = rows.filter((r) => {
         const id = String(r.premises_id);
         if (seen.has(id)) return false;
         seen.add(id);
         return true;
-      }).slice(0, 20);
+      });
       if (!options.length) {
         return save(await askBuilding(exec, state, L, deps.templates));
       }
@@ -1431,7 +1406,7 @@ export async function registrationStep(
         );
         if (!premises) {
           const numbers = await exec.query<Row>(
-            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number",
+            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number limit 30",
             [state.building_id, state.kind, actor?.person.isTest ?? false],
           );
           if (numbers.length === 0) {
@@ -1505,7 +1480,7 @@ export async function registrationStep(
         );
         if (!premises) throw new ApiError("NOT_FOUND");
         state.role = (ROLE_OPTIONS[Number(input.trim()) - 1] ??
-          roleFromWord(input) ?? input.trim()) as string;
+          input.trim()) as string;
         state.step = "consent";
         return save(
           consentText(
@@ -1655,8 +1630,6 @@ export async function registrationStep(
         for (const key of Object.keys(state)) delete state[key];
         if (action === "revoke") {
           await revokeOwnConnection(d, actor, target, reason);
-        } else if (action === "connection_dispute") {
-          await disputeResidentConnection(d, actor, target, reason);
         } else {
           await reviewRegistration(
             d,
@@ -1764,4 +1737,32 @@ function consentText(
       btn(messageButton(store, lang, key, "cancel"), "/cancel"),
     ]],
   };
+}
+
+export function registrationScenarios(deps: RegistryDeps): ScenarioRegistry {
+  const scenarios = new ScenarioRegistry();
+  scenarios.register({
+    id: "registration",
+    description: "REG: регистрация, объекты и приглашения",
+    run: async (input, ctx) => {
+      const [profile] = await (ctx.executor ?? deps.db).query<{
+        telegram_user_id: string | number;
+      }>("select telegram_user_id from profile where id=$1 and is_test=true", [
+        ctx.profileId,
+      ]);
+      if (!profile || !ctx.actor?.emulation) throw new ApiError("FORBIDDEN");
+      const templates = await loadTemplateStore(ctx.executor ?? deps.db);
+      const reply = await registrationStep(
+        {
+          ...(ctx.executor ? scopedDeps(deps, ctx.executor) : deps),
+          templates,
+        },
+        String(profile.telegram_user_id),
+        input,
+        ctx.actor,
+      );
+      return navigationReply(reply,"registration",ctx.actor.profile.language,templates,input);
+    },
+  });
+  return scenarios;
 }

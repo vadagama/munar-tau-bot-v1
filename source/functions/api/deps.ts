@@ -1,6 +1,7 @@
 import { consumeRateLimit } from "../../core/src/domains/requests/rate-limit.ts";
 import { createFileStorage } from "../_shared/file-storage.ts";
 import type { FileStorage } from "../../core/src/domains/requests/files.ts";
+import { botScenarios } from "../../core/src/bot/scenarios.ts";
 // Зависимости функции api (ADR-003: env передаётся источником значений,
 // ядро не знает о рантайме). В тестах подставляются in-memory фейки ядра и
 // подставка env; в проде defaultDeps собирает SQL-репозитории над общим
@@ -12,18 +13,19 @@ import {
 } from "../../core/src/db/client.ts";
 import { optionalEnv, requireEnv, type EnvSource } from "../../core/src/config/env.ts";
 import { buildJwtKeys, type JwtVerifyKey } from "../../core/src/auth/jwt.ts";
+import type { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import type { AdminRepo } from "../../core/src/domains/admin/port.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
 import type { AuditReadRepo } from "../../core/src/domains/audit/port.ts";
+import { SqlEmulationRepo } from "../../core/src/domains/emulation/repo.ts";
+import type { EmulationRepo } from "../../core/src/domains/emulation/port.ts";
 import { SqlAssistantRepo } from "../../core/src/domains/assistant/repo.ts";
 import type { AssistantDeps } from "../../core/src/domains/assistant/service.ts";
 
 export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   rateLimit?: (profileId:string)=>Promise<void>;
   storage?: FileStorage;
-  residentBotUsername?: string;
-  residentRegistrationTerms?: { version: string; ru: string; kk: string };
   /** Ключи проверки подписи JWT из JWKS (Supabase Auth; SUPABASE_JWKS инжектируется платформой). */
   jwtKeys: readonly JwtVerifyKey[];
   /** Разрешённый origin кабинета; undefined — разрешён localhost (dev). */
@@ -32,8 +34,11 @@ export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   db: DbClient;
   admin: AdminRepo;
   audit: AuditReadRepo;
+  emulation: EmulationRepo;
   /** Сервисный секрет учёта расхода ассистента (X_ASSISTANT_SECRET). */
   assistantSecret?: string;
+  /** Сценарии симулятора; в VS-1 пуст (сценарии бота — с VS-2). */
+  scenarios: ScenarioRegistry;
 }
 
 let sharedDb: DbClient | undefined;
@@ -56,12 +61,7 @@ function sharedDbClient(connectionString: string): DbClient {
 
 /** Зависимости из env. Отсутствие обязательных — ConfigError (500 INTERNAL). */
 export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
-  const version = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_VERSION");
-  const ru = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_RU");
-  const kk = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_KK");
   return {
-    residentBotUsername: optionalEnv(env, "TELEGRAM_BOT_USERNAME"),
-    residentRegistrationTerms: version && ru && kk ? { version, ru, kk } : undefined,
     // SUPABASE_JWKS и SUPABASE_DB_URL инжектируются платформой (документация
     // Supabase, Default secrets); CABINET_ORIGIN — наш секрет функции.
     jwtKeys: await buildJwtKeys(requireEnv(env, "SUPABASE_JWKS")),
@@ -71,8 +71,10 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
     db: sharedDbClient(requireEnv(env, "SUPABASE_DB_URL")),
     admin: new SqlAdminRepo(),
     audit: new SqlAuditRepo(),
+    emulation: new SqlEmulationRepo(),
     assistant: new SqlAssistantRepo(),
     assistantSecret: optionalEnv(env, "X_ASSISTANT_SECRET"),
     keySecret: optionalEnv(env, "ASSISTANT_API_KEY_SECRET"),
+    scenarios: botScenarios({db:sharedDbClient(requireEnv(env, "SUPABASE_DB_URL")),audit:new SqlAuditRepo()}),
   };
 }

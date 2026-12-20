@@ -172,6 +172,33 @@ Deno.test("sendMessage уходит с HTML-разметкой и без пре�
   }
 });
 
+Deno.test("подтверждение ответа правит исходное сообщение и при отказе отправляется отдельно", async () => {
+  const stub = stubFetch([
+    { status: 400, body: { ok: false, description: "Bad Request: message to edit not found" } },
+    { status: 200, body: { ok: true } },
+  ]);
+  const markup = { inline_keyboard: [[{ text: "Изменить ответ", callback_data: "/poll id" }]] };
+  try {
+    await telegramSendMessage("token", "123", "Ваш ответ: Суббота", markup, 42);
+    assertEquals(stub.urls.map(url => url.split("/").at(-1)), ["editMessageText", "sendMessage"]);
+    assertEquals(stub.calls[0]!.message_id, 42);
+    assertEquals(stub.calls[1]!.message_id, undefined);
+    assertEquals(stub.calls[1]!.reply_markup, markup);
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("повтор уже применённой правки подтверждения не создаёт сообщение", async () => {
+  const stub = stubFetch([{ status: 400, body: { ok: false, description: "Bad Request: message is not modified" } }]);
+  try {
+    await telegramSendMessage("token", "123", "Ваш ответ: Суббота", { inline_keyboard: [] }, 42);
+    assertEquals(stub.urls.map(url => url.split("/").at(-1)), ["editMessageText"]);
+  } finally {
+    stub.restore();
+  }
+});
+
 Deno.test("отказ разбора разметки (400) — повтор без parse_mode", async () => {
   const stub = stubFetch([
     { status: 400, body: { ok: false, description: "Bad Request: can't parse entities" } },
@@ -250,7 +277,7 @@ Deno.test("residentMenuSync: действующий профиль — chat-об
       assertEquals(stub.calls[index]!.scope, { type: "chat", chat_id: 123 });
       assertEquals(stub.calls[index]!.language_code, lang);
       const commands = stub.calls[index]!.commands as { command: string }[];
-      assertEquals(commands.length, 1);
+      assertEquals(commands.length, 13);
       assertEquals(
         commands.some((command) => command.command === "register"),
         false,

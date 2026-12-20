@@ -7,11 +7,7 @@ import { mapBuildings, resolveMapBuilding } from "./buildings";
 
 vi.mock("../../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["chairman"] }) }));
 vi.mock("../../lib/api", () => ({
-  apiFetch: async (path: string) => path.endsWith("/barriers")
-    ? { barriers: [{ kind: "barrier", name: "Въезд", latitude: 43.191046, longitude: 76.853246 }] }
-    : ({ items: path.endsWith("premises")
-    ? ["parking_slot", "commercial", "storage"].map(kind => ({ building_id: "a", kind, number: "1" }))
-    : path.endsWith("buildings")
+  apiFetch: async (path: string) => ({ items: path.endsWith("buildings")
     ? [{ id: "a", code: "23F" }, { id: "b", name: "100/7", code: "Б-2" }]
     : path.endsWith("connections") ? [
       { id: "c1", building_id: "a", kind: "apartment", number: "101", full_name: "Иван Петров", status: "active" },
@@ -56,26 +52,4 @@ it("разбирает обозначение из XLSX и отклоняет н
   const buildings = [{ id: "1", name: "100/7-1КОРПУС" }];
   expect(resolveMapBuilding(corpus, buildings)).toBe("1");
   expect(resolveMapBuilding(corpus, [...buildings, { id:"2", code:"23F" }])).toBeUndefined();
-});
-
-it("каждый переключатель скрывает и возвращает только свой слой", async () => {
-  render(<MemoryRouter><EstateMapPage /></MemoryRouter>);
-  const map = within(screen.getByRole("group", { name: "Интерактивные контуры корпусов" }));
-  const findBuilding = () => map.queryByRole("link", { name: "100/7 к.1 · 23F" });
-  const barrier = await map.findByRole("img", { name: "Шлагбаумы: Въезд" });
-  fireEvent.click(screen.getByRole("switch", { name: "Здания" }));
-  expect(findBuilding()).toBeNull();
-  expect(barrier).toBeVisible();
-  fireEvent.click(screen.getByRole("switch", { name: "Здания" }));
-  for (const label of ["Шлагбаумы", "Подземные парковки", "Кладовки", "Коммерческие помещения"]) {
-    const toggle = screen.getByRole("switch", { name: label });
-    const marker = () => map.queryByRole("img", { name: new RegExp("^" + label + ":") });
-    expect(toggle).toBeChecked();
-    expect(marker()).toBeVisible();
-    fireEvent.click(toggle);
-    expect(marker()).toBeNull();
-    expect(findBuilding()).toBeVisible();
-    fireEvent.click(toggle);
-    expect(marker()).toBeVisible();
-  }
 });

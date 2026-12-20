@@ -1,12 +1,11 @@
-import { ChevronsUp, CircleDot, Clock3, ClipboardList, TriangleAlert } from "lucide-react";
-import { requestKindIcons } from "@munar/ui";
+import { ChevronsUp, CircleDot, Clock3, Hammer, MessageCircleQuestionMark, MessageSquareWarning, Siren, TriangleAlert } from "lucide-react";
 import "./request-markers.css";
 
 const requestKinds = {
-  request: { label: "Заявка на работу" },
-  question: { label: "Вопрос" },
-  complaint: { label: "Жалоба" },
-  emergency: { label: "Экстренная ситуация" },
+  request: { label: "Заявка на работу", icon: Hammer },
+  question: { label: "Вопрос", icon: MessageCircleQuestionMark },
+  complaint: { label: "Жалоба", icon: MessageSquareWarning },
+  emergency: { label: "Экстренная ситуация", icon: Siren },
 };
 
 const requestUrgencies = {
@@ -22,8 +21,7 @@ export const REQUEST_URGENCIES = Object.entries(requestUrgencies).map(([value, u
 export function RequestKind({ value, iconOnly = false }: { value: unknown; iconOnly?: boolean }) {
   const key = String(value ?? "");
   if (!Object.hasOwn(requestKinds, key)) return <>{key || "—"}</>;
-  const { label } = requestKinds[key as keyof typeof requestKinds];
-  const Icon = requestKindIcons.get(key) ?? ClipboardList;
+  const { label, icon: Icon } = requestKinds[key as keyof typeof requestKinds];
   return <span className="request-kind" data-kind={key} role={iconOnly ? "img" : undefined}
     aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}>
     <Icon aria-hidden="true" />{!iconOnly && label}

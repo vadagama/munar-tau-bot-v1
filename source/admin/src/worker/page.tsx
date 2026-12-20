@@ -2,7 +2,7 @@ import { Alert, AlertDescription, Button, LoadingPlaceholder } from "@munar/ui";
 import { useMemo } from "react";
 import { useLogout } from "@refinedev/core";
 import { Link } from "react-router-dom";
-import { WorkerApp } from "../../../worker-prototype/worker-app";
+import { WorkerApp } from "../../../../prototypes/worker-prototype/worker-app";
 import { canSeeTasks, useCabinetIdentity } from "../lib/identity";
 import { connectWorker } from "./connection";
 

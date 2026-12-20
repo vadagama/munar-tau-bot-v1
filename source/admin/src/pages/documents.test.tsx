@@ -5,7 +5,7 @@ import { DocumentsPage } from "./documents";
 import { apiFetch } from "../lib/api";
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["administrator"], identity: { id: "p" } }) }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 it("показывает сбой и позволяет повторить чтение без записи", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => {
     if (path === "/v1/documents") throw new Error("Список недоступен");
@@ -25,15 +25,12 @@ it("читатель видит версии без служебных дейс�
   vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/documents/obligations" ? { items: [] } : path === "/v1/documents" ? { items: [{ id: "d", title: "Инструкция", kind: "instruction", version: 3 }] } : {
     id: "d", title: "Инструкция", document_date: "2026-10-23", audience: "resident", version: 3,
     can_prepare: false, can_review: false, can_manage: false,
-    versions: [{ id: "v", version: 1, state: "approved", attachment_id: "f", author_name: "Анна Ким", created_at: "2026-10-22T21:30:00Z" }], history: [{ reason: "Создание документа" }],
+    versions: [{ id: "v", version: 1, state: "approved", attachment_id: "f" }], history: [],
  });
   render(<DocumentsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Инструкция" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText("Проверен")).toBeInTheDocument();
-  expect(within(dialog).getByText("Автор: Анна Ким")).toBeVisible();
-  expect(within(dialog).getByText(/23\.10\.2026, 02:30/)).toBeVisible();
-  expect(within(dialog).queryByText("История проверки")).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Вернуть" })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: "Новая версия" })).not.toBeInTheDocument();
 });
@@ -47,7 +44,7 @@ it("конфликт версии сохраняет причину возвра
       versions: [{ id: "v", version: 1, state: "on_review", attachment_id: "file" }], history: [] };
  });
   render(<DocumentsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Акт" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
   fireEvent.click(await screen.findByRole("button", { name: "Вернуть" }));
   fireEvent.change(screen.getByLabelText("Причина / основание"), { target: { value: "Не указан объём работ" } });
   fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
@@ -79,98 +76,4 @@ it("подгружает документы после сбоя с того же
   expect(screen.getAllByText("Первый акт")).toHaveLength(1);
   scroll();
   expect(attempts).toBe(2);
-});
-
-it("открывает короткую форму с автоматическим номером и текущей датой Алматы", async () => {
-  vi.mocked(apiFetch).mockResolvedValue({ items: [], total: 0 });
-  render(<DocumentsPage />);
-  await screen.findByText("Документов нет");
-  fireEvent.click(screen.getByRole("button", { name: "Новый документ" }));
-  const dialog = within(await screen.findByRole("dialog"));
-  expect(dialog.getAllByRole("textbox")[0]).toBe(dialog.getByRole("textbox", { name: "Номер документа" }));
-  expect(dialog.getByRole("textbox", { name: "Номер документа" })).toHaveAttribute("readonly");
-  const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date());
-  expect(await dialog.findByDisplayValue(date)).toBeInTheDocument();
-  for (const label of ["Стороны", "Подготовитель", "Проверяющий", "Обращение", "Задание (вместо обращения)", "Причина / основание"]) {
-    expect(dialog.queryByLabelText(label)).not.toBeInTheDocument();
-  }
-});
-
-it("удаляет документ только после подтверждения и обновляет реестр", async () => {
-  let items = [{ id: "d", title: "Инструкция", version: 3, can_delete: true }];
-  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
-    if (path === "/v1/documents/d/delete") {
-      expect(options?.body).toEqual({ expected_version: 3 });
-      items = [];
-      return { id: "d" };
-    }
-    return { items, total: items.length };
-  });
-  render(<DocumentsPage />);
-  const trigger = await screen.findByRole("button", { name: "Удалить документ «Инструкция»" });
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole("button", { name: "Отмена" }));
-  expect(items).toHaveLength(1);
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole("button", { name: "Удалить" }));
-  expect(await screen.findByText("Документов нет")).toBeVisible();
-});
-
-it("выбирает дома по очереди, убирает файл и повторяет сохранение версии без второй карточки", async () => {
-  vi.stubGlobal("URL", class extends URL {
-    static override createObjectURL() { return "blob:document-preview"; }
-    static override revokeObjectURL() {}
-  });
-  let creations = 0, versions = 0;
-  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
-    if (path === "/v1/registry/phases") return { items: [{ id: 3, name: "3-я очередь" }] };
-    if (path === "/v1/registry/building-options") return { items: [
-      { id: "b", code: "Дом 1", construction_phase: 3 }, { id: "c", code: "Дом 2" },
-    ] };
-    if (path === "/v1/documents" && options?.method === "POST") {
-      creations++;
-      expect(options.body).toMatchObject({ building_ids: ["b"], title: "Протокол" });
-      return { id: "doc", version: 1 };
-    }
-    if (path === "/v1/files/upload-url") return { attachment_id: "file" };
-    if (path === "/v1/documents/doc/versions") {
-      expect(options?.body).toMatchObject({ attachment_id: "file", expected_version: 1 });
-      if (++versions === 1) throw new Error("Временный сбой");
-      return { id: "v" };
-    }
-    if (path === "/v1/documents/doc") return { id: "doc", title: "Протокол", history: [], versions: [{ id: "v", version: 1, attachment_id: "file" }] };
-    return { items: [], total: 0 };
-  });
-  render(<DocumentsPage />);
-  await screen.findByText("Документов нет");
-  fireEvent.click(screen.getByRole("button", { name: "Новый документ" }));
-  const editor = within(await screen.findByRole("region", { name: "Новый документ" }));
-  fireEvent.click(await editor.findByRole("button", { name: "3-я очередь" }));
-  fireEvent.change(editor.getByLabelText("Название"), { target: { value: "Протокол" } });
-  const file = new File(["%PDF-"], "protocol.pdf", { type: "application/pdf" });
-  const pick = () => fireEvent.change(editor.getByLabelText("Файл документа"), { target: { files: [file] } });
-  pick();
-  expect(editor.getByTitle(file.name)).toHaveAttribute("src", "blob:document-preview");
-  fireEvent.click(editor.getByRole("button", { name: "Убрать файл" }));
-  expect(editor.queryByTitle(file.name)).toBeNull();
-  pick();
-  fireEvent.click(editor.getByRole("button", { name: "Сохранить" }));
-  await editor.findByText(/Карточка создана/);
-  fireEvent.click(editor.getByRole("button", { name: "Сохранить" }));
-  await screen.findByRole("button", { name: "Файл версии 1" });
-  expect(creations).toBe(1);
-  expect(versions).toBe(2);
-  expect(apiFetch).toHaveBeenCalledWith("/v1/files/file/upload", { method: "POST", file });
-});
-
-it("открывает вложение из реестра без права удаления", async () => {
-  const replace = vi.fn();
-  vi.stubGlobal("open", vi.fn(() => ({ location: { replace } })));
-  vi.mocked(apiFetch).mockImplementation(async path => path === "/v1/files/f/url"
-    ? { url: "https://example.org/file.pdf" }
-    : { items: [{ id: "d", title: "План", attachment_id: "f" }, { id: "e", title: "Без файла" }], total: 2 });
-  render(<DocumentsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Открыть файл «План»" }));
-  await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("https://example.org/file.pdf"));
-  expect(screen.queryByRole("button", { name: "Открыть файл «Без файла»" })).toBeNull();
 });

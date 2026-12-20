@@ -34,8 +34,9 @@ export async function pollStep(deps: RegistryDeps, telegram: string, input: stri
     await save();
     const choice = card.options.find(option => option.key === answer.option_key)?.label ?? "—";
     return {
-      text: text("answer_saved", { choice }),
+      text: text("answer_saved", { question: card.question, choice }),
       buttons: [[button("change_answer", `/poll ${pollId}`)]],
+      pollAnswer: { pollId, version: answer.version },
     };
   };
   const preview = async (pollId: string, index: number, label: string) => {
@@ -64,12 +65,20 @@ export async function pollStep(deps: RegistryDeps, telegram: string, input: stri
     if (bot !== "resident") throw new ApiError("FORBIDDEN");
     if (!id || id !== state.poll_token || !state.poll_id) throw new ApiError("CONCURRENT_MODIFICATION");
     const card = await getPoll(deps, actor, String(state.poll_id));
+    if (card.state !== "open" || card.deadline_passed) {
+      return pollStep(deps, telegram, `/poll ${card.id}`, actor);
+    }
     if (!card.can_answer) throw new ApiError("NOT_FOUND");
-    if (card.version !== state.poll_version || (card.own_answer?.version ?? 0) !== state.poll_answer_version) throw new ApiError("CONCURRENT_MODIFICATION");
+    if (card.version !== state.poll_version || (card.own_answer?.version ?? 0) !== state.poll_answer_version) {
+      return pollStep(deps, telegram, `/poll ${card.id}`, actor);
+    }
     const index = Number(indexText);
     if (!indexText || !Number.isInteger(index) || index < 0 || !card.options[index]) throw new ApiError("VALIDATION_FAILED");
+    if (card.own_answer?.included && card.own_answer.option_key === card.options[index]!.key) {
+      return confirmSavedAnswer(card.id);
+    }
     if (command === "/po") return preview(card.id, index, card.options[index]!.label);
-    if ((state.poll_choice_index !== undefined || card.options[index]!.label.length > 64) && state.poll_choice_index !== index) throw new ApiError("CONCURRENT_MODIFICATION");
+    if ((state.poll_choice_index !== undefined || card.own_answer?.included || card.options[index]!.label.length > 64) && state.poll_choice_index !== index) throw new ApiError("CONCURRENT_MODIFICATION");
     await answerPoll(deps, actor, card.id, { option_key: card.options[index]!.key, expected_version: state.poll_answer_version }, `poll-form:${id}`);
     return confirmSavedAnswer(card.id);
   }
@@ -81,6 +90,9 @@ export async function pollStep(deps: RegistryDeps, telegram: string, input: stri
   state.poll_answer_version = card.own_answer?.version ?? 0;
   if (command === "/pv") {
     if (bot !== "resident") throw new ApiError("FORBIDDEN");
+    if (card.state !== "open" || card.deadline_passed) {
+      return pollStep(deps, telegram, `/poll ${card.id}`, actor);
+    }
     if (!card.can_answer) throw new ApiError("NOT_FOUND");
     const index = Number(indexText);
     const option = card.options[index];
@@ -89,7 +101,7 @@ export async function pollStep(deps: RegistryDeps, telegram: string, input: stri
       await answerPoll(deps, actor, card.id, { option_key: option.key, expected_version: 0 }, `poll-invite:${index}`);
       return confirmSavedAnswer(card.id);
     }
-    if (!card.own_answer?.included || card.own_answer.option_key !== option.key) return preview(card.id, index, option.label);
+    if (!card.own_answer?.included) return preview(card.id, index, option.label);
   }
   await save();
   let body = text("card", { question: card.question, deadline: fmtDate(card.closes_at), status: text(`state.${card.state}`) });
@@ -101,7 +113,7 @@ export async function pollStep(deps: RegistryDeps, telegram: string, input: stri
   if (card.state === "canceled") body += "\n" + text("canceled", { reason: card.cancel_reason });
   else {
     if (bot === "resident" && card.can_answer) {
-      rows.push(...pollOptionRows(card.options,lang,deps.templates,(index,long)=>`/${long?"po":"pc"} ${state.poll_token} ${index}`));
+      rows.push(...pollOptionRows(card.options,lang,deps.templates,(index,long)=>`/${long || own?.included ? "po" : "pc"} ${state.poll_token} ${index}`));
     } else if (card.state === "open" && card.deadline_passed) body += "\n" + text("pending_result");
     else if (card.state === "open" && bot === "resident") body += "\n" + text("no_access");
     if (card.state === "closed" && card.can_results) {

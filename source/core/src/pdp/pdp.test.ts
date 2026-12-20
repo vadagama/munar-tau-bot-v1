@@ -71,10 +71,17 @@ describe("реестр действий", () => {
       "assistant.use",
       "audit.read",
       "document.manage",
+      "document.obligations",
       "document.prepare",
       "document.read",
       "document.review",
       "document.use",
+      "emulation.person.create",
+      "emulation.person.list",
+      "emulation.person.role.revoke",
+      "emulation.session.end",
+      "emulation.session.start",
+      "emulation.simulate",
       "incident.link", "incident.manage", "incident.read", "incident.use",
       "initiative.attach", "initiative.comment", "initiative.create", "initiative.manage", "initiative.moderate", "initiative.read", "initiative.support", "initiative.use",
       "meta.dictionary",
@@ -117,6 +124,7 @@ describe("AUTH-01: вход не выдаёт роль", () => {
   it("журнал и управление недоступны без назначения", () => {
     expect(can(nobody, "audit.read")).toMatchObject({ allow: false });
     expect(can(nobody, "admin.assignment.create")).toMatchObject({ allow: false });
+    expect(can(nobody, "emulation.person.create")).toMatchObject({ allow: false });
   });
 });
 
@@ -222,7 +230,9 @@ describe("техадмин и исполнитель", () => {
   const tech = actorFrom([withRole("tech_admin", undefined)]);
   const executor = actorFrom([withRole("executor", ["b1"])]);
 
-  it("техадмин видит журнал (технические события)", () => {
+  it("техадмин управляет эмуляцией и видит журнал (технические события)", () => {
+    expect(can(tech, "emulation.person.create")).toEqual({ allow: true });
+    expect(can(tech, "emulation.session.start")).toEqual({ allow: true });
     expect(can(tech, "audit.read")).toEqual({ allow: true });
   });
 
@@ -260,6 +270,7 @@ describe("эмуляция (HLD 10.8)", () => {
   });
 
   it("эмуляция не запускает эмуляцию и не управляет сеансами", () => {
+    expect(can(emulatedTech, "emulation.session.start")).toMatchObject({ allow: false });
     expect(can(emulatedTech, "admin.session.revoke", { profileId: "pr1" })).toMatchObject({ allow: false });
   });
 });
@@ -272,9 +283,9 @@ describe("неизвестное действие", () => {
 });
 
 describe("пределы сеанса AUTH-06 — константы", () => {
-  it("12 часов и 120 минут", () => {
+  it("12 часов и 30 минут", () => {
     expect(SESSION_TOTAL_LIMIT_MS).toBe(12 * 3600 * 1000);
-    expect(SESSION_IDLE_LIMIT_MS).toBe(120 * 60 * 1000);
+    expect(SESSION_IDLE_LIMIT_MS).toBe(30 * 60 * 1000);
   });
 });
 

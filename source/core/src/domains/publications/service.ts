@@ -10,8 +10,9 @@ import { checkVersion } from "../requests/fsm.ts";
 import { dateInput } from "../tasks/service.ts";
 import { buildingInput, requireCommon } from "../tasks/common.ts";
 import { audienceMember } from "../incidents/audience.ts";
-import { queueBroadcast } from "../incidents/broadcast.ts";
-import { fmtDate, fmtInterval } from "../../bot/text.ts";
+import { broadcastBuildingCodes, queueBroadcast } from "../incidents/broadcast.ts";
+import { listPublicAlertUpdates } from "../incidents/public-updates.ts";
+import { fmtDate, fmtInterval, isUuid } from "../../bot/text.ts";
 import { responsibleInput } from "../incidents/service.ts";
 import { validatePublicationRelease } from "./policy.ts";
 import { financialArchive, publicFinancialHeads } from "./financial-access.ts";
@@ -282,21 +283,25 @@ export async function releaseChecks(exec: DbExecutor, row: Publication, actor: A
     standaloneWorkReport: row.common_work_id === null,
   });
 }
-export async function broadcastPublication(exec: DbExecutor, row: Publication) {
+export async function broadcastPublication(exec: DbExecutor, row: Publication, outageUpdated = false) {
   if (row.kind === "financial_report") {
     const notice = await financialPublicationNotice(exec, row.id, String(row.financial_version_id), row.is_test);
     await queueBroadcast(exec, { ...notice, type: "publication", isTest: row.is_test, publicationId: row.id });
     return;
   }
   const scope = await publicationScope(exec, row.id);
+  const outage = row.kind === "outage";
+  const buildings = outage ? [...(await broadcastBuildingCodes(exec, scope)).values()].join(", ") : "";
+  const template = !outage ? "notices.publications_service_broadcast_publication_1"
+    : row.restored_at ? "notices.publications_service_broadcast_publication_1_restored"
+    : outageUpdated ? "notices.publications.outage_updated"
+    : "notices.publications_service_broadcast_publication_1_pending";
   await queueBroadcast(exec, {
     key: `publication:${row.id}:${row.version}`,
     type: row.kind === "work_report" ? "work.report" : "publication",
-    text: templateNotice(row.kind === "outage" ? row.restored_at ? "notices.publications_service_broadcast_publication_1_restored" : "notices.publications_service_broadcast_publication_1_pending" : "notices.publications_service_broadcast_publication_1", {
-      row_title: row.title,
-      row_body: row.body,
-      published_at: fmtDate(row.published_at),
-      interval: row.kind === "outage" ? fmtInterval(row.planned_start, row.planned_end) : "",
+    text: templateNotice(template, {
+      row_title: row.title, row_body: row.body, buildings,
+      interval: outage ? fmtInterval(row.planned_start, row.planned_end) : "",
       restored_at: row.restored_at ? fmtDate(row.restored_at) : "",
     }),
     scope,
@@ -400,7 +405,7 @@ export async function transitionPublication(
           action,
           reason,
         );
-        if (state === "published") await broadcastPublication(exec, updated!);
+        if (state === "published") await broadcastPublication(exec, updated!, action === "update_outage");
         return updated!;
       },
       () =>
@@ -416,22 +421,13 @@ export async function transitionPublication(
   );
 }
 export async function listPublications(deps: RegistryDeps, actor: Actor) {
-  return (await listPublicationPage(deps, actor, 0)).items;
-}
-
-export async function listPublicationPage(deps: RegistryDeps, actor: Actor, offset: number) {
-  if (!Number.isSafeInteger(offset) || offset < 0) invalid("Некорректная страница публикаций");
   const rows = await deps.db.query<Publication>(
-    `select p.*, author.full_name as author_name from publication p
-     join person author on author.id=p.created_by
-     where p.is_test=$1 and p.state<>'deleted' order by p.created_at desc, p.id desc limit 201 offset $2`,
-    [actor.person.isTest, offset],
+    "select * from publication where is_test=$1 and state<>'deleted' order by created_at desc limit 200",
+    [actor.person.isTest],
   );
-  const next_offset = rows.length > 200 ? offset + 200 : null;
-  const page = rows.slice(0, 200);
   const items: Row[] = [];
-  const financialHeads = await publicFinancialHeads(deps.db, actor, page.filter(r => r.kind === "financial_report").map(r => r.id));
-  for (const row of page) {
+  const financialHeads = await publicFinancialHeads(deps.db, actor, rows.filter(r => r.kind === "financial_report").map(r => r.id));
+  for (const row of rows) {
     const financial = row.kind === "financial_report", head = financialHeads.find(h => h.publication_id === row.id);
     const scope = await publicationScope(deps.db, row.id),
       resource = {
@@ -444,17 +440,15 @@ export async function listPublicationPage(deps: RegistryDeps, actor: Actor, offs
         },
       };
     if (can(actor, "publication.read", resource).allow) {
-      const internal = can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
+      const internal = financial && can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
       if (financial && !internal) {
         if (head) items.push({ id: row.id, kind: row.kind, state: "published", title: head.title, body: head.body,
-          published_at: head.published_at, version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
+          version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
         continue;
       }
       items.push({
         id: row.id,
         title: row.title,
-        published_at: row.published_at,
-        ...(internal && { author_name: row.author_name }),
         kind: row.kind,
         state: row.state,
         version: row.version,
@@ -467,7 +461,7 @@ export async function listPublicationPage(deps: RegistryDeps, actor: Actor, offs
       });
     }
   }
-  return { items, next_offset };
+  return items;
 }
 export async function getPublication(
   deps: RegistryDeps,
@@ -483,7 +477,7 @@ export async function getPublication(
     const current = archive.find(v => v.published_at);
     if (!current) throw new ApiError("NOT_FOUND");
     return { id: row.id, kind: row.kind, state: "published", title: current.title, body: current.body,
-      published_at: current.published_at, version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
+      version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
       needs_fix: current.needs_fix, financial_versions: archive, can_manage: false, can_approve: false };
   }
   const files = await deps.db.query(
@@ -512,7 +506,6 @@ export async function getPublication(
   return {
     id: row.id,
     title: row.title,
-    published_at: row.published_at,
     body: row.body,
     kind: row.kind,
     state: row.state,
@@ -522,4 +515,11 @@ export async function getPublication(
     planned_end: row.planned_end,
     restored_at: row.restored_at,
   };
+}
+
+export async function getOutageUpdates(deps: RegistryDeps, actor: Actor, id: string, cursor: string | null) {
+  if (!isUuid(id)) throw new ApiError("NOT_FOUND");
+  const { row } = await requirePublication(deps.db, actor, id);
+  if (row.kind !== "outage" || row.state !== "published") throw new ApiError("NOT_FOUND");
+  return listPublicAlertUpdates(deps.db, actor, { kind: "outage", id }, cursor);
 }

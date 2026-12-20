@@ -21,7 +21,7 @@ verify_jwt = false
 entrypoint = "./functions/jobs/index.ts"
 verify_jwt = true
 
-# Mini App проверяет подписанный запуск Telegram и собственный сеанс.
+# ADR-026: Telegram initData и собственный сеанс проверяются внутри функции.
 [functions.resident-telegram]
 entrypoint = "./functions/resident-telegram/index.ts"
 verify_jwt = false

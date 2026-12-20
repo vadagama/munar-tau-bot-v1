@@ -318,14 +318,17 @@ const auditAppendOk: AuditRepo["append"] = (_exec, input) => {
   return Promise.resolve(entry);
 };
 
-it("уведомление об уточнении подсказывает заявку /fix", async () => {
+it("уведомление об уточнении открывает /fix кнопкой и оставляет причину в анкете", async () => {
   const h = harness({ telegram_user_id: 777 }, { auditAppend: auditAppendOk });
   await reviewRegistration(h.deps, actor, "r", "clarify", {
     reason: "Нужно имя",
   });
   const i = h.writes.findIndex((q) => q.startsWith("insert into notification"));
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(String(h.writeParams[i]?.[1])).toContain("/fix");
+  expect(String(h.writeParams[i]?.[1])).not.toContain("Нужно имя");
+  expect(JSON.parse(String(h.writeParams[i]?.[4]))).toEqual({ inline_keyboard: [[
+    { text: "Исправить анкету", callback_data: "/fix" },
+  ]] });
 });
 
 it("уведомление о согласовании без уточнения не содержит /fix", async () => {

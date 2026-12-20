@@ -74,7 +74,7 @@ export const TEMPLATE_CATALOG: readonly TemplateDef[] = [
   ...messages,
   ...legacyCatalog.filter((def) => !replacements.has(def.key)).map((def) => ({
     ...def,
-    deprecated: def.deprecated || def.section !== "notices" || consumed.has(def.key),
+    deprecated: def.section !== "notices" || consumed.has(def.key),
   })),
 ];
 const byKey = new Map(TEMPLATE_CATALOG.map((def) => [def.key, def]));

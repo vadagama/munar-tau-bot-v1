@@ -9,6 +9,7 @@ export function canChairReviewStaffDocument(actor: Actor, resource: ResourceRef)
 
 /** DOC-03: доступ к источнику и аудитория документа проверяются независимо. */
 export function documentDecision(actor: Actor, action: string, resource: ResourceRef): Decision {
+  if (action === "document.obligations") return actor.person.status === "active" && actor.assignments.some(a => a.role !== "tech_admin") ? ALLOW : deny("Очередь документов доступна действующим сотрудникам");
   const r = resource.documentAccess;
   const no = () => deny("Документ недоступен");
   if (!r || r.isTest !== actor.person.isTest || actor.person.status !== "active") return no();

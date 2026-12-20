@@ -6,7 +6,7 @@ import { useDashboardResource } from "../lib/dashboard";
 const harness = vi.hoisted(() => ({ widgets: [{ id: "action", title: "Требуют вашего действия", total: 132, href: "/requests?dashboard_queue=attention", items: Array.from({ length: 20 }, (_, i) => ({ id: String(i), label: `Обращение ${i}`, href: `/requests?request=${i}`, state: "in_work", overdue: i === 0 })) }], profile: "p", analytics: false }));
 vi.mock("../lib/dashboard", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/dashboard")>(),
-  useDashboardIdentity: () => ({ identity: { me: { profile: { id: harness.profile }, person: { id: harness.profile, is_test: false }, session: { started_at: "2026-12-06T00:00:00Z", total_limit_seconds: 43200, idle_limit_seconds: 7200 } } }, key: harness.profile }),
+  useDashboardIdentity: () => ({ identity: { me: { profile: { id: harness.profile }, person: { id: harness.profile, is_test: false }, session: { started_at: "2026-12-06T00:00:00Z", total_limit_seconds: 43200, idle_limit_seconds: 1800 } } }, key: harness.profile }),
   useDashboardResource: vi.fn((path: string) => path === "/v1/dashboard"
     ? { data: { widgets: harness.widgets, analytics: harness.analytics, registration_analytics: true, assistant: { state: "disabled" } }, loading: false }
     : { loading: true }),
@@ -118,7 +118,6 @@ describe("HomePage", () => {
     const paths = requests.mock.calls.map(([path]) => path);
     expect(new Set(paths.filter(path => path?.includes("?period=")))).toEqual(new Set([
       "/v1/dashboard/analytics?period=week",
-      "/v1/dashboard/application-analytics?period=week",
       "/v1/dashboard/tasks-analytics?period=week",
       "/v1/dashboard/quality-analytics?period=week",
       "/v1/dashboard/incidents-analytics?period=week",

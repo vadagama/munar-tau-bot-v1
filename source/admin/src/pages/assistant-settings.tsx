@@ -8,7 +8,6 @@ import { Alert, Space, Tag, Typography } from "../display-ui";
 // его паролем и не предлагают сгенерировать пароль (Chrome PM,
 // autocomplete="new-password" на Input.Password вызывал подсказку).
 
-import "./assistant-settings.css";
 import { EyeOff, Eye } from "lucide-react";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
@@ -366,10 +365,10 @@ function AssistantSettingsPage() {
         Токены по дням (05:00→05:00 Алматы) и месяцам, свежие периоды первыми.
         Свой расход видит каждый сотрудник в панели ассистента; здесь — все сотрудники.
       </Typography.Paragraph>
-      <div className="assistant-usage-filters">
+      <Space wrap style={{ marginBottom: 12 }}>
         <Select
           aria-label="Сотрудник"
-          className="assistant-usage-filters__employee"
+          style={{ minWidth: 260 }}
           placeholder="Выберите сотрудника"
           allowClear
           value={usageProfileId}
@@ -390,7 +389,7 @@ function AssistantSettingsPage() {
             { label: "По месяцам", value: "month" },
           ]}
         />
-      </div>
+      </Space>
       {usageError && <Alert type="error" message={usageError} showIcon style={{ marginBottom: 12 }} />}
       {usageProfileId === undefined ? (
         <Typography.Text type="secondary">Выберите сотрудника, чтобы увидеть его расход.</Typography.Text>

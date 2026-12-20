@@ -13,6 +13,7 @@ import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict"
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
 import { JobSchedule } from "./job-schedule";
+import { DocumentRuleFields } from "./document-rule-fields";
 import { useEffect, useRef, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Collapse } from "../interactive-ui";
@@ -367,6 +368,7 @@ export function JobTemplates(
                     </>
                   )}
                 </Form.List>
+                <DocumentRuleFields people={people} />
                 <Form.Item name="active" valuePropName="checked">
                   <Checkbox>Доступен для новых заданий</Checkbox>
                 </Form.Item>

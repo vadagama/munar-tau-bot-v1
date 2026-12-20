@@ -22,12 +22,8 @@ export interface PublicationDeliveryFile {
   url: string;
 }
 
-export function isPublicationImage(mime: string) {
-  return mime.toLowerCase().startsWith("image/");
-}
-
-async function publicationFiles(exec: DbExecutor, publicationId: string, financialVersionId?: string, fileId?: string) {
-  const rows = await exec.query<FileSource>(
+function publicationFiles(exec: DbExecutor, publicationId: string, financialVersionId?: string, fileId?: string) {
+  return exec.query<FileSource>(
     `with selected as (
       select attachment_id, 'publication' as source from publication_attachment
       where publication_id=$1 and $2::uuid is null
@@ -49,7 +45,6 @@ async function publicationFiles(exec: DbExecutor, publicationId: string, financi
     order by a.id,s.source`,
     [publicationId, financialVersionId ?? null, fileId ?? null],
   );
-  return rows.filter(file => !isPublicationImage(file.mime));
 }
 
 /** Each attachment has an independent lease and retries without resending the text. */

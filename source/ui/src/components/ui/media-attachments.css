@@ -50,7 +50,6 @@
   background:var(--muted);
   color:var(--muted-foreground);
 }
-.media-file-thumbnail:only-child { aspect-ratio:1; border-radius:inherit; }
 .media-file-thumbnail img { width:100%; height:100%; object-fit:cover; }
 .media-file-name {
   display:block;
@@ -90,55 +89,3 @@
 .media-file-preview audio { width:100%; }
 
 .media-file-tile:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
-
-html:has(.media-viewer[open]) { overflow:hidden; }
-.media-viewer[open] {
-  position:fixed;
-  inset:0;
-  margin:0;
-  width:100%;
-  height:100dvh;
-  max-width:none;
-  max-height:none;
-  border:0;
-  padding:max(env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto auto;
-  grid-template-rows:auto minmax(0,1fr) auto;
-  overflow:hidden;
-  overscroll-behavior:contain;
-  background:#101716;
-  color:white;
-}
-.media-viewer .media-file-preview-header { display:contents; }
-.media-viewer[open] [data-slot=button] {
-  width:44px;
-  height:44px;
-  color:white;
-  background:transparent;
-  border:0;
-  box-shadow:none;
-}
-.media-viewer[open] [data-slot=button]:hover { background:#ffffff24; }
-.media-viewer[open] [data-slot=button]:focus-visible { outline:2px solid white; outline-offset:-3px; }
-.media-viewer .media-file-preview-header button { grid-area:1 / 3; margin:6px 8px 6px 0; }
-.media-viewer > .actions { grid-area:1 / 2; align-self:center; }
-.media-viewer .media-viewer-open { grid-area:1 / 2; align-self:center; }
-.media-viewer > :is(img, video, iframe, audio, p) {
-  grid-area:2 / 1 / 3 / -1;
-  place-self:center;
-  width:100%;
-  min-height:0;
-  text-align:center;
-}
-.media-viewer > :is(img, video, iframe) { height:100%; object-fit:contain; border:0; }
-.media-viewer [data-slot=button] svg { width:20px; height:20px; }
-.media-viewer-controls {
-  grid-area:3 / 1 / 4 / -1;
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  gap:12px;
-  padding:6px;
-  font-variant-numeric:tabular-nums;
-}

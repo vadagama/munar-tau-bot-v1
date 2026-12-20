@@ -1,4 +1,3 @@
-import { RequestTaskReview } from "./request-task-review";
 import { requestStateText } from "../../../core/src/locales/requests";
 import { taskStateText } from "../../../core/src/locales/tasks";
 import type { RelatedTask } from "./open-tasks-notice";
@@ -168,9 +167,7 @@ function relatedTaskEntries(task: TimelineTask, requestId: string): Entry[] {
   });
 }
 
-export function RequestMilestones({ request, tasks, manage, onReviewSaved }: {
-  request: Row; tasks: TimelineTask[]; manage: boolean; onReviewSaved: () => Promise<void>;
-}) {
+export function RequestMilestones({ request, tasks, manage }: { request: Row; tasks: TimelineTask[]; manage: boolean }) {
   const creation = requestCreation(request);
   // Дата создания черновика предшествует регистрации и первому статусу.
   creation.at = request.created_at ?? creation.at;
@@ -180,20 +177,13 @@ export function RequestMilestones({ request, tasks, manage, onReviewSaved }: {
     ...requestEvents(request, manage, tasks),
     ...tasks.flatMap(task => relatedTaskEntries(task, String(request.id))),
   ].sort((a, b) => timestamp(a.at) - timestamp(b.at));
-  const ordered = [creation, ...entries].reverse();
-  const firstTask = ordered.find(item => !("status" in item) && !!item.taskReference);
+  const firstTask = entries.find(item => !("status" in item) && !!item.taskReference);
   return <section aria-label="Хронология обращения" className="task-milestones">
     <h4 className="mb-3 text-sm font-semibold">Хронология обращения</h4>
     <ol className="m-0 grid list-none gap-3 p-0">
-      {ordered.map(item => {
-        if ("status" in item) return <TimelineStatus key={item.key} item={item} />;
-        const task = item.kind === "report" && item.taskReference
-          ? tasks.find(task => task.id === item.taskReference?.id) : undefined;
-        const version = task?.reports?.at(-1)?.version;
-        const canReview = manage && task?.state === "on_review" && version != null && String(version) === item.version;
-        return <MilestoneCard key={item.key} item={item} anchor={item === firstTask ? "request-tasks" : undefined}
-          actions={canReview && <RequestTaskReview taskId={task.id} reportVersion={version} onSaved={onReviewSaved} />} />;
-      })}
+      {[creation, ...entries].map(item => "status" in item
+        ? <TimelineStatus key={item.key} item={item} />
+        : <MilestoneCard key={item.key} item={item} anchor={item === firstTask ? "request-tasks" : undefined} />)}
     </ol>
   </section>;
 }

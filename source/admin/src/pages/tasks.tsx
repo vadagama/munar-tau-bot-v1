@@ -1,4 +1,3 @@
-import { TaskReviewFields } from "./task-review-fields";
 import { formatDateTime } from "../lib/format-date";
 import { Alert, Space, Tag, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
@@ -8,6 +7,7 @@ import { DeadlineInput } from "../components/deadline-input";
 import { ProcessOverview, ProcessActions } from "../components/process-card";
 import { taskGuidance, processActionHint } from "../components/process-guidance";
 import { DetailSection } from "../components/detail-section";
+import { DocumentObligationSummary } from "./document-obligation-summary";
 import { ConfigurableTable } from "../components/configurable-table";
 import type { TableColumnsType } from "../interactive-ui";
 import { taskAssigneeOptions } from "./task-assignees";
@@ -58,7 +58,7 @@ interface Task extends Row {
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Ошибка запроса";
 const required = [{ required: true, message: "Заполните поле" }];
-// Колонки доски — состояния задания в порядке жизненного цикла (docs/request-lifecycle.md §5).
+// Колонки доски — состояния задания в порядке жизненного цикла.
 const BOARD_COLUMNS = Object.entries(TASK_STATE_TEXT).map(([value, label]) => ({
   value,
   label: label.ru,
@@ -605,6 +605,7 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               log={card.log ?? []} reports={reports}
               reviewActions={card.state === "on_review" ? taskActions : undefined} />
           </DetailSection>
+          {roles.some(r => r !== "tech_admin") && <DocumentObligationSummary kind="task" id={String(card.id)} actRequired={card.document_required === true} />}
           <TaskProblems task={card} onSaved={() => open(card.id, true)} />
           {linkedRequestId && !linkedRequest && <DetailSection title="Переписка">Загрузка переписки…</DetailSection>}
           {linkedRequest?.error && <DetailSection title="Переписка">
@@ -751,7 +752,62 @@ export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
               />
             </Form.Item>
           )}
-          <TaskReviewFields action={action} report={latestReport} accepted={card?.state === "accepted_admin"} />
+          {action === "approve" && (
+            <>
+              <Form.Item
+                name="result_checked"
+                valuePropName="checked"
+                rules={[{
+                  validator: (_, v) =>
+                    v
+                      ? Promise.resolve()
+                      : Promise.reject(new Error("Подтвердите проверку")),
+                }]}
+              >
+                <Checkbox>Результат и чек-лист проверены</Checkbox>
+              </Form.Item>
+              {((latestReport?.missing_evidence as string[]) ?? []).map((
+                id,
+                i,
+              ) => (
+                <div key={id}>
+                  <Form.Item
+                    name={["evidence_decisions", i, "requirement_id"]}
+                    initialValue={id}
+                    hidden
+                  >
+                    <Input />
+                  </Form.Item>
+                  <Form.Item
+                    name={["evidence_decisions", i, "reason"]}
+                    label={`Решение по отсутствующему доказательству: ${id}`}
+                    rules={required}
+                  >
+                    <Input.TextArea />
+                  </Form.Item>
+                </div>
+              ))}
+            </>
+          )}
+          {action === "return" && (
+            <>
+              <Form.Item
+                name="expected_result"
+                label="Ожидаемый результат исправления"
+                extra={card?.state === "accepted_admin" ? "Укажите также, как возврат повлияет на зависимые задания." : undefined}
+                rules={[...required, { whitespace: true, message: "Опишите ожидаемый результат исправления" }]}
+              >
+                <Input.TextArea />
+              </Form.Item>
+              <Form.Item
+                name="rework_due_at"
+                label="Срок исправления"
+                rules={required}
+              >
+                <DeadlineInput />
+              </Form.Item>
+            </>
+          )}
           {action === "replace_canceled" && (
             <>
               <Form.Item

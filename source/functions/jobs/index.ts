@@ -6,6 +6,7 @@ import { reconcileInitiativeSupport } from "../../core/src/domains/initiatives/r
 import { reconcileOpenPolls } from "../../core/src/domains/polls/reconcile.ts";
 import { closeDuePolls } from "../../core/src/domains/polls/jobs.ts";
 import { publishScheduled } from "../../core/src/domains/publications/jobs.ts";
+import { sweepDocumentObligations } from "../../core/src/domains/documents/jobs.ts";
 import { reopenFinancialObligations, sweepFinancialObligations } from "../../core/src/domains/publications/financial-jobs.ts";
 import { sweepEmergencies } from "../../core/src/domains/incidents/jobs.ts";
 import { fanoutBroadcasts } from "../../core/src/domains/incidents/broadcast.ts";
@@ -63,6 +64,7 @@ export async function telegramSendMessage(
   chatId: string,
   text: string,
   replyMarkup?: unknown,
+  editMessageId?: number,
 ): Promise<void> {
   const base: Record<string, unknown> = { chat_id: chatId, text };
   const attempts: Record<string, unknown>[] = [
@@ -73,6 +75,19 @@ export async function telegramSendMessage(
       ...(replyMarkup === undefined ? {} : { reply_markup: replyMarkup }),
     },
   ];
+  if (editMessageId !== undefined) {
+    const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...attempts[0], message_id: editMessageId }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (response.ok && result.ok === true) return;
+    if (response.status !== 400) throw telegramDeliveryError(response, result);
+    if (typeof result.description === "string" && /message is not modified/i.test(result.description)) return;
+    // Telegram окончательно отклонил правку. Та же запись отправляет подтверждение отдельно.
+  }
   // Отказ 400: без parse_mode, но с клавиатурой; затем совсем без клавиатуры.
   if (replyMarkup !== undefined) attempts.push({ ...base, reply_markup: replyMarkup });
   attempts.push({ ...base });
@@ -91,12 +106,16 @@ export async function telegramSendMessage(
     if (res.status !== 400) break;
   }
   if (!response.ok || result.ok !== true) {
-    const parameters = result.parameters as { retry_after?: number } | undefined;
-    throw Object.assign(new Error(`TELEGRAM_${response.status}`), {
-      retryAfter: parameters?.retry_after,
-      blocked: response.status === 403,
-    });
+    throw telegramDeliveryError(response, result);
   }
+}
+
+function telegramDeliveryError(response: Response, result: Record<string, unknown>) {
+  const parameters = result.parameters as { retry_after?: number } | undefined;
+  return Object.assign(new Error(`TELEGRAM_${response.status}`), {
+    retryAfter: parameters?.retry_after,
+    blocked: response.status === 403,
+  });
 }
 
 export const JOBS_SECRET_ENV = "X_JOBS_SECRET";
@@ -199,17 +218,14 @@ export async function handle(
       audit: new SqlAuditRepo(),
     };
     const send: TelegramSender = sender ??
-      ((chatId, text, bot: BotKind, replyMarkup?: unknown) =>
+      ((chatId, text, bot: BotKind, replyMarkup?: unknown, editMessageId?: number) =>
         telegramSendMessage(
           requireEnv(env, botTokenEnv(bot)),
-          chatId, text, replyMarkup,
+          chatId, text, replyMarkup, editMessageId,
         ));
+    const residentMiniAppBot = env("RESIDENT_TELEGRAM_LINKS_ENABLED") === "true"
+      ? env("TELEGRAM_BOT_USERNAME") : undefined;
     const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
-    const launchUrl = env("RESIDENT_TELEGRAM_LAUNCH_URL");
-    const miniAppUrl = launchUrl && (
-      /^https:\/\/t\.me\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/i.test(launchUrl) ||
-      launchUrl === "https://osi-resident.pages.dev"
-    ) ? launchUrl : undefined;
     try {
       if (url.searchParams.get("lane") === "access-applications") {
         const result = await actual.db.transaction(async guard => {
@@ -220,7 +236,7 @@ export async function handle(
           const deadline = Date.now() + 10000;
           const processed = await sweepGateReactions(actual, deadline - 5000) +
             await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, miniAppUrl, workerMiniAppOrigin);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppBot, workerMiniAppOrigin);
           return { status: "ok", processed, sent };
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
@@ -261,6 +277,7 @@ export async function handle(
           (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
           (await captureReportKpi(actual.db,backgroundDeadline)) +
           (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
+          (await sweepDocumentObligations(actual,backgroundDeadline)) +
           (await reopenFinancialObligations(actual,backgroundDeadline)) +
           (await sweepFinancialObligations(actual,backgroundDeadline)) +
           (await publishScheduled(actual,backgroundDeadline)) +
@@ -297,7 +314,7 @@ export async function handle(
             send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
           } : undefined,
           false,
-          miniAppUrl,
+          residentMiniAppBot,
           workerMiniAppOrigin,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {

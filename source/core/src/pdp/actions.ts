@@ -10,7 +10,7 @@ export type ActionKey =
   | "report.requests" | "report.tasks" | "report.incidents" | "report.payments" | "report.export" | "report.configure"
   | "initiative.attach" | "initiative.use" | "initiative.create" | "initiative.read" | "initiative.manage" | "initiative.support" | "initiative.comment" | "initiative.moderate"
   | "poll.use" | "poll.read" | "poll.manage" | "poll.answer" | "poll.results"
-  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage"
+  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage" | "document.obligations"
   | "staff.read" | "staff.edit"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
   | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
@@ -50,7 +50,13 @@ export type ActionKey =
   | "admin.assignment.create"
   | "admin.assignment.update"
   | "admin.session.list"
-  | "admin.session.revoke";
+  | "admin.session.revoke"
+  | "emulation.person.list"
+  | "emulation.person.create"
+  | "emulation.person.role.revoke"
+  | "emulation.session.start"
+  | "emulation.session.end"
+  | "emulation.simulate";
 
 export interface ActionSpec {
   /** AUTH-03: кабинет-only; после пилота — дополнительно TOTP (AQ-02). */
@@ -87,6 +93,7 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "poll.answer": { privileged: false },
   "poll.results": { privileged: false },
   "document.use": { privileged: false },
+  "document.obligations": { privileged: false },
   "document.read": { privileged: false },
   "document.prepare": { privileged: false },
   "document.review": { privileged: false },
@@ -157,6 +164,15 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "admin.session.list": { privileged: false, roles: ["chairman", "tech_admin"] },
   "admin.session.revoke": { privileged: false, roles: ["chairman", "tech_admin"], allowOwn: true },
 
+  // Эмуляция — только техадмин, только тестовые персоны (HLD 10.8).
+  "emulation.person.list": { privileged: false, roles: ["tech_admin"] },
+  "emulation.person.create": { privileged: false, roles: ["tech_admin"] },
+  // Снятие роли с тестовой персоны — управление пилотом эмуляции реальным
+  // техадмином (не эмулированной персоной); выдача ролей остаётся у председателя.
+  "emulation.person.role.revoke": { privileged: false, roles: ["tech_admin"] },
+  "emulation.session.start": { privileged: false, roles: ["tech_admin"] },
+  "emulation.session.end": { privileged: false, roles: ["tech_admin"] },
+  "emulation.simulate": { privileged: false, roles: ["tech_admin"] },
 };
 
 export function isActionKey(value: string): value is ActionKey {

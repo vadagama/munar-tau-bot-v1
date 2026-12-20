@@ -25,11 +25,12 @@ import {
   canAcceptTaskReport,
   canAskTaskClarification,
   TASK_SELECT,
-  publicTask,
   taskResource,
   type TaskRow,
 } from "./access.ts";
 import { nextTaskState } from "./fsm.ts";
+import { documentObligationSnapshot } from "../documents/snapshot.ts";
+import { applyTaskDocumentRules, documentRulesInput } from "../documents/rules.ts";
 import {
   type EvidenceRequirement,
   validateEvidenceAcceptance,
@@ -71,7 +72,7 @@ export function evidenceInput(value: unknown): EvidenceRequirement[] {
   return result;
 }
 async function validateAssignee(exec: DbExecutor, row: TaskRow, id: string) {
-  if (!row.request_id && !row.building_ids.length) invalid("Укажите область задания");
+  if (!row.building_ids.length) invalid("Укажите область задания");
   await requireTaskAssignee(exec, id, row.is_test);
 }
 export async function taskLog(
@@ -242,6 +243,8 @@ export async function createTaskInTransaction(
         templateVersion = Number(template.version);
       }
       const required = evidenceInput(definition.required_evidence);
+      const documentRules = documentRulesInput(definition.document_requirements);
+      const documentRequired = input.document_required === true || documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance");
       const assignee = input.assignee_person_id
         ? content(input.assignee_person_id)
         : null;
@@ -249,11 +252,14 @@ export async function createTaskInTransaction(
         invalid("Условия платных услуг подключаются в VS-6");
       }
       for (
-        const name of ["is_required", "access_required"]
+        const name of ["is_required", "access_required", "document_required"]
       ) {
         if (input[name] !== undefined && typeof input[name] !== "boolean") {
           invalid(`Некорректное ${name}`);
         }
+      }
+      if (documentRequired && input.is_required === false) {
+        invalid("Задание с обязательным актом входит в необходимый объём");
       }
       const dependencyId = input.depends_on_task_id
         ? content(input.depends_on_task_id)
@@ -276,8 +282,8 @@ export async function createTaskInTransaction(
         }
       }
       const [saved] = await exec.query<TaskRow>(
-        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version)
-      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13) returning *`,
+        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version,document_required)
+      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13,$14) returning *`,
         [
           request?.id ?? null,
           content(definition.title),
@@ -292,6 +298,7 @@ export async function createTaskInTransaction(
           work?.id ?? null,
           templateId,
           templateVersion,
+          documentRequired,
         ],
       );
       let row = {
@@ -311,6 +318,7 @@ export async function createTaskInTransaction(
           state: "awaiting_acceptance",
         };
       }
+      if (documentRules.length) row = await applyTaskDocumentRules(deps, exec, actor, row.id, documentRules, "Документальные требования утверждённой методички");
       await taskLog(
         deps,
         exec,
@@ -340,7 +348,7 @@ export async function getTask(
     const canManage = can(actor, "task.manage", taskResource(row)).allow;
     const { log, reports } = await readTaskActivity(exec, [id], canManage ? undefined : actor.person.id);
     return {
-      ...publicTask(row),
+      ...row,
       linked_request: linkedRequest,
       can_ask_clarification: !!request && await canAskTaskClarification(exec, actor, row, request),
       methodology: row.template_id
@@ -388,15 +396,12 @@ export async function listTasks(
   ];
   const staff = actor.assignments.length > 0;
   const chairman = actor.assignments.some((a) => a.role === "chairman");
-  const managesTerritory = actor.assignments.some(a => a.role === "administrator" || a.role === "deputy");
   const rows = await deps.db.query<TaskRow>(
     `${TASK_SELECT} where t.is_test=$1 and ($2::uuid is null or t.request_id=$2)
     and (not $7::boolean or t.assignee_person_id=$5)
     and ($3::boolean or r.building_id=any($4::uuid[]) or (cardinality(w.building_ids)>0 and w.building_ids <@ $4::uuid[])
-      or ($8::boolean and r.id is not null and r.building_id is null and r.state <> 'draft'
-        and r.complaint_route is distinct from 'chairman' and r.complaint_subject_person_id is distinct from $5)
       or (t.assignee_person_id=$5 and $6::boolean))
-    order by t.created_at desc,t.id limit $9`,
+    order by t.created_at desc,t.id limit $8`,
     [
       actor.person.isTest,
       input.request_id ?? null,
@@ -405,7 +410,6 @@ export async function listTasks(
       actor.person.id,
       staff,
       input.mine === "1",
-      managesTerritory,
       limit,
     ],
   );
@@ -424,7 +428,7 @@ export async function listTasks(
       }
     }
   }
-  return visible.map(row => ({ ...publicTask(row), linked_request: references.get(row.request_id ?? "") ?? null }));
+  return visible.map(row => ({ ...row, linked_request: references.get(row.request_id ?? "") ?? null }));
 }
 
 /** Мобильный список использует ту же PDP-область, что и «Мои задания». */
@@ -529,7 +533,7 @@ export async function transitionTask(
         );
         const updated = { ...row, version: row.version + 1 };
         await taskLog(deps, exec, actor, updated, action, row.state, reason);
-        return publicTask(updated);
+        return updated;
       }
       if (row.common_work_id && action === "return") {
         const pending = await exec.query(
@@ -565,6 +569,7 @@ export async function transitionTask(
           if (!canAcceptTaskReport(actor, row, report.created_by)) {
             throw new ApiError("FORBIDDEN", "Обратитесь к председателю ОСИ или к уполномоченному сотруднику, который не выполнял задание и не отправлял отчёт");
           }
+          const documentVersions = await documentObligationSnapshot(exec, null, [id], row.document_required ? [id] : []);
           if (input.result_checked !== true) {
             invalid("Подтвердите проверку результата и чек-листа");
           }
@@ -584,7 +589,7 @@ export async function transitionTask(
             normalized,
           );
           reviewMeta = {
-            document_versions: [],
+            document_versions: documentVersions,
             report_id: report.id,
             report_version: report.version,
             evidence_decisions: normalized,
@@ -661,6 +666,7 @@ export async function transitionTask(
           row.template_version === template.version
         ) invalid("Эта версия уже применена");
         const definition = jsonValue<Row>(template.blueprint);
+        const documentRules = documentRulesInput(definition.document_requirements);
         await exec.query(
           "update task set title=$2,instruction=$3,required_evidence=$4::text::jsonb,template_id=$5,template_version=$6 where id=$1",
           [
@@ -672,6 +678,8 @@ export async function transitionTask(
             template.version,
           ],
         );
+        if (documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance")) await exec.query("update task set document_required=true,is_required=true where id=$1", [id]);
+        await applyTaskDocumentRules(deps, exec, actor, id, documentRules, String(reason));
         reviewMeta = {
           previous_template_id: row.template_id ?? null,
           previous_template_version: row.template_version ?? null,
@@ -789,7 +797,7 @@ export async function transitionTask(
       if (row.common_work_id) {
         await syncCommonWork(deps, exec, actor, row.common_work_id);
       }
-      return publicTask(updated!);
+      return updated!;
     }, async () => {
       await requireTask(exec, actor, id, permission);
     })

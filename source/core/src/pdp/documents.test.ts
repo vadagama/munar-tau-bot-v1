@@ -19,6 +19,11 @@ const access = {
 const resource = (patch: Partial<typeof access> = {}): ResourceRef => ({ documentAccess: { ...access, ...patch } });
 
 describe("DOC-02/03: документ имеет собственную аудиторию и ограничения источника", () => {
+  it("очередь документальных обязанностей недоступна жителю и технической роли", () => {
+    expect(can(actor(), "document.obligations").allow).toBe(false);
+    expect(can(actor("tech_admin"), "document.obligations").allow).toBe(false);
+    expect(can(actor("executor"), "document.obligations").allow).toBe(true);
+  });
   it("подтверждённый житель читает опубликованный общий документ", () => {
     expect(can(actor(), "document.read", resource()).allow).toBe(true);
     expect(can(actor(), "document.read", resource({ published: false })).allow).toBe(false);

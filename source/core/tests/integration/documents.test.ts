@@ -38,16 +38,6 @@ async function setup(db: DbClient, audience = "resident") {
 }
 
 describeWithDb("VS-8: документы и приватные файлы", getDb => {
-  it("присваивает разные номера параллельным созданиям и сохраняет номер при повторе", async () => {
-    const { db, deps, admin } = await setup(getDb());
-    const body = { title: "Отчёт", kind: "work_report", audience: "staff", document_date: "2020-01-01", building_ids: [] };
-    const [first, second] = await Promise.all(["number-1", "number-2"].map(key => createDocument(deps, admin, body, key)));
-    const [row] = await db.query<{ stamp: string }>("select to_char(created_at at time zone 'Asia/Almaty','YYDDMM') as stamp from document where id=$1", [first!.id]);
-    expect(first!.document_number).toMatch(new RegExp("^work-report-" + row!.stamp + "-[0-9]+$"));
-    expect(second!.document_number).not.toBe(first!.document_number);
-    expect((await createDocument(deps, admin, body, "number-1")).document_number).toBe(first!.document_number);
-  });
-
   it.each([["approve", "approved"], ["return", "returned"]])("председатель проверяет свою служебную версию: %s", async (action, state) => {
     const s = await setup(getDb(), "staff");
     const chair = { ...s.admin, assignments: s.admin.assignments.map(assignment => ({ ...assignment, role: "chairman" as const })) };

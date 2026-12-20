@@ -22,7 +22,7 @@ export const roleLabels: Record<string, Loc> = {
   owner: { ru: "Собственник", kk: "Меншік иесі" },
   tenant: { ru: "Арендатор", kk: "Жалға алушы" },
   resident: { ru: "Проживающий", kk: "Тұрғын" },
-  other: { ru: "Родственник", kk: "Туыс" },
+  other: { ru: "Пользователь", kk: "Пайдаланушы" },
 };
 export const stateLabels: Record<string, Loc> = {
   pending_review: { ru: "Ожидает проверки", kk: "Тексеруді күтуде" },
@@ -56,21 +56,6 @@ const buildingAddressOrder = new Intl.Collator("ru", { numeric: true, sensitivit
 
 export function compareBuildingAddresses(left: string, right: string): number {
   return buildingAddressOrder.compare(left, right);
-}
-
-/** REG-11: сравниваем части адреса по очереди, сохраняя исходные номера и идентификаторы. */
-export function sortAddressRows<T>(rows: readonly T[], ...fields: (keyof T)[]): T[] {
-  return [...rows].sort((a, b) => {
-    for (const field of fields) {
-      const left = a[field];
-      const right = b[field];
-      if (left === right || (left == null && right == null)) continue;
-      if (left == null || right == null) return left == null ? 1 : -1;
-      const order = compareBuildingAddresses(String(left), String(right));
-      if (order) return order;
-    }
-    return 0;
-  });
 }
 
 export function formatPremisesAddress(

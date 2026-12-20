@@ -1,4 +1,3 @@
-import { sortAddressRows } from "../../locales/registry.ts";
 import { lockAudience } from "./audience-lock.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import type { TemplateStore } from "../../templates/store.ts";
@@ -90,19 +89,19 @@ export async function listRegistry(
       return deps.db.query<Row>(
         `select b.* from building b where ${filter} order by b.code`,
         params,
-      ).then(rows => sortAddressRows(rows, "code"));
+      );
     case "premises":
       return deps.db.query<Row>(
         `select p.*,b.code as building_code,b.name as building_name from premises p join building b on b.id=p.building_id where ${filter} and p.is_test=$2 order by b.code,p.kind,p.number`,
         [...params, actor.person.isTest],
-      ).then(rows => sortAddressRows(rows, "building_code", "kind", "number"));
+      );
     case "connections":
       return deps.db.query<Row>(
         `select c.*,p.building_id,p.kind,p.number,n.full_name from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id join person n on n.id=c.person_id where ${filter} and n.is_test=$2 order by c.created_at desc`,
         [...params, actor.person.isTest],
       );
     case "persons": {
-      const rows = await deps.db.query<Row & { linked_premises: Row[] }>(
+      const rows = await deps.db.query<Row>(
         `select n.*,
           array(select distinct a.role::text from staff_assignment a where a.person_id=n.id and a.status='active' and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())) as staff_roles,
           (select pr.telegram_username from profile pr where pr.person_id=n.id and pr.archived_at is null order by pr.id desc limit 1) as telegram_username,
@@ -131,7 +130,6 @@ export async function listRegistry(
       const mayManage = can(actor, "registration.manage").allow;
       return rows.map((row) => ({
         ...row,
-        linked_premises: sortAddressRows(row.linked_premises, "building_code", "kind", "number"),
         can_manage: Boolean(
           mayManage && row.status === "active" && row.registration_id &&
             row.registration_state !== "withdrawn",
@@ -403,7 +401,7 @@ export async function mutateRegistry(
       await notifyPerson(
         exec,
         String(after.person_id),
-        templateNotice("notices.registry_service_mutate_registry_2", {after_revoked_reason: after.revoked_reason}),
+        templateNotice("notices.registry_service_mutate_registry_2", {after_revoked_reason: ""}),
         `${after.id}:revoked`,
       );
     await recordAudit(

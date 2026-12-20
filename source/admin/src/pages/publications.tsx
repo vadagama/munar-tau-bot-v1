@@ -1,4 +1,3 @@
-import { formatDateTime } from "../lib/format-date";
 import { loadAudienceBuildings, sortBuildingOptions, type AudienceBuilding } from "../lib/building-options";
 import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
 import { Alert, List, Space, Typography } from "../display-ui";
@@ -8,9 +7,6 @@ import { ProcessOverview, ProcessActions, ProcessHistory } from "../components/p
 import { publicationGuidance, processActionHint } from "../components/process-guidance";
 import { DetailSection } from "../components/detail-section";
 import { ConfigurableTable } from "../components/configurable-table";
-import { ListFilters, type FilterValues } from "../components/list-filters";
-import { PageSearch } from "../components/page-controls";
-import { Segmented } from "../interactive-ui";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
@@ -50,8 +46,6 @@ const states: Record<string, string> = {
   published: "Опубликована",
   archived: "В архиве",
 };
-const almatyDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Almaty" });
-
 export function PublicationsPage() {
   const { roles, identity } = useCabinetIdentity(),
     manager = roles.some((r) =>
@@ -71,24 +65,6 @@ export function PublicationsPage() {
     [busy, setBusy] = useState(false),
     [action, setAction] = useState<string | null>(null),
     [form] = Form.useForm();
-  const [view, setView] = useState<"active" | "archive">("active");
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<FilterValues>({ from: "", to: "" });
-  const invalidPeriod = !!filters.from && !!filters.to && filters.from > filters.to;
-  const visibleRows = rows.filter(row => {
-    if (invalidPeriod || (row.state === "archived") !== (view === "archive")) return false;
-    if (filters.state && row.state !== filters.state) return false;
-    if (filters.related && !(Array.isArray(row.building_ids) && row.building_ids.includes(filters.related))) return false;
-    if (filters.from || filters.to) {
-      const date = new Date(String(row.published_at));
-      if (!Number.isFinite(date.getTime())) return false;
-      const day = almatyDay.format(date);
-      if ((filters.from && day < filters.from) || (filters.to && day > filters.to)) return false;
-    }
-    return !query || [row.title, row.body, row.author_name, kinds[String(row.kind)]]
-      .some(value => typeof value === "string" && value.toLocaleLowerCase("ru").includes(query));
-  });
   const kind = Form.useWatch("kind", form), documentIds = Form.useWatch("document_version_ids", form) as string[] | undefined,
     key = useRef(crypto.randomUUID()),
     generation = useRef(0), cardGeneration = useRef(0), versionOffset = useRef(0), obligationOffset = useRef(0),
@@ -107,15 +83,8 @@ export function PublicationsPage() {
     const g = ++generation.current;
     setBusy(true);
     try {
-      type Page = { items: Row[]; next_offset?: number | null };
-      let page = await apiFetch<Page>("/v1/publications");
-      const collected = new Map<string, Row>();
-      while (g === generation.current) {
-        for (const row of page.items) collected.set(String(row.id), row);
-        if (page.next_offset == null) break;
-        page = await apiFetch<Page>("/v1/publications", { query: { offset: String(page.next_offset) } });
-      }
-      if (g === generation.current) setRows([...collected.values()]);
+      const r = await apiFetch<{ items: Row[] }>("/v1/publications");
+      if (g === generation.current) setRows(r.items);
     } catch (e) {
       if (g === generation.current) fail(e);
     } finally {
@@ -124,14 +93,9 @@ export function PublicationsPage() {
   }
   usePageRefresh(refresh, () => !busy && !action && !card);
   useEffect(() => {
-    let current = true;
-    setCard(null); setAction(null); setBuildings([]);
-    void loadAudienceBuildings().then(data => {
-      if (current) setBuildings(data.items ?? []);
-    }).catch(e => { if (current) fail(e); });
+    setCard(null); setAction(null);
     void refresh();
     return () => {
-      current = false;
       generation.current++;
       cardGeneration.current++;
     };
@@ -246,9 +210,6 @@ export function PublicationsPage() {
       const values = financialPublicationValues(await form.validateFields());
       delete values.replace_unavailable_documents;
       if ((action === "create" || action === "edit") && values.kind !== "financial_report") {
-        if (values.kind === "outage") {
-          values.service = (action === "edit" ? card?.service : null) ?? values.title;
-        }
         const selectedDocuments = values.document_version_ids as string[] | undefined;
         values.requires_document = requiresDocument || !!selectedDocuments?.length;
       }
@@ -315,17 +276,6 @@ export function PublicationsPage() {
   }
   return (
     <PageLayout title="Публикации"
-      extra={<Segmented aria-label="Список публикаций" value={view}
-        options={[{ value: "active", label: "Активные" }, { value: "archive", label: "Архив" }]}
-        onChange={next => { setView(next); setFilters(previous => ({ ...previous, state: undefined })); }} />}
-      filters={<ListFilters values={filters} onChange={setFilters}
-        search={<PageSearch aria-label="Поиск публикаций" placeholder="Название, текст, вид или автор" value={search}
-          onChange={event => setSearch(event.target.value)} allowClear onSearch={value => setQuery(value.trim().toLocaleLowerCase("ru"))} />}
-        relatedLabel="Фильтр по зданию" relatedOptions={buildingOptions}
-        stateLabel="Состояние публикации" stateOptions={Object.entries(states)
-          .filter(([state]) => (state === "archived") === (view === "archive"))
-          .map(([value, label]) => ({ value, label }))}
-        dateCaption="Дата публикации" dateLabels={["Дата публикации с", "Дата публикации по"]} />}
       actions={manager ? (<Space wrap>
         {manager && (
           <Button type="primary" onClick={() => void begin("create")}>
@@ -336,18 +286,13 @@ export function PublicationsPage() {
 
       {error && !card && !action && <Alert type="error" message={error} showIcon />}
 
-      <ConfigurableTable storageKey="columns.publications" settingsPlacement="page" onMobileRowClick={r => void open(String(r.id))}
+      <ConfigurableTable onMobileRowClick={r => void open(String(r.id))}
         rowKey="id"
-        dataSource={visibleRows}
-        mobileRender={r => <div className="mobile-summary"><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button><div>{kinds[String(r.kind)]} · {states[String(r.state)]}</div>
-          <div>Дата публикации: {formatDateTime(r.published_at)}</div>
-          <div>Автор публикации: {String(r.author_name || "—")}</div>
-        </div>}
+        dataSource={rows}
+        mobileRender={r => <div className="mobile-summary"><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button><div>{kinds[String(r.kind)]} · {states[String(r.state)]}</div></div>}
         loading={busy}
         scroll={{ x: 650 }}
-        locale={{ emptyText: invalidPeriod ? "Дата начала периода позже даты окончания"
-          : query || filters.state || filters.related || filters.from || filters.to ? "По заданным фильтрам публикаций нет"
-          : view === "archive" ? "Архивных публикаций нет" : "Публикаций нет" }}
+        locale={{ emptyText: "Публикаций нет" }}
         columns={[{ title: "Название", dataIndex: "title", render: (title, r) => <Button type="link" onClick={() => void open(String(r.id))}>{String(title)}</Button> }, {
           title: "Вид",
           dataIndex: "kind",
@@ -356,10 +301,6 @@ export function PublicationsPage() {
           title: "Состояние",
           dataIndex: "state",
           render: (s) => states[String(s)],
-        }, {
-          title: "Дата публикации", dataIndex: "published_at", render: formatDateTime,
-        }, {
-          title: "Автор публикации", dataIndex: "author_name", render: name => String(name || "—"),
         }]}
       />
       <CardDrawer
@@ -536,6 +477,9 @@ export function PublicationsPage() {
               {kind === "financial_report" && moreVersions && <Button onClick={() => void loadMoreVersions()}>Ещё версии документов</Button>}
               {kind === "outage" && (
                 <>
+                  <Form.Item name="service" label="Услуга" rules={required}>
+                    <Input />
+                  </Form.Item>
                   <Form.Item
                     name="responsible_person_id"
                     label="Ответственный"

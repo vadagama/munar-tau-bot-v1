@@ -7,7 +7,6 @@ import { idempotent } from "../requests/service.ts";
 import { enqueueNoticeBatch, recipientActor } from "../notifications/service.ts";
 import { canHandleGateApplication } from "./gate-access.ts";
 import { requireGatePremises } from "./gate-drafts.ts";
-import { getApplicationKindSettings } from "./fixed-kind-settings.ts";
 import { gateResponseDeadline } from "./gate-timing.ts";
 import { loadVariant, validateVariantObjects, variantField } from "./application-variants.ts";
 import { allocateApplicationNumber } from "./app-number.ts";
@@ -54,17 +53,12 @@ export async function submitGateDraft(
 
       const [clock] = await exec.query<{ at: Date | string }>("select clock_timestamp() as at");
       const registeredAt = new Date(clock!.at);
-      const premises = draft.premises_id ? await requireGatePremises(exec, actor, draft.premises_id, registeredAt) : null;
-      const buildingId = premises?.building_id ?? null;
+      const premises = await requireGatePremises(exec, actor, draft.premises_id, registeredAt);
       const arrival = draft.expected_arrival_at === null ? null : new Date(draft.expected_arrival_at);
       if (arrival && arrival < registeredAt) throw new ApiError("VALIDATION_FAILED", "Время ожидаемого приезда уже прошло");
       const variant = await loadVariant(exec, actor, draft.variant_id, "gate_opening", true);
-      if (variant) {
-        if (!draft.premises_id || !buildingId) throw new ApiError("VALIDATION_FAILED", "Выберите помещение");
-        validateVariantObjects(variant, draft.premises_id, buildingId, draft.barrier_id);
-      }
-      const settings = variant ? undefined : await getApplicationKindSettings(exec, "gate_opening");
-      const comment = variantField(draft.applicant_comment, variant?.comment_mode ?? "optional", "Комментарий");
+      if (variant) validateVariantObjects(variant, draft.premises_id!, premises.building_id, draft.barrier_id);
+      const comment = variant ? variantField(draft.applicant_comment, variant.comment_mode, "Комментарий") : null;
       const track = variant ? variantField(draft.track_url, variant.track_mode, "Ссылка на трек") : draft.track_url ?? null;
       let assignment: GateAssignment | undefined;
       if (variant) {
@@ -84,14 +78,14 @@ export async function submitGateDraft(
       if (!assignment) throw new ApiError("VALIDATION_FAILED", "Шлагбаум отключён или дежурные для заявки не настроены");
       for (const personId of [assignment.person_id, assignment.reserve_person_id]) {
         const staff = await recipientActor(exec, personId);
-        if (!canHandleGateApplication(staff, buildingId, actor.person.isTest, true)) {
+        if (!canHandleGateApplication(staff, premises.building_id, actor.person.isTest)) {
           throw new ApiError("VALIDATION_FAILED", "Проверьте полномочия дежурного и резервного сотрудника");
         }
       }
 
-      const duration = variant?.reaction_minutes ? variant.reaction_minutes * 60 : settings?.reaction_seconds;
+      const duration = variant?.reaction_minutes;
       const [rule] = duration != null
-        ? [{ id: null, params: { hours: duration / 3600, clock: "calendar", advance_minutes: variant?.advance_minutes ?? 0 } }]
+        ? [{ id: null, params: { hours: duration / 60, clock: "calendar", advance_minutes: variant?.advance_minutes ?? 0 } }]
         : await exec.query<{ id: string; params: unknown }>(
         `select v.id, v.params from time_rule_version v join time_rule r on r.id = v.rule_id
           where r.key = 'gate_response' order by v.version desc limit 1`,
@@ -110,15 +104,15 @@ export async function submitGateDraft(
         `update access_application set state='new',number=$2,building_id=$3,barrier_name=$4,
             assigned_person_id=$5,reserve_person_id=$6,rule_version_id=$7,submitted_at=$8,
             reaction_start_at=$9,reaction_due_at=$10,version=$11,
-            reserve_escalation=$12,applicant_comment=$13,track_url=$14,variant_name=$15,kind_name=$16 where id=$1`,
+            reserve_escalation=$12,applicant_comment=$13,track_url=$14,variant_name=$15 where id=$1`,
         [
-          id, number, buildingId, assignment.name, assignment.person_id,
+          id, number, premises.building_id, assignment.name, assignment.person_id,
           assignment.reserve_person_id, rule.id, receipt.submitted_at, receipt.reaction_start_at,
-          receipt.reaction_due_at, receipt.version, duration != null, comment, track, variant?.name ?? null, settings?.name ?? null,
+          receipt.reaction_due_at, receipt.version, duration != null, comment, track, variant?.name ?? null,
         ],
       );
       await recordAudit(deps, exec, actor, "access_application.submit", "access_application",
-        id, buildingId ? [buildingId] : [], { state: "draft" }, {
+        id, [premises.building_id], { state: "draft" }, {
           state: "new", version: receipt.version, assigned_person_id: assignment.person_id,
         });
       const notice = { accessApplicationId: id, type: "access_application", isTest: actor.person.isTest, vars: { number } } as const;

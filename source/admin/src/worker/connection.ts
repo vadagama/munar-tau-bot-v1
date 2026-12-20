@@ -1,9 +1,9 @@
-import type { WorkerConnection, WorkAction } from "../../../worker-prototype/connection";
-import { attachmentKind, type MediaItem } from "../../../worker-prototype/media-gallery";
+import type { WorkerConnection, WorkAction } from "../../../../prototypes/worker-prototype/connection";
+import { attachmentKind, type MediaItem } from "../../../../prototypes/worker-prototype/media-gallery";
 import {
   localStamp, readWorkerLocal, reportEvents, writeWorkerLocal, type Report, type Status, type Task, type Workspace,
-} from "../../../worker-prototype/model";
-import type { RequestDetails } from "../../../worker-prototype/task-request";
+} from "../../../../prototypes/worker-prototype/model";
+import type { RequestDetails } from "../../../../prototypes/worker-prototype/task-request";
 import { TASK_ACTION_TEXT } from "../../../core/src/locales/tasks";
 import { ApiClientError, apiFetch, type ApiRequest } from "../lib/api";
 import type { CabinetIdentity } from "../lib/identity";

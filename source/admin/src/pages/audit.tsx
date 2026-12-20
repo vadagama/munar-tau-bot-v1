@@ -1,6 +1,3 @@
-import { useCabinetIdentity } from "../lib/identity";
-import { staffActionLabels } from "../../../core/src/domains/audit/staff-actions";
-import { Button } from "../components/cabinet-button";
 import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Space, Tag, Typography, Alert } from "../display-ui";
 import { ListFilter } from "lucide-react";
@@ -8,7 +5,7 @@ import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DatePicker, Select, Switch } from "../forms-ui";
+import { DatePicker, Select } from "../forms-ui";
 import type { ColumnsType } from "../interactive-ui";
 
 import { ApiClientError, apiFetch } from "../lib/api";
@@ -22,10 +19,9 @@ const ENTITY_LABELS = new Map(Object.entries({
   emulation_session: "Эмуляция",
   person: "Персоны",
   profile: "Профили",
+  audit: "Чтение журнала",
+  access: "Отказы доступа",
   request: "Обращения",
-  access_application: "Заявки",
-  access_barrier: "Ограждения",
-  access_application_assignment: "Назначения по заявкам",
   request_category: "Категории обращений",
   task: "Задания",
   common_work: "Общие работы",
@@ -65,25 +61,6 @@ const ENTITY_LABELS = new Map(Object.entries({
 }));
 const ENTITY_TYPES = [...ENTITY_LABELS].map(([value, label]) => ({ value, label }));
 const entityLabel = (type: string) => ENTITY_LABELS.get(type) ?? "Другая сущность";
-const entityRoutes = new Map<string, [string, string]>([
-  ["request", ["/requests", "request"]],
-  ["task", ["/tasks", "task"]],
-  ["incident", ["/incidents", "incident"]],
-  ["registration", ["/registrations", "registration"]],
-  ["building", ["/registry/buildings", "entity"]],
-  ["premises", ["/registry/premises", "entity"]],
-  ["connection", ["/registry/connections", "entity"]],
-]);
-
-function relatedObjectLink(entry: AuditEntryJson) {
-  const route = entityRoutes.get(entry.entity_type);
-  if (!route || !entry.entity_id || /\.(delete|deleted)$/.test(entry.action)) return null;
-  const [path, key] = route;
-  const query = new URLSearchParams({ [key]: entry.entity_id });
-  if (key !== "registration") query.set("entity_page", "1");
-  return path + "?" + query;
-}
-
 type AuditActor = { id: string; full_name: string };
 const actorLabel = (entry: AuditEntryJson) => entry.actor_person_id === null
   ? "Система"
@@ -92,24 +69,19 @@ const actorLabel = (entry: AuditEntryJson) => entry.actor_person_id === null
 interface AuditFilter {
   entityType?: string;
   actorPersonId?: string;
-  range: [string, string] | null;
+  range: [number, number] | null;
 }
 
 function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("ru-RU", { timeZone: "Asia/Almaty" });
+  return new Date(iso).toLocaleString("ru-RU");
 }
 
 // Журнал действий (Task 7, AUD-02): фильтры entity/actor/период, курсорная
 // пагинация. Область записей фильтрует сервер (председатель — всё,
 // администратор — свои дома, техадмин — технические события).
 export function AuditPage() {
-  const { identity } = useCabinetIdentity();
-  const language = identity?.me.profile.language ?? "ru";
-  const actionLabel = (code: string) => staffActionLabels[code]?.[language] ??
-    (language === "kk" ? "Қызметкердің әрекеті" : "Действие сотрудника");
   const [filter, setFilter] = useState<AuditFilter>({ range: null });
   const [entries, setEntries] = useState<AuditEntryJson[]>([]);
-  const [grouped, setGrouped] = useState(false);
   const generation = useRef(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -128,11 +100,10 @@ export function AuditPage() {
   }, []);
 
   const query = useMemo(() => ({
-    view: "staff_activity",
     entity_type: filter.entityType,
     actor_person_id: filter.actorPersonId,
-    from: filter.range ? filter.range[0] + "T00:00:00+05:00" : undefined,
-    to: filter.range ? filter.range[1] + "T23:59:59.999999+05:00" : undefined,
+    from: filter.range?.[0] !== undefined ? new Date(filter.range[0]).toISOString() : undefined,
+    to: filter.range?.[1] !== undefined ? new Date(filter.range[1]).toISOString() : undefined,
     limit: String(PAGE_SIZE),
   }), [filter]);
 
@@ -175,25 +146,20 @@ export function AuditPage() {
       render: (value: string) => formatDateTime(value),
     },
     {
-      title: language === "kk" ? "Әрекет" : "Действие",
+      title: "Действие",
       dataIndex: "action",
       width: 220,
-      render: actionLabel,
-      sorter: (a, b) => actionLabel(a.action).localeCompare(actionLabel(b.action), language),
+      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
     },
     {
       title: "Сущность",
       key: "entity",
       width: 200,
       sorter: (a, b) => entityLabel(a.entity_type).localeCompare(entityLabel(b.entity_type), "ru"),
-      render: (_, record) => {
-        const href = relatedObjectLink(record);
-        const label = entityLabel(record.entity_type);
-        return href ? <Typography.Link href={href}>{label}</Typography.Link> : <Tag>{label}</Tag>;
-      },
+      render: (_, record) => <Tag>{entityLabel(record.entity_type)}</Tag>,
     },
     {
-      title: language === "kk" ? "Пайдаланушы" : "Пользователь",
+      title: "Сотрудник",
       dataIndex: "actor_person_id",
       width: 220,
       sorter: (a, b) => actorLabel(a).localeCompare(actorLabel(b), "ru"),
@@ -210,24 +176,6 @@ export function AuditPage() {
     },
   ];
 
-  const groups = new Map<string, AuditEntryJson[]>();
-  if (grouped) {
-    for (const entry of entries) {
-      const label = actionLabel(entry.action);
-      const rows = groups.get(label);
-      if (rows) rows.push(entry);
-      else groups.set(label, [entry]);
-    }
-  }
-  const renderTable = (rows: AuditEntryJson[]) => (<ConfigurableTable storageKey={grouped ? undefined : "columns.audit"} settingsPlacement="page"
-        rowKey="id"
-        size="small"
-        columns={columns}
-        dataSource={rows}
-        loading={loading}
-        onLoadMore={!grouped && nextCursor ? () => void load(nextCursor) : undefined}
-        loadMoreFailed={!!error}
-      />);
   return (
     <PageLayout title="Журнал действий" filters={<Space wrap>
         <Select prefix={<ListFilter aria-hidden />}
@@ -252,24 +200,32 @@ export function AuditPage() {
           onChange={(value) => changeFilter({ entityType: value })}
         />
         <DatePicker.RangePicker
+          showTime
           onChange={(value) =>
             changeFilter({
-              range: value === null ? null : [value[0].format("YYYY-MM-DD"), value[1].format("YYYY-MM-DD")],
+              range: value === null ? null : [value[0]!.valueOf(), value[1]!.valueOf()],
             })
           }
         />
-        <label className="flex min-h-[var(--filter-control-height)] items-center gap-2">
-          <Switch checked={grouped} onChange={setGrouped} />
-          {language === "kk" ? "Әрекеттер бойынша" : "По действиям"}
-        </label>
       </Space>}>
       {error !== null && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-      {grouped && entries.length > 0 ? <>
-        {[...groups].sort(([a], [b]) => a.localeCompare(b, language)).map(([label, rows]) =>
-          <section key={label}><h3>{label}</h3>{renderTable(rows)}</section>)}
-        {nextCursor && <Button disabled={loading} onClick={() => void load(nextCursor)}>Загрузить ещё</Button>}
-      </> : renderTable(entries)}
+      <ConfigurableTable storageKey="columns.audit" settingsPlacement="page"
+        rowKey="id"
+        size="small"
+        columns={columns}
+        dataSource={entries}
+        loading={loading}
+        onLoadMore={nextCursor ? () => void load(nextCursor) : undefined}
+        loadMoreFailed={!!error}
+        expandable={{
+          expandedRowRender: (record: AuditEntryJson) => (
+            <pre style={{ margin: 0, fontSize: 12, whiteSpace: "pre-wrap" }}>
+              {JSON.stringify({ before: record.before, after: record.after, meta: record.meta, scope_buildings: record.scope_buildings }, null, 2)}
+            </pre>
+          ),
+        }}
+      />
     </PageLayout>
   );
 }

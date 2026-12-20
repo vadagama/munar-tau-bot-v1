@@ -117,7 +117,7 @@ export async function documentResources(exec: DbExecutor, actor: Actor, rows: Do
   return Promise.all(rows.map(row => documentResource(exec, actor, row, undefined, data)));
 }
 export async function requireDocumentAccess(exec: DbExecutor, actor: Actor, id: string, action: DocumentAction, lock = false) {
-  const [row] = await exec.query<DocumentRow>(`select * from document where id=$1 and deleted_at is null${lock ? " for update" : ""}`, [id]);
+  const [row] = await exec.query<DocumentRow>(`select * from document where id=$1${lock ? " for update" : ""}`, [id]);
   if (!row) throw new ApiError(action === "document.read" ? "NOT_FOUND" : "FORBIDDEN");
   const resource = await documentResource(exec, actor, row);
   if (!can(actor, action, resource).allow) throw new ApiError(action === "document.read" ? "NOT_FOUND" : "FORBIDDEN");

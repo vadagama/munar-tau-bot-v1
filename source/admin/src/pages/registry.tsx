@@ -1,6 +1,6 @@
 import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import type { ConstructionPhase } from "../../../core/src/domains/registry/construction-phases";
-import { formatBuildingAddress, formatPremisesAddress, roleLabels } from "../../../core/src/locales/registry";
+import { formatBuildingAddress, formatPremisesAddress } from "../../../core/src/locales/registry";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { mapBuildings, resolveMapBuilding } from "./estate-map/buildings";
@@ -17,7 +17,7 @@ import { TelegramHandle } from "../components/telegram-handle";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal, Popconfirm } from "../interactive-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -33,7 +33,12 @@ const KINDS = [
   { value: "parking_slot", label: "Парковочное место" },
   { value: "storage", label: "Кладовка" },
 ];
-const ROLES = Object.entries(roleLabels).map(([value, labels]) => ({ value, label: labels.ru }));
+const ROLES = [
+  { value: "owner", label: "Собственник" },
+  { value: "tenant", label: "Арендатор" },
+  { value: "resident", label: "Проживающий" },
+  { value: "other", label: "Уполномоченный пользователь" },
+];
 const LABELS: Record<string, string> = {
   buildings: "Здания",
   premises: "Помещения",
@@ -408,10 +413,6 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
   }, [rows, entity, entityQuery]);
   const options = (data: Row[], label: (r: Row) => string) =>
     data.map((r) => ({ value: String(r.id), label: label(r) }));
-  const premisesOptions = useMemo(() => sortBuildingOptions(premises.map(r => ({
-    value: String(r.id),
-    label: formatPremisesAddress(r.building_name || r.building_code, r.kind, r.number),
-  }))), [premises]);
   const save = async () => {
     try {
       const values = await form.validateFields();
@@ -754,7 +755,11 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
                     <Select
                       showSearch
                       optionFilterProp="label"
-                      options={premisesOptions}
+                      options={options(
+                        premises,
+                        (r) =>
+                          formatPremisesAddress(r.building_name || r.building_code, r.kind, r.number),
+                      )}
                     />
                   </Form.Item>
                   {field("source")}
@@ -786,7 +791,11 @@ export function RegistryPage({ users, section = "premises" }: { users?: "residen
                   disabled={!!editing}
                   showSearch
                   optionFilterProp="label"
-                  options={premisesOptions}
+                  options={options(
+                    premises,
+                    (r) =>
+                      formatPremisesAddress(r.building_name || r.building_code, r.kind, r.number),
+                  )}
                 />
               </Form.Item>
               <Form.Item

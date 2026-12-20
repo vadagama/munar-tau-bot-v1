@@ -23,7 +23,7 @@ import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
-// Состояния инцидента — колонки доски (VS-7, docs/request-lifecycle.md §6).
+// Состояния инцидента — колонки доски (VS-7).
 const INCIDENT_STATES: Record<string, string> = {
   signal_check: "Проверка сигнала",
   confirmed: "Подтверждена",
@@ -523,13 +523,13 @@ function IncidentPanel() {
                       >
                         <Select
                           mode="multiple"
-                          options={sortBuildingOptions(premises.filter((p) =>
+                          options={premises.filter((p) =>
                             p.building_id ===
                               scopeValues?.[field.name]?.building_id
                           ).map((p) => ({
                             value: String(p.id),
                             label: `${p.kind}: ${p.number}`,
-                          })))}
+                          }))}
                         />
                       </Form.Item>
                       <Button

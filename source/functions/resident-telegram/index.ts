@@ -1,142 +1,142 @@
-import { type EnvSource, optionalEnv, requireEnv } from "../../core/src/config/env.ts";
-import type { DbExecutor } from "../../core/src/db/client.ts";
+import { readBody } from "../_shared/bounded-json.ts";
+import { verifyTelegramLaunch } from "../../core/src/auth/telegram-mini-app.ts";
+import { botTokenEnv } from "../../core/src/bot/bots.ts";
+import { actorForTelegram } from "../../core/src/bot/registration.ts";
+import { buildAuditInput } from "../../core/src/domains/audit/entry.ts";
+import { optionalEnv, requireEnv, type EnvSource } from "../../core/src/config/env.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
-import { buildActorForProfile } from "../../core/src/domains/admin/actor-service.ts";
-import { SESSION_IDLE_LIMIT_MS } from "../../core/src/pdp/actor.ts";
-import type { ApiDeps } from "../api/deps.ts";
+import { can } from "../../core/src/pdp/evaluate.ts";
+import { defaultDeps, type ApiDeps } from "../api/deps.ts";
 import { matchRoute } from "../api/handlers.ts";
-import { errorResponse, jsonResponse, preflightResponse, readJsonBody } from "../api/http.ts";
-import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } from "../api/index.ts";
-import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
-import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
-import type { ResidentIdentity } from "../api/resident-registration-auth.ts";
-import { digest, hex, verifyLaunch } from "./launch.ts";
+import { errorResponse, jsonResponse, preflightResponse } from "../api/http.ts";
+import { readMiniSession, revokeMiniSession, startMiniSession } from "./sessions.ts";
 
-const SHARED_ROUTES = new Set([
-  "GET /v1/resident/favorites",
-  "GET /v1/resident/favorites/:type/:source_id",
-  "PUT /v1/resident/favorites/:type/:source_id",
-  "DELETE /v1/resident/favorites/:type/:source_id",
+const sessionPath = "/v1/resident/telegram/session";
+const allowed = new Set([
+  "GET /v1/resident/requests",
+  "GET /v1/requests/:id",
   "POST /v1/requests",
-  "GET /v1/requests/context",
-  "GET /v1/requests/:id/visits",
-  "PATCH /v1/visits/:id",
-  "POST /v1/requests/:id/messages",
   "POST /v1/requests/:id/transitions",
-  "PATCH /v1/requests/:id",
-  "DELETE /v1/requests/:id/draft",
-  "POST /v1/requests/:id/rating",
-  "GET /v1/requests/:id/share-candidates",
-  "POST /v1/requests/:id/participants",
-  "DELETE /v1/requests/:id/participants/:person",
+  "GET /v1/resident/access-applications",
+  "GET /v1/resident/access-applications/context",
+  "GET /v1/resident/access-applications/:id",
+  "PATCH /v1/resident/access-applications/:id",
+  "POST /v1/resident/access-applications/drafts",
+  "POST /v1/resident/access-applications/:id/submit",
+  "POST /v1/resident/access-applications/:id/actions",
   "POST /v1/files/upload-url",
   "POST /v1/files/:id/retry",
   "POST /v1/files/:id/upload",
   "POST /v1/files/:id/complete",
   "GET /v1/files/:id/url",
-  "GET /v1/notifications/preferences",
-  "POST /v1/notifications/preferences",
+  "GET /v1/incidents",
+  "GET /v1/incidents/:id",
+  "GET /v1/incidents/:id/updates",
+  "GET /v1/publications",
+  "GET /v1/publications/:id",
+  "GET /v1/publications/:id/updates",
+  "GET /v1/polls",
+  "GET /v1/polls/:id",
+  "GET /v1/polls/:id/results",
+  "POST /v1/polls/:id/answer",
+  "PATCH /v1/polls/:id/answer",
 ]);
 
-interface LaunchSession {
-  id: string;
-  telegram_id: string;
-  started_at: string;
-  last_activity_at: string;
-  expires_at: string;
-  revoked_before: string | null;
+export function matchResidentRoute(method: string, path: string) {
+  const match = matchRoute(method, path);
+  return match?.route.evaluateAs === "effective" && allowed.has(`${method} ${match.route.path}`) ? match : null;
 }
 
-async function activeSession(exec: DbExecutor, tokenHash: string): Promise<LaunchSession> {
-  const [row] = await exec.query<LaunchSession>(
-    `select s.id,s.telegram_user_id::text as telegram_id,s.started_at,s.last_activity_at,
-            s.started_at + interval '12 hours' as expires_at, l.revoked_before
-       from resident_telegram_session s
-       left join resident_registration_limit l on l.telegram_user_id=s.telegram_user_id
-      where s.token_hash=$1 and s.revoked_at is null
-        and s.started_at > now() - interval '12 hours'
-        and s.last_activity_at >= now() - $2::double precision * interval '1 millisecond'
-        and (l.revoked_before is null or s.started_at > l.revoked_before)`,
-    [tokenHash, SESSION_IDLE_LIMIT_MS],
-  );
-  if (!row) throw new ApiError("SESSION_EXPIRED");
-  return row;
+function bearer(request: Request) {
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!token) throw new ApiError("UNAUTHENTICATED");
+  return token;
 }
 
-async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string) {
-  const [row] = await exec.query<{ id: string }>(
-    "select id from profile where telegram_user_id=$1 and archived_at is null and not is_test",
-    [telegramId],
-  );
-  if (!row) return null;
-  const profile = await deps.admin.getProfile(exec, row.id);
-  if (!profile || profile.archivedAt || profile.isTest || profile.telegramUserId !== telegramId) return null;
-  const actor = await buildActorForProfile(deps.admin, exec, profile, new Date());
-  if (actor.person.isTest || actor.person.status !== "active") throw new ApiError("FORBIDDEN");
-  return { ...actor, assignments: [] };
-}
-
-export async function handle(request: Request, env: EnvSource): Promise<Response> {
-  const origin = optionalEnv(env, "RESIDENT_WEB_ORIGIN") ?? "https://osi-resident.pages.dev";
+export async function handleResidentTelegram(
+  request: Request,
+  env: EnvSource,
+  getDeps: () => Promise<ApiDeps> = () => defaultDeps(env),
+  resolveActor = actorForTelegram,
+): Promise<Response> {
+  const origin = optionalEnv(env, "RESIDENT_TELEGRAM_ORIGIN") ?? "https://osi-resident.pages.dev";
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/(?:functions\/v1\/|v1\/)?resident-telegram(?=\/)/, "");
+  const method = request.method;
   try {
-    if (request.method === "OPTIONS") return preflightResponse(request, origin);
-    const url = new URL(request.url);
-    const path = normalizePath(url.pathname);
-    const launch = request.method === "POST" && path === "/v1/session";
-    const token = launch ? null : bearerToken(request);
-    if (token !== null && !/^[0-9a-f]{64}$/.test(token)) throw new ApiError("UNAUTHENTICATED");
-    const deps = await defaultDeps(env);
+    const suppliedOrigin = request.headers.get("origin");
+    if (suppliedOrigin !== null && suppliedOrigin !== origin) throw new ApiError("FORBIDDEN");
+    if (method === "OPTIONS") return preflightResponse(request, origin);
+    const isSession = path === sessionPath;
+    const route = isSession ? null : matchResidentRoute(method, path);
+    if (!route && !(isSession && ["GET", "POST", "DELETE"].includes(method))) throw new ApiError("NOT_FOUND");
 
-    if (launch) {
-      const { init_data } = await readJsonBody(request);
-      const identity = await verifyLaunch(init_data, requireEnv(env, "TELEGRAM_BOT_TOKEN"));
-      const newToken = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const [inserted] = await deps.db.query<{ id: string }>(
-        `insert into resident_telegram_session(telegram_user_id,launch_hash,token_hash)
-         values ($1,$2,$3) on conflict(launch_hash) do nothing returning id`,
-        [identity.telegramId, identity.launchHash, await digest(newToken)],
-      );
-      if (!inserted) throw new ApiError("SESSION_EXPIRED", "Откройте приложение заново в Telegram");
-      return jsonResponse(request, origin, 201, { token: newToken, route: identity.route });
+    if (isSession && method === "POST") {
+      const input = await readBody(request, 12 * 1024);
+      const launch = await verifyTelegramLaunch(input.init_data, requireEnv(env, botTokenEnv("resident")), new Date());
+      const secret = requireEnv(env, "RESIDENT_TELEGRAM_SESSION_SECRET");
+      if (!/^[a-f0-9]{64}$/.test(secret)) throw new ApiError("INTERNAL");
+      const deps = await getDeps();
+      const actor = await resolveActor(deps, launch.telegramId);
+      const profileId = actor?.person.status === "active" && actor.profile.isTest === actor.person.isTest ? actor.profile.id : null;
+      if (profileId) await deps.rateLimit?.(profileId);
+      const issued = await startMiniSession(deps.db, launch, profileId, secret, input.exchange_nonce);
+      return jsonResponse(request, origin, 200, {
+        token: issued.token, expires_at: issued.expiresAt, profile_state: profileId ? "ready" : "registration_required",
+        language: actor?.profile.language ?? null, start_param: launch.startParam, profile_id: profileId,
+      });
     }
 
-    const tokenHash = await digest(token!);
-    const session = await activeSession(deps.db, tokenHash);
-    if (request.method === "DELETE" && path === "/v1/session") {
-      await deps.db.query("update resident_telegram_session set revoked_at=now() where id=$1", [session.id]);
+    const token = bearer(request);
+    const deps = await getDeps();
+    if (isSession && method === "DELETE") {
+      await revokeMiniSession(deps.db, token);
       return jsonResponse(request, origin, 200, { ok: true });
     }
-
-    await deps.db.query("update resident_telegram_session set last_activity_at=now() where id=$1 and revoked_at is null", [session.id]);
-    const auth: ResidentIdentity = {
-      identify: (exec) => activeSession(exec, tokenHash),
-      resolveActor: (exec, identity) => residentActor(deps, exec, identity.telegram_id),
+    const session = await readMiniSession(deps.db, token, !isSession);
+    if (session.profile_id === null) {
+      if (!isSession) throw new ApiError("NO_PROFILE");
+      return jsonResponse(request, origin, 200, { profile_state: "registration_required" });
+    }
+    const current = await resolveActor(deps, session.telegram_user_id);
+    if (!current || current.profile.id !== session.profile_id || current.person.status !== "active" ||
+      current.profile.isTest !== current.person.isTest) {
+      await revokeMiniSession(deps.db, token);
+      throw new ApiError("SESSION_EXPIRED");
+    }
+    if (isSession) return jsonResponse(request, origin, 200, { profile_state: "ready" });
+    if (!route) throw new ApiError("NOT_FOUND");
+    await deps.rateLimit?.(current.profile.id);
+    const actor = { profile: current.profile, person: current.person, assignments: [], emulation: null };
+    const body = method === "GET" || route.route.path === "/v1/files/:id/upload"
+      ? {} : await readBody(request, 64 * 1024);
+    if (route.route.path === "/v1/requests/:id/transitions" &&
+      body.action !== "answer_clarification" && body.action !== "confirm_result" && body.action !== "return_result") {
+      throw new ApiError("FORBIDDEN");
+    }
+    const ctx = {
+      request, url, deps, actor, realActor: actor, params: route.params, body,
+      session: { id: session.id, profileId: session.profile_id, startedAt: session.started_at,
+        lastActivityAt: session.last_activity_at, lastActivityKind: "resident-telegram", revokedAt: null },
     };
-    if (path === RESIDENT_REGISTRATION && RESIDENT_REGISTRATION_METHODS.includes(request.method)) {
-      return await handleResidentRegistration(request, origin, deps, auth);
+    const resource = route.route.resource ? await route.route.resource(ctx) : {};
+    const decision = can(actor, route.route.action, resource);
+    if (!decision.allow) {
+      try {
+        await deps.audit.append(deps.db, buildAuditInput(actor, {
+          action: route.route.action, entityType: "access", reason: decision.reason,
+          meta: { method, path: route.route.path, channel: "resident-telegram" },
+        }));
+      } catch {
+        // Недоступный журнал не заменяет отказ в доступе ошибкой транспорта.
+      }
+      throw new ApiError("FORBIDDEN", decision.reason);
     }
-    if (request.method === "POST" && (path === INVITE_PREVIEW || path === INVITE_ACCEPT)) {
-      return await handleResidentInvite(request, origin, deps, auth, path === INVITE_PREVIEW);
-    }
-    const matched = matchRoute(request.method, path);
-    if (!matched || (
-      !/^\/v1\/resident\/(?:premises|requests|access-applications|notifications|community)(?:\/|$)/.test(matched.route.path) &&
-      !SHARED_ROUTES.has(`${matched.route.method} ${matched.route.path}`)
-    )) throw new ApiError("NOT_FOUND");
-    const actor = await residentActor(deps, deps.db, session.telegram_id);
-    if (!actor) throw new ApiError("NO_PROFILE");
-    await deps.rateLimit?.(actor.profile.id);
-    return await dispatchAuthenticatedRoute(request, url, deps, actor, {
-      id: session.id,
-      profileId: actor.profile.id,
-      startedAt: session.started_at,
-      lastActivityAt: session.last_activity_at,
-      lastActivityKind: "resident.telegram",
-      revokedAt: null,
-    }, matched, origin);
+    const result = await route.route.handler(ctx);
+    return jsonResponse(request, origin, result.status ?? 200, result.body);
   } catch (error) {
     return errorResponse(request, origin, error);
   }
 }
 
-if (import.meta.main) Deno.serve((request) => handle(request, (name) => Deno.env.get(name)));
+if (import.meta.main) Deno.serve(request => handleResidentTelegram(request, name => Deno.env.get(name)));

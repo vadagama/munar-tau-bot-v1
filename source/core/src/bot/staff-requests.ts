@@ -447,7 +447,6 @@ export async function staffRequestStep(
             "select p.id,p.number as name from premises p join connection c on c.premises_id=p.id where p.building_id=$1 and c.person_id=$2 and c.status='active' and p.status='active' order by p.number",
             [values.building_id, r.author_person_id],
           );
-        if (field === "premises") choices.sort((a, b) => compareBuildingAddresses(String(a.name), String(b.name)));
         state.choice_ids = choices.map((c) => c.id);
         state.choice_names=choices.map(c=>c.name);
         buttons = choices.map((

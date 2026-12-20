@@ -20,7 +20,7 @@ const duty: Actor = {
 it("только автор подтверждает результат и может ответить на уточнение", () => {
   const card = { state: "awaiting_confirmation", author_person_id: "person",
     assigned_person_id: "duty", building_id: "building" } as GateCard;
-  expect(applicationActions(actor, card)).toEqual(["message", "request_cancel", "confirm", "return"]);
+  expect(applicationActions(actor, card)).toEqual(["message", "cancel", "confirm", "return"]);
   expect(applicationActions(duty, card)).toEqual(["message"]);
   expect(applicationActions(actor, { ...card, state: "need_clarification" })).toContain("answer");
   expect(applicationActions(actor, { ...card, state: "closed" })).toEqual([]);
@@ -51,21 +51,6 @@ it("передача резервному выполняется один раз
   expect(JSON.parse(String(notice?.[1]?.[0]))).toMatchObject({ personId: "reserve", isTest: true, bot: "worker" });
 });
 
-it.each(["new", "in_work", "need_clarification", "awaiting_confirmation", "rework"])(
-  "председатель напрямую отменяет свои и чужие заявки в состоянии %s", state => {
-    const chairman: Actor = { ...actor, assignments: [{ ...duty.assignments[0]!, role: "chairman" }] };
-    for (const author of ["person", "resident"]) {
-      for (const requested of [false, true]) {
-        const card = { state, author_person_id: author, assigned_person_id: author,
-          cancellation_requested: requested, building_id: "building" } as GateCard;
-        const actions = applicationActions(chairman, card);
-        expect(actions.filter(action => action === "cancel")).toHaveLength(1);
-        expect(actions).not.toContain("request_cancel");
-      }
-    }
-  },
-);
-
 it("открытие шлагбаума завершает заявку без таймеров подтверждения", async () => {
   const card = { id: "gate", kind: "gate_opening", state: "in_work", version: 4, result_version: 0,
     number: "ЗА-1", author_person_id: "person", assigned_person_id: "duty", building_id: "building" };
@@ -93,3 +78,23 @@ it("назначенный дежурный может уточнить или �
   expect(applicationActions(duty, { ...card, kind: "entrance_pass" })).not.toContain("reject");
   expect(applicationActions(actor, card)).not.toContain("reject");
 });
+
+it.each(["new","in_work","rework","need_clarification","awaiting_confirmation"])(
+  "отмена автором из %s сразу завершает заявку, включая старую команду", async state => {
+    const card = { id: "app", kind: "cleaning", state, version: 4, result_version: 1,
+      author_person_id: "person", assigned_person_id: "duty", building_id: "building", cancellation_requested: true };
+    const query = vi.fn(async (sql: string, _params?: readonly unknown[]) =>
+      sql.includes("for update of a") ? [card] : []);
+    const exec = { query: query as DbClient["query"] };
+    const db: DbClient = { ...exec, transaction: cb => cb(exec), close: async () => {} };
+    expect(applicationActions(duty, card as GateCard)).not.toContain("cancel");
+    const action = state === "new" ? "cancel" : "request_cancel";
+    const result = await performApplicationAction({ db, audit: new MemoryAuditRepo() }, actor,
+      "app", action, 4, "", "cancel-key");
+    expect(result.state).toBe("canceled");
+    const args = (part: string) => query.mock.calls.find(([sql]) => sql.includes(part))?.[1];
+    expect(args("insert into access_application_message")?.slice(1, 4)).toEqual(["person", "cancel", "Заявка отменена инициатором"]);
+    expect(args("update access_application set state")).toEqual(["app", "canceled", null, false, 1]);
+    expect(applicationActions(actor, { ...card, ...result } as GateCard)).toEqual([]);
+  },
+);
