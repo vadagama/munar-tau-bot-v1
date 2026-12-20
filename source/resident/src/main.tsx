@@ -22,6 +22,7 @@ import { ResidentRegistration } from "./registration";
 import { ResidentIdentity } from "./shell";
 import { submitResidentRequest, type ResidentFileTransfer } from "./file-transfer";
 import { ResidentApplications } from "./access-applications";
+import { LinkedRequest } from "./linked-request";
 import "./styles.css";
 
 type Lang = "ru" | "kk";
@@ -30,10 +31,12 @@ interface Page { items: Item[]; next_cursor: string | null }
 const requestFavorites = "#requests/favorites";
 
 function isReturnRoute(route: string) {
-  return route === "#publications" || /^#(?:(?:requests|applications|publications)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(route);
+  return route === "#publications" || /^#(?:(?:requests|applications|publications|polls)|alerts\/(?:incident|outage)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/action)?$/i.test(route);
 }
 
 function Requests({ lang, route }: { lang: Lang; route: string }) {
+  const actionId = route.match(/^#requests\/([a-f0-9-]{36})\/action$/i)?.[1];
+  if (actionId) return <LinkedRequest key={actionId} lang={lang} id={actionId} onBack={() => { window.location.hash = "#requests"; }} />;
   const favoriteId = route.match(/^#requests\/favorites\/([a-f0-9-]{36})$/i)?.[1];
   if (!favoriteId) return <RequestWorkspace lang={lang} route={route} />;
   return <FavoriteForm key={favoriteId} lang={lang} type="request" id={favoriteId} back={requestFavorites}>

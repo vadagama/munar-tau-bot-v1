@@ -412,9 +412,14 @@ const communityPaths = new Set([
   "GET /v1/documents/:id",
   "GET /v1/polls/:id",
   "POST /v1/polls/:id/answer",
+  "PATCH /v1/polls/:id/answer",
   "GET /v1/polls/:id/results",
+  "GET /v1/polls",
   "GET /v1/initiatives/:id",
   "GET /v1/incidents/:id",
+  "GET /v1/incidents",
+  "GET /v1/incidents/:id/updates",
+  "GET /v1/publications/:id/updates",
 ]);
 
 const residentCommunityRoutes = [

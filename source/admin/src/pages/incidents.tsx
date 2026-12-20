@@ -23,7 +23,7 @@ import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
-// Состояния инцидента — колонки доски (VS-7, docs/request-lifecycle.md §6).
+// Состояния инцидента — колонки доски (VS-7).
 const INCIDENT_STATES: Record<string, string> = {
   signal_check: "Проверка сигнала",
   confirmed: "Подтверждена",
