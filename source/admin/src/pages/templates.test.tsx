@@ -46,6 +46,13 @@ const row = {
   active: null,
   overridden: false,
 };
+async function expandScenario(section: string, scenario = "Сообщения") {
+  const sectionButton = await screen.findByRole("button", { name: new RegExp("^" + section) });
+  fireEvent.click(sectionButton);
+  const panel = document.getElementById(sectionButton.getAttribute("aria-controls")!)!;
+  fireEvent.click(within(panel).getByRole("button", { name: new RegExp("^" + scenario) }));
+}
+
 it("настройка в строке поиска управляет колонками всех секций каталога", async () => {
   localStorage.removeItem("columns.template-catalog");
   vi.mocked(apiFetch).mockResolvedValue({ items: [
@@ -53,6 +60,10 @@ it("настройка в строке поиска управляет коло�
     { ...row, key: "help.start", title: "Начало работы", section: "help" },
   ] });
   render(<TemplatesPage />);
+  expect(await screen.findByRole("button", { name: /^Ошибки/ })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(row.title)).toBeNull();
+  await expandScenario("Ошибки");
+  await expandScenario("Справка");
   expect(await screen.findAllByRole("columnheader", { name: "Статус" })).toHaveLength(2);
   const toolbar = screen.getByRole("search", { name: "Фильтры страницы" });
   expect(screen.getAllByRole("button", { name: "Колонки" })).toHaveLength(1);
@@ -67,6 +78,7 @@ it("сохраняет пару языков с причиной и исходн
     path.endsWith("/versions") ? { items: [] } : { items: [row] }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(
     await screen.findByText("Техническая ошибка"),
   );
@@ -115,6 +127,7 @@ it("предпросмотр использует сервер, сброс со�
  }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(
     await screen.findByText("Техническая ошибка"),
   );
@@ -144,6 +157,7 @@ it("эмуляция разрешает чтение без записи; чуж
     path.endsWith("/versions") ? { items: [] } : { items: [row] }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(
     await screen.findByText("Техническая ошибка"),
   );
@@ -179,6 +193,7 @@ it("откат передаёт номер версии и обязательн�
  }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(
     await screen.findByText("Техническая ошибка"),
   );
@@ -216,6 +231,7 @@ it("вставляет переменную в выбранное место а�
  }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(
     await screen.findByText("Техническая ошибка"),
   );
@@ -268,6 +284,7 @@ it("показывает цельный шаг сценария, пример и
       : { items: [full] }
   );
   render(<TemplatesPage />);
+  await expandScenario("Обращения", "Новое обращение");
   fireEvent.click(await screen.findByText("Выбор помещения"));
   expect(screen.getByLabelText("Русский")).toHaveValue(full.default_ru);
   expect(screen.getByText("Полное сообщение")).toBeInTheDocument();
@@ -308,10 +325,23 @@ it("старое переопределение видно в целом тек�
     path.endsWith("/versions") ? { items: [] } : { items: [migrated] }
   );
   render(<TemplatesPage />);
+  await expandScenario("Ошибки");
   fireEvent.click(await screen.findByText("Техническая ошибка"));
   expect(screen.getByLabelText("Русский")).toHaveValue("Перенесённый текст");
   expect(screen.getByText("Сбросить к дефолту").closest("button")).not
     .toBeDisabled();
   expect(screen.getByText("Есть настройки предыдущего каталога"))
     .toBeInTheDocument();
+});
+
+it("поиск показывает совпадения сразу, очистка возвращает свёрнутый каталог", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [row] });
+  render(<TemplatesPage />);
+  await screen.findByRole("button", { name: /^Ошибки/ });
+  const search = screen.getByLabelText("Поиск шаблонов");
+  fireEvent.change(search, { target: { value: "техническая" } });
+  expect(await screen.findByRole("button", { name: row.title })).toBeVisible();
+  fireEvent.change(search, { target: { value: "" } });
+  expect(await screen.findByRole("button", { name: /^Ошибки/ })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: row.title })).toBeNull();
 });

@@ -308,7 +308,7 @@ export function TemplatesPage() {
     {
       key: "title",
       title: "Шаг / вариант сообщения",
-      render: (_, row) => <Button type="link" onClick={() => void open(row)}>{row.title}</Button>,
+      render: (_, row) => <Button type="link" className="template-title" onClick={() => void open(row)}>{row.title}</Button>,
     },
     {
       key: "status",
@@ -333,7 +333,7 @@ export function TemplatesPage() {
     `${i.scenario ?? ""} ${
       i.command ?? ""
     } ${i.title} ${i.key} ${i.description}`.toLowerCase().includes(
-      search.toLowerCase(),
+      search.trim().toLowerCase(),
     )
   );
   if (mobile && mobileSort) {
@@ -344,6 +344,30 @@ export function TemplatesPage() {
       return value(a).localeCompare(value(b), "ru", { numeric: true }) * (direction === "desc" ? -1 : 1);
     });
   }
+
+  const renderTemplates = (rows: Template[]) => (
+    <ConfigurableTable onMobileRowClick={row => void open(row)} mobileSortPlacement="none"
+      size="small"
+      mobileRender={(row) => (
+        <div className="template-mobile-row">
+          <Button type="link" className="template-mobile-title" onClick={() => void open(row)}>
+            {row.title}
+          </Button>
+          <div className="template-mobile-meta">
+            <Tag color={row.overridden ? "blue" : undefined}>
+              {row.overridden ? "Настроен" : "По умолчанию"}
+            </Tag>
+            {row.active && <Typography.Text type="secondary">
+              Изменён {formatDateTime(row.active.created_at)}
+            </Typography.Text>}
+          </div>
+        </div>
+      )}
+      rowKey="key"
+      dataSource={rows}
+      columns={catalog.columns}
+    />
+  );
 
   return (
     <PageLayout title="Шаблоны сообщений"
@@ -376,63 +400,33 @@ export function TemplatesPage() {
       <TableSettings placement="page">{catalog.settings}</TableSettings>
       {error && !selected && <Alert type="error" message={error} showIcon />}
 
-      <Collapse
-        className="template-sections"
-        defaultActiveKey={Object.keys(sections)}
-        items={Object.entries(sections).filter(([id]) =>
-          filtered.some((i) => i.section === id)
-        ).map(([id, label]) => ({
-          key: id,
-          label: `${label} (${
-            filtered.filter((i) => i.section === id).length
-          })`,
-          children: (
-            <Collapse
-              className="template-scenarios"
-              ghost={mobile}
-              defaultActiveKey={[
-                filtered.find((i) => i.section === id)?.scenario ?? "Сообщения",
-              ]}
-              items={[
-                ...new Set(
-                  filtered.filter((i) => i.section === id).map((i) =>
-                    i.scenario ?? "Сообщения"
-                  ),
-                ),
-              ].map((scenario) => ({
-                key: scenario,
-                label: scenario,
-                children: (
-                  <ConfigurableTable onMobileRowClick={row => void open(row)} mobileSortPlacement="none"
-                    size="small"
-                    mobileRender={(row) => (
-                      <div className="template-mobile-row">
-                        <Button type="link" className="template-mobile-title" onClick={() => void open(row)}>
-                          {row.title}
-                        </Button>
-                        <div className="template-mobile-meta">
-                          <Tag color={row.overridden ? "blue" : undefined}>
-                            {row.overridden ? "Настроен" : "По умолчанию"}
-                          </Tag>
-                          {row.active && <Typography.Text type="secondary">
-                            Изменён {formatDateTime(row.active.created_at)}
-                          </Typography.Text>}
-                        </div>
-                      </div>
-                    )}
-                    rowKey="key"
-                    dataSource={filtered.filter((i) =>
-                      i.section === id &&
-                      (i.scenario ?? "Сообщения") === scenario
-                    )}
-                    columns={catalog.columns}
-                  />
-                ),
-              }))}
-            />
-          ),
-        }))}
-      />
+      {search.trim() ? filtered.length > 0 && renderTemplates(filtered) : (
+        <Collapse
+          key={section ?? "all"}
+          className="template-sections"
+          defaultActiveKey={section}
+          items={Object.entries(sections).flatMap(([id, label]) => {
+            const rows = filtered.filter(row => row.section === id);
+            if (!rows.length) return [];
+            const scenarios = new Map<string, Template[]>();
+            for (const row of rows) {
+              const name = row.scenario ?? "Сообщения";
+              const group = scenarios.get(name);
+              if (group) group.push(row);
+              else scenarios.set(name, [row]);
+            }
+            return [{
+              key: id,
+              label: <>{label}<span className="template-count">{rows.length}</span></>,
+              children: <Collapse className="template-scenarios" items={Array.from(scenarios, ([name, group]) => ({
+                key: name,
+                label: <>{name}<span className="template-count">{group.length}</span></>,
+                children: renderTemplates(group),
+              }))} />,
+            }];
+          })}
+        />
+      )}
       {!filtered.length && !busy && (
         <Typography.Text>Шаблоны не найдены</Typography.Text>
       )}
