@@ -1,0 +1,17 @@
+.schedule-details { display: grid; gap: 24px; color: var(--foreground); }
+.schedule-summary { display: grid; gap: 8px; padding: clamp(16px, 3vw, 28px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent); color: var(--accent-foreground); }
+.schedule-summary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.schedule-summary__label { font-weight: 600; }
+.schedule-summary__hours { font-size: clamp(1.8rem, 5vw, 3rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.schedule-explanation { display: grid; gap: 12px; max-width: 68ch; line-height: 1.55; }
+.schedule-explanation h3 { font-size: 1.1rem; font-weight: 650; }
+.schedule-explanation :is(p,h3), .schedule-history p { margin: 0; }
+.schedule-explanation aside { background: var(--muted); border-inline-start: 3px solid var(--primary); border-radius: 4px; padding: 12px 16px; }
+.schedule-history { border-top: 1px solid var(--border); }
+.schedule-history summary { cursor: pointer; padding-block: 14px; font-weight: 600; }
+.schedule-history ul { margin: 0; padding: 0; list-style: none; }
+.schedule-history li { padding-block: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.deadline-steps { margin: 0; }
+.deadline-steps dt { font-weight: 600; }
+.deadline-steps dd { margin: 2px 0 14px; }
+.deadline-steps dd:last-child { margin-bottom: 0; }
