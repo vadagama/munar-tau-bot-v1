@@ -55,6 +55,7 @@ it("скрывает добавление документа-основания 
   expect(editor.getByText("Добавить документ-основание")).toBeInTheDocument();
   fireEvent.mouseDown(editor.getByLabelText("Вид"));
   fireEvent.click(await screen.findByText("Плановое отключение"));
+  expect(editor.queryByLabelText("Услуга")).not.toBeInTheDocument();
   expect(editor.queryByText("Добавить документ-основание")).not.toBeInTheDocument();
 });
 it("создаёт самостоятельный отчёт с фото и документом, повторяя загрузку без нового черновика", async () => {
@@ -84,6 +85,7 @@ it("создаёт самостоятельный отчёт с фото и до
   fireEvent.mouseDown(editor.getByLabelText("Вид"));
   fireEvent.click(await screen.findByText("Отчёт о работе"));
   fireEvent.click(editor.getByRole("button", { name: "Все" }));
+  expect(editor.queryByLabelText("Услуга")).not.toBeInTheDocument();
   expect(editor.queryByText("Добавить документ-основание")).toBeNull();
   expect(editor.queryByText("Принятая общая работа")).toBeNull();
   expect(editor.queryByLabelText("Название")).toBeNull();
