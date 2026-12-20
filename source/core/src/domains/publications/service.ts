@@ -416,15 +416,22 @@ export async function transitionPublication(
   );
 }
 export async function listPublications(deps: RegistryDeps, actor: Actor) {
+  return (await listPublicationPage(deps, actor, 0)).items;
+}
+
+export async function listPublicationPage(deps: RegistryDeps, actor: Actor, offset: number) {
+  if (!Number.isSafeInteger(offset) || offset < 0) invalid("Некорректная страница публикаций");
   const rows = await deps.db.query<Publication>(
     `select p.*, author.full_name as author_name from publication p
      join person author on author.id=p.created_by
-     where p.is_test=$1 and p.state<>'deleted' order by p.created_at desc limit 200`,
-    [actor.person.isTest],
+     where p.is_test=$1 and p.state<>'deleted' order by p.created_at desc, p.id desc limit 201 offset $2`,
+    [actor.person.isTest, offset],
   );
+  const next_offset = rows.length > 200 ? offset + 200 : null;
+  const page = rows.slice(0, 200);
   const items: Row[] = [];
-  const financialHeads = await publicFinancialHeads(deps.db, actor, rows.filter(r => r.kind === "financial_report").map(r => r.id));
-  for (const row of rows) {
+  const financialHeads = await publicFinancialHeads(deps.db, actor, page.filter(r => r.kind === "financial_report").map(r => r.id));
+  for (const row of page) {
     const financial = row.kind === "financial_report", head = financialHeads.find(h => h.publication_id === row.id);
     const scope = await publicationScope(deps.db, row.id),
       resource = {
@@ -460,7 +467,7 @@ export async function listPublications(deps: RegistryDeps, actor: Actor) {
       });
     }
   }
-  return items;
+  return { items, next_offset };
 }
 export async function getPublication(
   deps: RegistryDeps,
