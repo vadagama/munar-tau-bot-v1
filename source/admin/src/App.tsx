@@ -61,7 +61,7 @@ export default function App() {
     <>
       <Toaster position="top-center" />
       <BrowserRouter>
-        <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]}>
+        <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]} options={{ disableTelemetry: import.meta.env.MODE === "stand" }}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/work" element={

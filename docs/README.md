@@ -9,6 +9,8 @@
 
 ## Руководства
 
+- [Локальный тестовый стенд](guides/local-stand.md) — копирование Frankfurt в OrbStack, три localhost-кабинета, закрытые S3-бакеты, Telegram и перенос изменений.
+
 - [Как работает ОСИ: процессы в схемах](guides/process-guide.md) — обзор процессов простыми словами и в схемах.
 - [Матрица прав](guides/access-matrix.md) — модель доступа: роль, область домов, связь с помещением, аудитория данных.
 - [Настройка Telegram OIDC](guides/setup-telegram-oidc.md) — BotFather, провайдер `custom:telegram` в Supabase, привязка профиля и проверка входа (ADR-001).
@@ -46,6 +48,7 @@
 - [ADR-027. Кабинет сотрудника и сеанс Telegram Mini App](decisions/027-worker-mini-app-session.md)
 - [ADR-028. Главная кабинета — серверные очереди и аналитика](decisions/028-home-dashboard.md)
 - [ADR-029. Выдача ключа AI-провайдера только Worker](decisions/029-assistant-runtime-auth.md)
+- [ADR-030. Локальная копия Frankfurt для разработки](decisions/030-local-development-stand.md)
 
 ## Спецификации
 

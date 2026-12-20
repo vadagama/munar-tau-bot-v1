@@ -122,3 +122,30 @@ Deno.test("selecting R2 requires complete credentials", () => {
     "R2_SECRET_ACCESS_KEY",
   );
 });
+
+Deno.test("local S3 signs private paths at the loopback endpoint with local credentials", async () => {
+  const env = {
+    FILE_STORAGE_BACKEND: "local-s3",
+    LOCAL_S3_ENDPOINT: "http://127.0.0.1:55323",
+    AWS_ACCESS_KEY_ID: "local-key",
+    AWS_SECRET_ACCESS_KEY: "local-secret",
+  };
+  const storage = createFileStorage(envFromRecord(env))!;
+  const url = new URL(await storage.sign("internal", "doc/Файл #1.pdf", 300));
+  assertEquals(url.origin, env.LOCAL_S3_ENDPOINT);
+  assertEquals(
+    decodeURIComponent(url.pathname),
+    "/files-internal/doc/Файл #1.pdf",
+  );
+  assertStringIncludes(
+    url.searchParams.get("X-Amz-Credential")!,
+    "/us-east-1/s3/aws4_request",
+  );
+  assertThrows(
+    () =>
+      createFileStorage(
+        envFromRecord({ ...env, LOCAL_S3_ENDPOINT: "https://example.com" }),
+      ),
+    ConfigError,
+  );
+});

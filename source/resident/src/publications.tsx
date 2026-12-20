@@ -1,3 +1,4 @@
+import { isAllowedFileUrl } from "./file-url";
 import { Alert, AlertDescription, Button, Card, CardContent, LoadingPlaceholder, SavedMediaGallery } from "@munar/ui";
 import { ChevronRight, Clock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -32,7 +33,7 @@ const kinds: Record<string, [string, string]> = {
 function PublicationDetail({ card, kk }: { card: Publication; kk: boolean }) {
   const resolveUrl = useCallback(async (id: string) => {
     const { url } = await apiFetch<{ url: string }>(`${base}/${card.id}/files/${id}/url`);
-    if (new URL(url).protocol !== "https:") throw new Error("Invalid file URL");
+    if (!isAllowedFileUrl(url)) throw new Error("Invalid file URL");
     return url;
   }, [card.id]);
   const report = card.financial_versions?.find(version => version.id === card.financial_version_id);
