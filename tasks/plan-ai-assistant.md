@@ -55,10 +55,10 @@ UX-референс для задач UI — интерактивный прот
   **Verification:** `npm test -w core`; `deno task check && deno task lint && deno task test`; SQL — ревью. **Dependencies:** S0.1 (порядком, не блокирует код). **Files:** `db/migrations/<ts>_assistant_*.sql`, `db/rls.sql`, `core/src/domains/assistant/*`, `core/testing/*` + тесты. **Scope:** M
 
 - [ ] **Task S0.3: PDP-действия и эндпоинты**
-  **Description:** Действия PDP: `assistant.use` (включённым сотрудникам), `assistant.settings.read`/`assistant.settings.edit` (chairman/tech_admin, privileged, вне эмуляции), `assistant.usage.read` (свой расход; все — privileged). Эндпоинты functions/api по общему конвейеру: GET/PUT `/v1/assistant/settings` (PUT — причина + Idempotency-Key), GET `/v1/assistant/settings/me`, GET `/v1/assistant/usage`, POST `/v1/assistant/runtime-token` (`assistant.use` + enabled; аудит выдачи), POST `/v1/assistant/usage` (сервисный секрет `X_ASSISTANT_SECRET` по образцу `X_JOBS_SECRET`; идемпотентно по `operation_id`). Ключ провайдера никогда не отдаётся в кабинет — только маска.
+  **Description:** Действия PDP: `assistant.use` (включённым сотрудникам), `assistant.settings.read`/`assistant.settings.edit` (chairman/tech_admin, privileged, вне эмуляции), `assistant.usage.read` (свой расход; все — privileged). Эндпоинты functions/api по общему конвейеру: GET/PUT `/v1/assistant/settings` (PUT — причина + Idempotency-Key), GET `/v1/assistant/settings/me`, GET `/v1/assistant/usage`, POST `/v1/assistant/runtime-token` (подтверждение Worker по ADR-029 + `assistant.use` + enabled; аудит выдачи), POST `/v1/assistant/usage` (сервисный секрет `X_ASSISTANT_SECRET` по образцу `X_JOBS_SECRET`; идемпотентно по `operation_id`). Ключ провайдера никогда не отдаётся в кабинет — только маска.
   **Acceptance criteria:**
   - [ ] PUT settings: privileged, вне эмуляции, причина/Idempotency-Key обязательны; 403/409 по общим правилам
-  - [ ] runtime-token выдаёт ключ только enabled-профилю с `assistant.use` и пишет аудит-событие
+  - [ ] runtime-token выдаёт ключ только Worker после проверки отдельного секрета и JWT включённого профиля с `assistant.use`, выдача попадает в аудит
   - [ ] Повтор POST usage с тем же `operation_id` не удваивает расход
   - [ ] В ответах settings ключ представлен маской, не значением
   **Verification:** `deno task test`; `npm test -w core` (PDP). **Dependencies:** S0.2. **Files:** `core/src/pdp/actions.ts`, `functions/api/*`, `core/src/domains/assistant/*` + тесты. **Scope:** M

@@ -46,7 +46,7 @@ PR на согласование, мерж — только после одоб�
   privileged, вне эмуляции), `assistant.usage.read`
 - [x] GET/PUT `/v1/assistant/settings` (PUT — причина + Idempotency-Key)
 - [x] GET `/v1/assistant/settings/me`; GET `/v1/assistant/usage`
-- [x] POST `/v1/assistant/runtime-token` (assistant.use + enabled, аудит выдачи)
+- [x] POST `/v1/assistant/runtime-token` (отдельный секрет Worker по ADR-029, JWT сотрудника, `assistant.use` + enabled, аудит выдачи)
 - [x] POST `/v1/assistant/usage` (`X_ASSISTANT_SECRET`, идемпотентно по operation_id)
 - Зависимости: S0.2.
 - Приёмка: 403/409 по общим правилам; ключ в ответах — только маска; повтор

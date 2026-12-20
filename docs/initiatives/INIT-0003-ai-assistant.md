@@ -83,7 +83,7 @@ graph TD
 | GET/PUT | `/v1/assistant/settings` | Конфиг: единый токен провайдера, enabled и лимиты по сотрудникам | `assistant.settings.read/edit` (privileged, вне эмуляции, причина + Idempotency-Key) |
 | GET | `/v1/assistant/settings/me` | Своё состояние: включён, остаток лимита | `assistant.use` |
 | GET | `/v1/assistant/usage` | Расход токенов: свой / все (админ) | `assistant.usage.read` |
-| POST | `/v1/assistant/runtime-token` | Выдача расшифрованного ключа провайдера держателю валидного JWT, аудит выдачи | `assistant.use` + enabled |
+| POST | `/v1/assistant/runtime-token` | Выдача ключа провайдера только Worker с аудитом (ADR-029) | Отдельный секрет Worker и JWT сотрудника с `assistant.use` + enabled |
 | POST | `/v1/assistant/usage` | Учёт расхода за operationId (идемпотентно) | сервисный секрет Worker (`X_ASSISTANT_SECRET`, по образцу `X_JOBS_SECRET`) |
 
 Новые действия PDP: `assistant.use`, `assistant.settings.read/edit` (роли chairman/tech_admin), `assistant.usage.read`.
