@@ -23,7 +23,7 @@ export interface AssignmentRow {
 const WHOLE_OSI_ROLES: readonly StaffRole[] = ["chairman", "tech_admin"];
 
 export const SESSION_TOTAL_LIMIT_MS = 12 * 60 * 60 * 1000; // AUTH-06: 12 часов
-export const SESSION_IDLE_LIMIT_MS = 120 * 60 * 1000; // AUTH-06: 120 минут бездействия
+export const SESSION_IDLE_LIMIT_MS = 30 * 60 * 1000; // AUTH-06
 
 export function isAssignmentEffective(
   row: AssignmentRow,

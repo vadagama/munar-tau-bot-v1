@@ -248,7 +248,7 @@ Deno.test("meta/me председателя — роли, null-область (�
   assertEquals(body.assignments[0].role, "chairman");
   assertEquals(body.assignments[0].scope_building_ids, null);
   assertEquals(body.session.total_limit_seconds, 43200);
-  assertEquals(body.session.idle_limit_seconds, 7200);
+  assertEquals(body.session.idle_limit_seconds, 1800);
   assertEquals(body.emulation, null);
 });
 
@@ -270,11 +270,11 @@ Deno.test("meta/me сотрудника без назначений — 200, р�
 
 // ── Сеанс AUTH-06 ──────────────────────────────────────────────────────────
 
-Deno.test("пределы сеанса: бездействие более 120 минут — 401 SESSION_EXPIRED", async () => {
+Deno.test("пределы сеанса: бездействие более 30 минут — 401 SESSION_EXPIRED", async () => {
   const { deps, admin } = makeDeps();
   const chairman = makeTestActor("chairman", [], { personId: "p-chair" });
   seedIdentity(admin, { sub: "sub-chair", sessionId: "s-old", personId: "p-chair", profileId: "prof-chair", actor: chairman });
-  const stale = new Date(Date.now() - 121 * 60 * 1000).toISOString();
+  const stale = new Date(Date.now() - 31 * 60 * 1000).toISOString();
   admin.sessions.set("s-old", {
     id: "s-old",
     profileId: "prof-chair",
@@ -285,9 +285,10 @@ Deno.test("пределы сеанса: бездействие более 120 м
   });
   const jwt = await token({ sub: "sub-chair", sessionId: "s-old" });
 
-  const response = await call(deps, "/v1/meta/me", { token: jwt });
+  const response = await call(deps, "/v1/meta/session", { method: "POST", token: jwt });
   assertEquals(response.status, 401);
   assertEquals((await response.json()).error.code, "SESSION_EXPIRED");
+  assertEquals(admin.sessions.get("s-old")?.lastActivityAt, stale);
 });
 
 Deno.test("пределы сеанса: 12 часов от старта — 401 SESSION_EXPIRED даже при активности", async () => {
@@ -309,18 +310,26 @@ Deno.test("пределы сеанса: 12 часов от старта — 401 
   assertEquals((await response.json()).error.code, "SESSION_EXPIRED");
 });
 
-Deno.test("GET /v1/meta/* не продлевает активность, деловой вызов продлевает (М-2)", async () => {
+Deno.test("автообновление кабинета не продлевает сеанс, явное действие продлевает", async () => {
   const { deps, admin } = makeDeps();
   const chairman = makeTestActor("chairman", [], { personId: "p-chair" });
   seedIdentity(admin, { sub: "sub-chair", sessionId: "s-chair", personId: "p-chair", profileId: "prof-chair", actor: chairman });
   const jwt = await token({ sub: "sub-chair", sessionId: "s-chair" });
 
-  await call(deps, "/v1/meta/me", { token: jwt });
-  assertEquals(admin.sessions.get("s-chair")?.lastActivityKind, "start");
+  const recent = new Date(Date.now() - 25 * 60 * 1000).toISOString();
+  admin.sessions.get("s-chair")!.lastActivityAt = recent;
+  for (const path of ["/v1/meta/me", "/v1/meta/session", "/v1/staff", "/v1/audit"]) {
+    assertEquals((await call(deps, path, { token: jwt })).status, 200);
+    assertEquals(admin.sessions.get("s-chair")?.lastActivityAt, recent);
+  }
 
-  const auditResponse = await call(deps, "/v1/audit", { token: jwt });
-  assertEquals(auditResponse.status, 200);
-  assertEquals(admin.sessions.get("s-chair")?.lastActivityKind, "GET /v1/audit");
+  assertEquals((await call(deps, "/v1/meta/session", { method: "POST", token: jwt })).status, 200);
+  assertEquals(admin.sessions.get("s-chair")?.lastActivityKind, "interaction");
+  assertEquals(admin.sessions.get("s-chair")!.lastActivityAt > recent, true);
+  const expired = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  admin.sessions.get("s-chair")!.lastActivityAt = expired;
+  assertEquals((await call(deps, "/v1/staff", { token: jwt })).status, 401);
+  assertEquals(admin.sessions.get("s-chair")?.lastActivityAt, expired);
 });
 
 // ── Отзыв полномочий (ROL-04) ──────────────────────────────────────────────
