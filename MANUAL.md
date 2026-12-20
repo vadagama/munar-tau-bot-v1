@@ -102,6 +102,14 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 
 ## Проверки
 
+В CI сборки кабинетов проверяются в задаче Node и передаются как артефакт
+`pages-static`. При отправке в `main` сборка получает публичные переменные
+`VITE_*` из GitHub Actions Variables. При проверке PR параметры целевой
+среды не передаются. Supabase и Cloudflare Pages публикуются отдельными
+задачами. Секреты каждого провайдера доступны только шагам публикации
+этого провайдера. Cloudflare повторно проверяет полученный артефакт и
+загружает статику без повторной сборки.
+
 - Установка: `npm ci --prefix source`
 - Линт: `npm run lint` (из `source/`)
 - Типы: `npm run typecheck` (из `source/`)
@@ -111,6 +119,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Сборка кабинета: `npm run build -w admin`
 - Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
+- Тест сканера запускается из `source/` командой `sh tools/scripts/check-build-secrets.test.sh`. При совпадении сканер завершается с кодом 1, при ошибке чтения с кодом 2. В журнал попадает только общий статус без совпавших строк и имён файлов.
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
 - Playwright: не установлен (см. `docs/guides/agent-policy.md`); браузерные сценарии — jsdom
 
