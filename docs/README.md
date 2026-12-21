@@ -87,4 +87,5 @@
 - [INIT-0004. Munar Tau User AI Bot — оценка и концепция](initiatives/INIT-0004-munar-tau-user-ai-bot.md)
 - [INIT-0005. Инфраструктура продакшена: пилот Cloudflare → SmartCloud IaaS + S3](initiatives/INIT-0005-production-infrastructure-smartcloud.md)
 - [INIT-0006. Регистрация с уточнением помещения и новый сценарий обращения](initiatives/INIT-0006-registration-and-request-flow.md)
+- [INIT-0007. Набор скиллов «Управление сервисом»](initiatives/INIT-0007-service-management-skills.md)
 
