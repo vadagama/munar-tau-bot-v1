@@ -43,6 +43,20 @@ it("simulator никогда не отправляет наружу даже п�
   expect(await sendNotifications(h.deps, sender)).toBe(1);
   expect(sender).not.toHaveBeenCalled();
 });
+it.each([
+  ["MunarResidentBot", { miniAppProfileButton: "Открыть приложение" }, { text: "Открыть приложение", url: "https://t.me/MunarResidentBot?startapp=profile" }],
+  [undefined, { miniAppProfileButton: "Открыть приложение" }, { text: "Открыть анкету", callback_data: "/status" }],
+  ["MunarResidentBot", {}, { text: "Открыть анкету", callback_data: "/status" }],
+])("отправляет подходящую кнопку решения по анкете (бот %s, %j)", async (bot, eventRef, expected) => {
+  const h = harness("telegram", {
+    bot: "resident",
+    event_ref: eventRef,
+    reply_markup: { inline_keyboard: [[{ text: "Открыть анкету", callback_data: "/status" }]] },
+  });
+  const sender = vi.fn(() => Promise.resolve());
+  expect(await sendNotifications(h.deps, sender, undefined, undefined, undefined, false, undefined, undefined, bot)).toBe(1);
+  expect(sender).toHaveBeenCalledWith("123", "Тест", "resident", { inline_keyboard: [[expected]] });
+});
 it("ошибка транспорта не сохраняет URL с токеном бота", async () => {
   const h = harness();
   await sendNotifications(h.deps, () =>

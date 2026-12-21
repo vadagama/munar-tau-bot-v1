@@ -117,7 +117,12 @@ export async function sendNotifications(
     });
     if (!row) break;
     try {
-      const ref = jsonValue<NoticeOptions & { items?: DigestItem[]; day?: string; pollAnswerEdit?: PollAnswerEdit }>(row.event_ref ?? {});
+      const ref = jsonValue<NoticeOptions & {
+        items?: DigestItem[];
+        day?: string;
+        pollAnswerEdit?: PollAnswerEdit;
+        miniAppProfileButton?: string;
+      }>(row.event_ref ?? {});
       let actor: Awaited<ReturnType<typeof recipientActor>> = null;
       if (row.recipient_person_id) {
         actor = await recipientActor(
@@ -250,12 +255,12 @@ export async function sendNotifications(
             : null;
           const parts = notificationParts(cardNotice?.text ?? text);
           const originalMarkup = row.reply_markup ?? REMOVE_KEYBOARD;
-          const appMarkup = bot === "resident" && actor && residentMiniAppBot
+          const appMarkup = bot === "resident" && (actor || ref.miniAppProfileButton) && residentMiniAppBot
             ? residentMiniAppMarkup(residentMiniAppBot, originalMarkup, {
               request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
               requestAction: ref.miniAppRequestAction,
               application: ref.accessApplicationId, incident: ref.incidentId,
-              outage: ref.publicationId, poll: ref.pollId,
+              outage: ref.publicationId, poll: ref.pollId, profileButton: ref.miniAppProfileButton,
             })
             : originalMarkup;
           const markup = appMarkup === originalMarkup ? cardNotice?.markup ?? originalMarkup : appMarkup;

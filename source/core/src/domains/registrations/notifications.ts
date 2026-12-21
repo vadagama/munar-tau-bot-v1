@@ -50,10 +50,11 @@ export async function notifyTelegram(
   key: string,
   bot: BotKind = "resident",
   templates?: TemplateStore,
-  options?: { callbackMessageId?: number; templateButton?: { id: string; command: string } },
+  options?: { callbackMessageId?: number; templateButton?: { id: string; command: string; miniAppProfileButtonId?: string } },
 ): Promise<void> {
   if (!telegramId) return;
   let reply: BotReply = message as BotReply;
+  let miniAppProfileButton: string | undefined;
   if (
     message && typeof message === "object" && (("ru" in message && "kk" in message) || "template" in message)
   ) {
@@ -66,6 +67,9 @@ export async function notifyTelegram(
     const store = "template" in message ? templates ?? await loadTemplateStore(exec) : undefined;
     const body = renderNotice(loc, lang, store);
     const control = options?.templateButton;
+    if (bot === "resident" && control?.miniAppProfileButtonId && "template" in message) {
+      miniAppProfileButton = messageButton(store, lang, message.template, control.miniAppProfileButtonId);
+    }
     reply = control && "template" in message ? {
       text: body, buttons: [[btn(messageButton(store, lang, message.template, control.id), control.command)]],
     } : body;
@@ -88,7 +92,10 @@ export async function notifyTelegram(
         index === 0 ? key : `${key}:part:${index + 1}`,
         bot,
         partMarkup === undefined ? null : JSON.stringify(partMarkup),
-        JSON.stringify(edit ? { pollAnswerEdit: edit } : {}),
+        JSON.stringify({
+          pollAnswerEdit: edit ?? undefined,
+          miniAppProfileButton: partMarkup ? miniAppProfileButton : undefined,
+        }),
       ],
     );
   }

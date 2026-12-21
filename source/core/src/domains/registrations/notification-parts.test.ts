@@ -5,6 +5,26 @@ import {
   notifyTelegram,
 } from "./notifications.ts";
 import type { DbExecutor } from "../../db/client.ts";
+import { templateNotice } from "../../templates/notice.ts";
+
+it.each([
+  ["ru", "Открыть приложение", "Открыть анкету"],
+  ["kk", "Қолданбаны ашу", "Сауалнаманы ашу"],
+])("ставит переход в профиль и чатовый резерв для %s", async (language, appButton, chatButton) => {
+  const rows: (readonly unknown[])[] = [];
+  const exec: DbExecutor = {
+    async query<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+      if (sql.startsWith("select language")) return [{ language }] as T[];
+      if (sql.startsWith("insert into notification")) rows.push(params);
+      return [];
+    },
+  };
+  await notifyTelegram(exec, "123", templateNotice("notices.registrations_service_review_registration_3"), "decision:1",
+    "resident", undefined, { templateButton: { id: "open", command: "/status", miniAppProfileButtonId: "open_app" } });
+  expect(JSON.parse(String(rows[0]?.[4]))).toEqual({ inline_keyboard: [[{ text: chatButton, callback_data: "/status" }]] });
+  expect(JSON.parse(String(rows[0]?.[5]))).toEqual({ miniAppProfileButton: appButton });
+});
+
 describe("Доставка длинных инструкций", () => {
   it.each([
     "я".repeat(10000),

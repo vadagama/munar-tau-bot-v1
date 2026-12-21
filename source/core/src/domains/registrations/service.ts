@@ -680,7 +680,13 @@ export async function reviewRegistration(
       `${id}:${state}:${row.updated_at}`,
       "resident",
       deps.templates,
-      correction ? undefined : { templateButton: { id: "open", command: decision === "clarify" ? "/fix" : "/status" } },
+      correction ? undefined : {
+        templateButton: {
+          id: "open",
+          command: decision === "clarify" ? "/fix" : "/status",
+          miniAppProfileButtonId: decision === "clarify" ? undefined : "open_app",
+        },
+      },
     );
     await recordAudit(
       deps,
