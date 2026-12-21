@@ -5,10 +5,12 @@ import { buildActorForProfile } from "../../core/src/domains/admin/actor-service
 import { SESSION_IDLE_LIMIT_MS } from "../../core/src/pdp/actor.ts";
 import { isSessionActivityRoute } from "../../core/src/auth/session.ts";
 import type { ApiDeps } from "../api/deps.ts";
-import { matchRoute } from "../api/handlers.ts";
+import { matchRoute, type Route } from "../api/handlers.ts";
 import { errorResponse, jsonResponse, preflightResponse, readJsonBody } from "../api/http.ts";
 import { bearerToken, defaultDeps, dispatchAuthenticatedRoute, normalizePath } from "../api/index.ts";
 import { handleResidentInvite, INVITE_ACCEPT, INVITE_PREVIEW } from "../api/resident-invite.ts";
+import { RESIDENT_ACCESS_ROUTES } from "../api/resident-accesses.ts";
+import { RESIDENT_PREMISES_ROUTES } from "../api/resident-premises.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
 import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
 import { residentMiniAppInviteLink } from "../../core/src/bot/text.ts";
@@ -41,6 +43,15 @@ const SHARED_ROUTES = new Set([
   "GET /v1/notifications/preferences",
   "POST /v1/notifications/preferences",
 ]);
+
+function isResidentRoute(route: Route): boolean {
+  if (RESIDENT_PREMISES_ROUTES.includes(route) || RESIDENT_ACCESS_ROUTES.includes(route)) return true;
+
+  return route.evaluateAs === "effective" && (
+    /^\/v1\/resident\/(?:requests|access-applications|notifications|community)(?:\/|$)/.test(route.path) ||
+    SHARED_ROUTES.has(`${route.method} ${route.path}`)
+  );
+}
 
 async function residentActor(deps: ApiDeps, exec: DbExecutor, telegramId: string) {
   const [row] = await exec.query<{ id: string }>(
@@ -130,10 +141,7 @@ export async function handle(
       return await handleResidentInvite(request, origin, deps, auth, path === INVITE_PREVIEW);
     }
     const matched = matchRoute(request.method, path);
-    if (!matched || matched.route.evaluateAs !== "effective" || (
-      !/^\/v1\/resident\/(?:premises|requests|access-applications|notifications|community)(?:\/|$)/.test(matched.route.path) &&
-      !SHARED_ROUTES.has(`${matched.route.method} ${matched.route.path}`)
-    )) throw new ApiError("NOT_FOUND");
+    if (!matched || !isResidentRoute(matched.route)) throw new ApiError("NOT_FOUND");
     const actor = await residentActor(deps, deps.db, session.telegram_id);
     if (!actor) throw new ApiError("NO_PROFILE");
     await deps.rateLimit?.(actor.profile.id);

@@ -21,6 +21,13 @@ function signedLaunch(startParam = "request_" + id) {
   return fields.toString();
 }
 
+function residentAdmin() {
+  const admin = new MemoryAdminRepo();
+  admin.persons.set("person", { id: "person", fullName: "Тест", status: "active", isTest: false, phoneE164: "", comment: null });
+  admin.profiles.set("profile", { id: "profile", personId: "person", telegramUserId: "456", supabaseUserId: null, archivedAt: null, isTest: false, language: "ru" });
+  return admin;
+}
+
 Deno.test("Mini App жителя: запуск из уведомления, открытие карточки результата, повтор обмена и выход", async () => {
   let stored: unknown;
   let issuedLaunch: unknown;
@@ -66,10 +73,7 @@ Deno.test("Mini App жителя: запуск из уведомления, от
       return await super.query(sql, args);
     }
   }
-  const admin = new MemoryAdminRepo();
-  admin.persons.set("person", { id: "person", fullName: "Тест", status: "active", isTest: false, phoneE164: "", comment: null });
-  admin.profiles.set("profile", { id: "profile", personId: "person", telegramUserId: "456", supabaseUserId: null, archivedAt: null, isTest: false, language: "ru" });
-  const deps = { db: new Sessions(), admin, assistant: new MemoryAssistantRepo(), audit: new MemoryAuditRepo(), jwtKeys: [], cabinetOrigin: origin };
+  const deps = { db: new Sessions(), admin: residentAdmin(), assistant: new MemoryAssistantRepo(), audit: new MemoryAuditRepo(), jwtKeys: [], cabinetOrigin: origin };
   const call = (path: string, options: RequestInit) => handle(
     new Request(origin + "/functions/v1/resident-telegram/v1/" + path, options),
     name => name === "TELEGRAM_BOT_TOKEN" ? bot : name === "RESIDENT_TELEGRAM_SESSION_SECRET" ? "f".repeat(64) : undefined, () => Promise.resolve(deps),
@@ -101,6 +105,62 @@ Deno.test("Mini App жителя: запуск из уведомления, от
   assertEquals((await call("session", { method: "DELETE", headers })).status, 200);
   assertEquals((await call("resident/requests", { headers })).status, 401);
   assertEquals((await call("session", open)).status, 401);
+});
+
+Deno.test("Mini App жителя: просмотр своих помещений и доступов", async (t) => {
+  const token = "c".repeat(64);
+  const tokenHash = await digest(token);
+  const startedAt = new Date().toISOString();
+  const room = { premises_id: id, kind: "apartment", number: "12", code: "1", building_name: null };
+  const connection = { ...room, id: "connection", role: "owner" };
+
+  class ResidentDb extends MemoryDb {
+    override async query<T>(sql: string, args: readonly unknown[] = []): Promise<T[]> {
+      if (sql.includes("from resident_telegram_session s")) {
+        if (args[0] !== tokenHash) return [];
+        return [{ id: "session", telegram_id: "456", started_at: startedAt, last_activity_at: startedAt }] as T[];
+      }
+      if (sql.startsWith("select id from profile where telegram_user_id")) {
+        assertEquals(args, ["456"]);
+        return [{ id: "profile" }] as T[];
+      }
+      assertEquals(args, ["person", false]);
+      if (sql.startsWith("select c.id,c.role,p.id as premises_id")) return [connection] as T[];
+      if (sql.startsWith("select p.id as premises_id")) return [room] as T[];
+      if (["from registration r", "from connection c", "from invite i"].some(fragment => sql.includes(fragment))) {
+        return [];
+      }
+      return await super.query(sql, args);
+    }
+  }
+  const deps = {
+    db: new ResidentDb(),
+    admin: residentAdmin(),
+    assistant: new MemoryAssistantRepo(),
+    audit: new MemoryAuditRepo(),
+    jwtKeys: [],
+    cabinetOrigin: origin,
+  };
+  const get = (path: string) => handle(
+    new Request(origin + "/functions/v1/resident-telegram/v1/resident/" + path, {
+      headers: { origin, authorization: "Bearer " + token },
+    }),
+    (name) => name === "RESIDENT_WEB_ORIGIN" ? origin : undefined,
+    () => Promise.resolve(deps),
+  );
+
+  await t.step("GET /v1/resident/premises возвращает помещения и анкеты", async () => {
+    const response = await get("premises");
+    assertEquals(response.status, 200);
+    assertEquals(await response.json(), { premises: [connection], applications: [] });
+  });
+  await t.step("GET /v1/resident/premises/accesses возвращает доступы и приглашения", async () => {
+    const response = await get("premises/accesses");
+    assertEquals(response.status, 200);
+    assertEquals(await response.json(), {
+      rooms: [room], connections: [], invitations: [], candidates: [], reviews: [],
+    });
+  });
 });
 
 Deno.test("Mini App жителя передаёт приглашение только из проверенного запуска", async () => {
