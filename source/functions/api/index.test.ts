@@ -1112,3 +1112,55 @@ Deno.test("EMG-05: нельзя завершить аварию при част�
   assertEquals(unsafe.status, 400);
   assertEquals((await unsafe.json()).error.code, "VALIDATION_FAILED");
 });
+
+Deno.test("REG-03b: кабинет выдаёт одну ссылку от имени сотрудника без помещений при повторе запроса", async () => {
+  const { deps, admin, audit } = makeDeps();
+  const staff = makeTestActor("deputy", [B1]);
+  const identity = { sub: "inviter", sessionId: "sid", personId: staff.person.id, profileId: staff.profile.id, actor: staff };
+  seedIdentity(admin, identity);
+  const id = crypto.randomUUID();
+  let inserts = 0;
+  let invite: { id: string; token: string; expires_at: string } | undefined;
+  deps.db = new class extends AssistantApiTestDb {
+    override async query<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+      if (sql.startsWith("select v.id,v.params")) {
+        return [{ id: "rule", params: { hours: 72, clock: "calendar" } }] as T[];
+      }
+      if (sql.startsWith("insert into invite(")) {
+        inserts++;
+        assertEquals(params[0], staff.person.id);
+        assertEquals(params[3], "cabinet");
+        invite = { id, token: String(params[1]), expires_at: String(params[2]) };
+        return [invite] as T[];
+      }
+      if (sql.startsWith("select id,token,expires_at from invite")) {
+        assertEquals(params, [id, staff.person.id, "cabinet"]);
+        return [invite] as T[];
+      }
+      if (sql.startsWith("select * from invite where id=")) {
+        return [{ ...invite, created_by: staff.person.id, status: "active" }] as T[];
+      }
+      return await super.query(sql, params);
+    }
+  }();
+  deps.residentBotUsername = "example_resident_bot";
+  const path = "/v1/registry/invites";
+  const request = { token: await token(identity), method: "POST", body: { created_by: "ignored" }, headers: { "idempotency-key": "invite" } };
+  const first = await call(deps, path, request);
+  assertEquals(first.status, 201);
+  const result = await first.json();
+  assertExists(invite);
+  assertEquals(result.link, "https://t.me/example_resident_bot?start=invite_" + invite.token);
+  assertEquals(await (await call(deps, path, request)).json(), result);
+  assertEquals(inserts, 1);
+  assertEquals(audit.entries.filter(e => e.action === "registration.invite.create").length, 1);
+
+  const other = makeTestActor("administrator", [B1]);
+  const otherIdentity = { sub: "other", sessionId: "other-sid", personId: other.person.id, profileId: other.profile.id, actor: other };
+  seedIdentity(admin, otherIdentity);
+  const revokePath = path + "/" + id + "/revoke";
+  assertEquals((await call(deps, revokePath, { ...request, token: await token(otherIdentity), headers: { "idempotency-key": "foreign-revoke" } })).status, 404);
+  assertEquals((await call(deps, revokePath, { ...request, headers: { "idempotency-key": "revoke" } })).status, 200);
+  admin.assignments.clear();
+  assertEquals((await call(deps, path, request)).status, 403);
+});

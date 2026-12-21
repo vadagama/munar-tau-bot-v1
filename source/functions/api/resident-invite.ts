@@ -71,9 +71,10 @@ export async function handleResidentInvite(
         used_by_profile: string | null;
         is_test: boolean;
         fresh: boolean;
+        source: string;
         created_by: string;
       }>(
-        `select i.status,i.used_by_profile,n.is_test,(i.expires_at>now()) as fresh,i.created_by
+        `select i.status,i.source,i.used_by_profile,n.is_test,(i.expires_at>now()) as fresh,i.created_by
          from invite i join person n on n.id=i.created_by
         where i.token=$1 and i.premises_id is null`,
         [token],
@@ -81,11 +82,12 @@ export async function handleResidentInvite(
       if (!invite || invite.is_test !== (actor?.person.isTest ?? false)) {
         throw new ApiError("INVALID_TRANSITION");
       }
+      const accepted = invite.source === "cabinet" ? { state: "accepted", source: "cabinet" } : { state: "accepted" };
       if (
         actor && invite.status === "used" &&
         invite.used_by_profile === actor.profile.id
       ) {
-        return { state: "accepted" };
+        return accepted;
       }
       if (
         invite.status !== "active" || !invite.fresh ||
@@ -114,7 +116,7 @@ export async function handleResidentInvite(
           consent: true,
         }, { consent: agreement, supabaseUserId: auth.supabaseUserId });
       }
-      return { state: "accepted" };
+      return accepted;
     })
   );
   return jsonResponse(request, origin, 200, result);

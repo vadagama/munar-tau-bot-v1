@@ -394,6 +394,14 @@ export const noticesTemplates: readonly TemplateDef[] = [
     ],
   },
   {
+    key: "notices.cabinet_invite_accepted", section: "notices",
+    title: "Жилец принял приглашение → сотруднику", description: "Уведомление пригласившему сотруднику.",
+    scenario: "Уведомления · Регистрация и доступ", variables: [],
+    ru: "Жилец принял ваше приглашение в ОСИ. Статус обновлён в разделе «Приглашения».",
+    kk: "Тұрғын сіздің МИБ-ке шақыруыңызды қабылдады. Мәртебе «Шақырулар» бөлімінде жаңартылды.",
+    examples: [{ id: "default", title: "Приглашение принято", ru: {}, kk: {} }],
+  },
+  {
     "key": "notices.registrations_service_invite_registered",
     "section": "notices",
     "title": "Жилец зарегистрировался по приглашению → собственнику",

@@ -24,6 +24,7 @@ export function pendingInvite(): string {
 interface Preview {
   state: "confirm" | "register" | "accepted" | "review_required";
   terms?: Terms | null;
+  source?: "owner" | "cabinet";
 }
 
 export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
@@ -89,7 +90,8 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
       {preview?.state === "review_required" && <p role="status">{kk
         ? "Сауалнамаңыз бар. Тіркелу бөлімінде күйін тексеріңіз. Шақыру пайдаланылған жоқ."
         : "У вас уже есть анкета. Проверьте её статус в разделе регистрации. Приглашение ещё доступно."}</p>}
-      {preview?.state === "accepted" && <p role="status">{kk
+      {preview?.state === "accepted" && <p role="status">{preview.source === "cabinet"
+        ? (kk ? "Шақыру қабылданды. Сіз МИБ-де тіркелгенсіз." : "Приглашение принято. Вы зарегистрированы в ОСИ.") : kk
         ? "Шақыру қабылданды. Үй-жайға қолжетімділікті оның иесі береді."
         : "Приглашение принято. Собственник сможет привязать вас к помещению."}</p>}
       {!preview && <div><Label htmlFor="resident-invitation">{kk ? "Telegram шақыру сілтемесі" : "Ссылка-приглашение из Telegram"}</Label>
