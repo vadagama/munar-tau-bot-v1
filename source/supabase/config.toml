@@ -10,7 +10,7 @@ project_id = "munar-tau-bot"
 [functions.api]
 entrypoint = "./functions/api/index.ts"
 verify_jwt = true
-static_files = ["../deno.lock", "./functions/api/staff-guide/*.*", "./functions/api/staff-guide/assets/*.webp"]
+static_files = ["../deno.lock"]
 
 # bot-webhook — обновления Telegram: JWT Supabase не приходит, защита своим
 # секретом X-Telegram-Bot-Api-Secret-Token (LLD-03 §6).
