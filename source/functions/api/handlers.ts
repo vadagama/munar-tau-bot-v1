@@ -438,8 +438,8 @@ export const ROUTES: readonly Route[] = [
     path: "/v1/staff-guide",
     action: "staff_guide.read",
     evaluateAs: "effective",
-    handler: async ({ url }) => {
-      const body = await staffGuideResource(new URL("./staff-guide/", import.meta.url), url.searchParams.get("photo"));
+    handler: async ({ url, deps }) => {
+      const body = await staffGuideResource(url.searchParams.get("photo"), deps.readGuidePhoto);
       if (!body) throw new ApiError("NOT_FOUND", "Изображение не найдено");
       return { body };
     },

@@ -27,6 +27,7 @@ export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   demoTechAdminOwnerId?: string;
   rateLimit?: (profileId:string)=>Promise<void>;
   storage?: FileStorage;
+  readGuidePhoto?: (name: string) => Promise<Response>;
   residentBotUsername?: string;
   residentRegistrationTerms?: { version: string; ru: string; kk: string };
   /** Ключи проверки подписи JWT из JWKS (Supabase Auth; SUPABASE_JWKS инжектируется платформой). */
@@ -85,6 +86,11 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
     cabinetOrigin: optionalEnv(env, "CABINET_ORIGIN"),
     rateLimit: profileId=>consumeRateLimit(sharedDbClient(requireEnv(env,"SUPABASE_DB_URL")),profileId),
     storage: createFileStorage(env),
+    readGuidePhoto: name => {
+      const url = new URL("/storage/v1/object/staff-guide/b60613ff/" + name + ".webp", requireEnv(env, "SUPABASE_URL"));
+      const key = requireEnv(env, "SUPABASE_SERVICE_ROLE_KEY");
+      return fetch(url, { headers: { apikey: key, authorization: "Bearer " + key }, redirect: "error", signal: AbortSignal.timeout(10000) });
+    },
     db: sharedDbClient(requireEnv(env, "SUPABASE_DB_URL")),
     admin: new SqlAdminRepo(),
     audit: new SqlAuditRepo(),
