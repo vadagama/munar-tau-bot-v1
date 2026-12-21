@@ -183,12 +183,12 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
     const [suggestions, buildingRows] = await Promise.all([
       ctx.deps.db.query(
         `select distinct on (p.id) c.id,c.role,${details}
-           from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id
+           from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id
           where ${suggested} order by p.id,c.created_at,c.id`,
         params,
       ),
-      ctx.deps.db.query<{ id: string; code: string; construction_phase: number | null }>(
-        `select b.id,b.code,b.name,b.construction_phase from building b
+      ctx.deps.db.query<{ id: string; code: string; name: string | null; construction_phase: number | null }>(
+        `select b.id,b.code,b.name,b.construction_phase from building_with_address b
           where exists(select 1 from premises p where p.building_id=b.id and p.is_test=$1 and p.status='active')
           order by b.construction_phase nulls last,b.code,b.id`,
         [params[1]],
