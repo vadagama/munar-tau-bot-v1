@@ -2,7 +2,6 @@ import { ResidentBack, ResidentSelect } from "./presentation";
 import { Alert, AlertDescription, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
-import { ConsentField, type Terms } from "./premises-application";
 import { path, type Lang } from "./premises-model";
 
 const storageKey = "resident-pending-invitation";
@@ -19,6 +18,25 @@ export function pendingInvite(): string {
   } catch { /* remove malformed storage */ }
   clearPendingInvite();
   return "";
+}
+
+interface Terms { version: string; ru: string; kk: string }
+
+function ConsentField({ terms, lang, checked, onChange }: {
+  terms: Terms | null; lang: Lang; checked: boolean; onChange: (checked: boolean) => void;
+}) {
+  const kk = lang === "kk";
+  if (!terms) return <p>{kk ? "ОСИ деректерді өңдеу шарттарын әлі жариялаған жоқ." : "ОСИ ещё не опубликовало условия обработки данных."}</p>;
+  return <>
+    <details key={terms.version} open>
+      <summary>{kk ? "Дербес деректерді өңдеу шарттары" : "Условия обработки персональных данных"}</summary>
+      <p className="registration-terms" lang={lang}>{terms[lang]}</p>
+    </details>
+    <label className="registration-checkbox">
+      <input type="checkbox" checked={checked} required onChange={e => onChange(e.target.checked)} />
+      {kk ? "Деректерімді осы шарттармен өңдеуге келісемін" : "Согласен на обработку моих данных на этих условиях"}
+    </label>
+  </>;
 }
 
 interface Preview {

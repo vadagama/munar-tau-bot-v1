@@ -943,6 +943,10 @@ Deno.test("регистрация жителя доступна до профи�
   assertEquals((await call(deps, path, { token: jwt, method: "PUT" })).status, 401);
   assertEquals((await call(deps, path, { token: jwt, method: "POST",
     body: { telegram_id: "999" } })).status, 400);
+  const missingConsent = await call(deps, path, { token: jwt, method: "POST", body: {
+    full_name: "Тестовый житель", phone_e164: "+77001234567", language: "ru",
+  }});
+  assertEquals(missingConsent.status, 400);
   const stale = await call(deps, path, { token: jwt, method: "POST", body: {
     full_name: "Тестовый житель", phone_e164: "+77001234567", language: "ru",
     consent: true, terms_version: "test-old",

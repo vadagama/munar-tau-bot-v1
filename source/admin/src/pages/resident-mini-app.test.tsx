@@ -100,7 +100,7 @@ it("отличает обычный запуск из Telegram от запуск
   vi.resetModules();
   const link = "https://t.me/munar_tau_user_bot?startapp=invite_" + "a".repeat(32);
   const terms = { version: "terms-1", ru: "Условия", kk: "Шарттар" };
-  let registration: { state: string; full_name: string; updated_at: string } | null = null;
+  let registration: { state: string; full_name: string; phone_e164: string; version: number; updated_at: string } | null = null;
   vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
     if (input.pathname.endsWith("/v1/session")) {
       const direct = JSON.parse(String(options.body)).init_data === "invitation-launch";
@@ -112,9 +112,21 @@ it("отличает обычный запуск из Telegram от запуск
         expect(JSON.parse(String(options.body))).toEqual({
           full_name: "Тестовый Житель", phone_e164: "+77010000000", language: "ru", consent: true, terms_version: "terms-1",
         });
-        registration = { state: "pending_review", full_name: "Тестовый Житель", updated_at: "2026-12-19T05:00:00Z" };
+        registration = {
+          state: "pending_review", full_name: "Тестовый Житель", phone_e164: "+77010000000",
+          version: 1, updated_at: "2026-12-19T05:00:00Z",
+        };
       }
-      return Response.json({ access: false, actions: { submit: !registration }, registration, terms });
+      if (options.method === "PATCH" && registration) {
+        expect(JSON.parse(String(options.body))).toEqual({
+          full_name: "Уточнённое имя", phone_e164: "+77010000000", language: "ru", expected_version: 1,
+        });
+        registration = { ...registration, full_name: "Уточнённое имя", version: 2 };
+      }
+      return Response.json({
+        access: false, actions: { submit: !registration, edit: Boolean(registration) },
+        registration, terms: registration ? null : terms,
+      });
     }
     throw new Error("Неожиданный запрос: " + input.pathname);
   });
@@ -126,6 +138,7 @@ it("отличает обычный запуск из Telegram от запуск
   fireEvent.click(await screen.findByRole("button", { name: "Подать анкету" }));
   fireEvent.change(screen.getByLabelText("Имя и фамилия"), { target: { value: "Тестовый Житель" } });
   fireEvent.change(screen.getByLabelText("Телефон"), { target: { value: "+77010000000" } });
+  expect(screen.getByRole("button", { name: "Отправить на проверку" })).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
   expect(await screen.findByRole("status")).toHaveTextContent("ОСИ проверит данные");
@@ -138,6 +151,12 @@ it("отличает обычный запуск из Telegram от запуск
   const repeat = render(<ResidentApp />);
   expect(await screen.findByText("Анкета на проверке")).toBeVisible();
   expect(screen.queryByLabelText("Имя и фамилия")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Исправить данные" }));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Имя и фамилия"), { target: { value: "Уточнённое имя" } });
+  fireEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+  expect(await screen.findByText("Исправления отправлены в ОСИ.")).toBeVisible();
+  await screen.findByRole("button", { name: "Исправить данные" });
   repeat.unmount();
   history.replaceState(null, "", "/");
   sdk.initData = "invitation-launch";

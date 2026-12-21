@@ -1035,11 +1035,8 @@ export async function registrationStep(
           message(deps.templates, L, accepted.source === "cabinet" ? "message.registration.cabinet_invite_done" : "message.registration.invite_existing"),
         );
       }
-      // Повторная регистрация бессмысленна: если анкета уже есть и не отозвана —
-      // показываем её актуальный статус вместо мастера. /start invite_*
-      // сознательно проходит мимо guard: осознанный путь добавления объекта.
-      // Добавление ещё одного помещения — /add, у него отдельная ветка выше.
-      if (cmd === "/register") {
+      // У уже поданной анкеты показываем статус, в том числе при переходе по приглашению.
+      if (cmd === "/register" || cmd === "/start") {
         const rows = await exec.query<Row>(
           `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.review_stage,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code,b.name,r.created_at
           from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
@@ -1262,7 +1259,7 @@ export async function registrationStep(
         if (state.invite) {
           state.step = "consent";
           return save(
-            consentText(
+            confirmationText(
               L,
               message(
                 deps.templates,
@@ -1278,20 +1275,14 @@ export async function registrationStep(
         // Анкета-минимум (REG-01): после телефона сразу согласие — без дома,
         // типа, номера и роли; привязка помещения — отдельно через /add.
         if (state.mode === "lite") {
-          state.step = "consent";
-          return save(
-            consentText(
-              L,
-              message(
-                deps.templates,
-                L,
-                "message.registration.lite_consent",
-                { full_name: state.full_name, phone: state.phone_e164 },
-              ),
-              deps.templates,
-              "message.registration.lite_consent",
-            ),
-          );
+          const key = state.registration_id ? "message.registration.fix_confirm" : "message.registration.lite_consent";
+          state.step = state.registration_id ? "confirm" : "consent";
+          return save(confirmationText(
+            L,
+            message(deps.templates, L, key, { full_name: state.full_name, phone: state.phone_e164 }),
+            deps.templates,
+            key,
+          ));
         }
         return save(await askBuilding(exec, state, L, deps.templates));
       }
@@ -1338,14 +1329,14 @@ export async function registrationStep(
         state.premises_id = id;
         state.kind = String(conn.kind);
         state.role = String(conn.role);
-        state.step = "consent";
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
             message(
               deps.templates,
               L,
-              "message.registration.premises_consent",
+              "message.registration.premises_confirm",
               {
                 full_name: state.full_name,
                 phone: state.phone_e164,
@@ -1357,7 +1348,7 @@ export async function registrationStep(
               },
             ),
             deps.templates,
-            "message.registration.premises_consent",
+            "message.registration.premises_confirm",
           ),
         );
       }
@@ -1499,7 +1490,7 @@ export async function registrationStep(
         });
       }
       case "role": {
-        // Полный адрес для согласия: дом и номер берём из БД, а не из
+        // Полный адрес для проверки: дом и номер берём из БД, а не из
         // состояния — помещение могло быть переименовано между шагами.
         const [premises] = await exec.query<Row>(
           "select p.number,b.code,b.name from premises p join building_with_address b on b.id=p.building_id where p.id=$1 and p.status='active'",
@@ -1508,11 +1499,11 @@ export async function registrationStep(
         if (!premises) throw new ApiError("NOT_FOUND");
         state.role = (ROLE_OPTIONS[Number(input.trim()) - 1] ??
           roleFromWord(input) ?? input.trim()) as string;
-        state.step = "consent";
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
-            message(deps.templates, L, "message.registration.consent", {
+            message(deps.templates, L, "message.registration.premises_confirm", {
               full_name: state.full_name,
               phone: state.phone_e164,
               building: label(buildingLabels, "house", L, "Дом"),
@@ -1522,7 +1513,7 @@ export async function registrationStep(
               role: label(roleLabels, state.role, L),
             }),
             deps.templates,
-            "message.registration.consent",
+            "message.registration.premises_confirm",
           ),
         );
       }
@@ -1556,29 +1547,29 @@ export async function registrationStep(
           if (!reg) throw new ApiError("NOT_FOUND");
           state.phone_e164 = jsonValue<Row>(reg.draft).phone_e164;
         }
-        state.step = "consent";
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
-            message(deps.templates, L, "message.registration.fix_consent", {
+            message(deps.templates, L, "message.registration.fix_confirm", {
               full_name: state.full_name,
               phone: state.phone_e164,
             }),
             deps.templates,
-            "message.registration.fix_consent",
+            "message.registration.fix_confirm",
           ),
         );
       }
+      case "confirm":
       case "consent": {
+        // Диалоги, начатые до обновления, могли сохранить шаг consent для привязки или исправления.
+        const requiresConsent = state.step === "consent" && !state.registration_id &&
+          !(actor && state.premises_id);
         if (!["да", "иә"].includes(input.trim().toLowerCase())) {
-          return consentText(
-            L,
-            message(deps.templates, L, "message.registration.consent_retry"),
-            deps.templates,
-            "message.registration.consent_retry",
-          );
+          const key = requiresConsent ? "message.registration.consent_retry" : "message.registration.confirm_retry";
+          return confirmationText(L, message(deps.templates, L, key), deps.templates, key);
         }
-        state.consent = true;
+        if (requiresConsent) state.consent = true;
         if (state.invite) {
           let accepted: Row;
           try {
@@ -1750,8 +1741,8 @@ async function askBuilding(
   };
 }
 
-/** Шаг согласия: текст + кнопка подтверждения с текстовым эквивалентом. */
-function consentText(
+/** Сводка и кнопка отправки с текстовым эквивалентом. */
+function confirmationText(
   lang: Lang,
   text: string,
   store: TemplateStore | undefined,

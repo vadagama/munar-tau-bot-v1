@@ -63,7 +63,7 @@ export interface RegistrationConsent {
 
 /** Предложение исправлений не меняет действующие person/profile до одобрения. */
 export async function reviseRegistration(
-  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row, consent?: RegistrationConsent,
+  deps: RegistryDeps, exec: DbExecutor, actor: Actor | null, row: Row, input: Row,
 ): Promise<Row> {
   if (row.superseded_by || row.state === "withdrawn" || (row.total_due_at && row.state !== "approved") ||
     !["approved", "pending_review", "need_clarification", "rejected"].includes(String(row.state)))
@@ -73,7 +73,6 @@ export async function reviseRegistration(
   const draft = {
     ...jsonValue<Row>(row.draft), full_name: text(input, "full_name"),
     phone_e164: normalizePhone(input.phone_e164), language: input.language,
-    ...(consent ? { consent: true, terms_version: consent.version, consent_at: consent.acceptedAt } : {}),
   };
   if (!["ru", "kk"].includes(String(draft.language))) throw new ApiError("VALIDATION_FAILED");
   const premises = row.premises_id ? await getPremises(exec, String(row.premises_id)) : null;
@@ -102,24 +101,25 @@ export async function submitRegistration(
     phone = normalizePhone(input.phone_e164);
   if (!["ru", "kk"].includes(String(input.language)))
     throw new ApiError("VALIDATION_FAILED", "Выберите ru/kk");
-  if (input.consent !== true)
+  const adminSubmission = input.person_id !== undefined;
+  const hasPremises =
+    input.premises_id !== undefined && input.premises_id !== null &&
+    String(input.premises_id).trim() !== "";
+  const requiresConsent = !input.registration_id && (!hasPremises || !actor || adminSubmission);
+  if (requiresConsent && input.consent !== true)
     throw new ApiError(
       "VALIDATION_FAILED",
       "Подтвердите согласие на обработку данных",
     );
+  const draft = {
+    full_name: fullName, phone_e164: phone, language: input.language,
+    ...(requiresConsent ? {
+      consent: true, terms_version: consent?.version ?? "registration-v1",
+      ...(consent ? { consent_at: consent.acceptedAt } : {}),
+    } : {}),
+  };
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
-    const draft = {
-      full_name: fullName, phone_e164: phone, language: input.language, consent: true,
-      terms_version: consent?.version ?? "registration-v1",
-      ...(consent ? { consent_at: consent.acceptedAt } : {}),
-    };
-    const adminSubmission = input.person_id !== undefined;
-    // Анкета-минимум (REG-01): заявитель может подать анкету без помещения и
-    // роли; заявка от сотрудника всегда привязана к помещению реестра.
-    const hasPremises =
-      input.premises_id !== undefined && input.premises_id !== null &&
-      String(input.premises_id).trim() !== "";
     if (adminSubmission && !hasPremises)
       throw new ApiError("VALIDATION_FAILED", "Укажите помещение анкеты");
     let premises: Row | null = null;
@@ -182,7 +182,7 @@ export async function submitRegistration(
       );
       if (!existing || existing.is_test !== (actor?.person.isTest ?? false))
         throw new ApiError("NOT_FOUND");
-      return reviseRegistration(deps, exec, actor, existing, input, consent);
+      return reviseRegistration(deps, exec, actor, existing, input);
     }
     // Сериализация по Telegram закрывает гонку между диалогами и API. Индекс — второй заслон.
     if (!hasPremises) {
@@ -366,13 +366,13 @@ export async function listRegistrations(
   }));
 }
 export async function editRegistration(
-  deps: RegistryDeps, actor: Actor, id: string, input: Row, consent?: RegistrationConsent,
+  deps: RegistryDeps, actor: Actor, id: string, input: Row,
 ): Promise<Row> {
   return deps.db.transaction(async exec => {
     await lockAudience(exec);
     const [row] = await exec.query<Row>("select * from registration where id=$1 and person_id=$2 for update", [id, actor.person.id]);
     if (!row || row.is_test !== actor.person.isTest) throw new ApiError("NOT_FOUND");
-    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input }, consent);
+    return reviseRegistration(deps, exec, actor, row, { ...jsonValue<Row>(row.draft), ...input });
   });
 }
 
