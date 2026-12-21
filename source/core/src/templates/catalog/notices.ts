@@ -304,6 +304,24 @@ export const noticesTemplates: readonly TemplateDef[] = [
     ],
   },
   {
+    key: "notices.registration.access_approved",
+    section: "notices",
+    title: "Доступ подтверждён → жителю",
+    description: "ОСИ подтвердила основную анкету. Житель может подать заявку на привязку помещения (REG-01).",
+    scenario: "Уведомления · Регистрация и доступ",
+    variables: [],
+    ru: "<b>Доступ подтверждён</b>\nТеперь вы можете привязать к анкете квартиру или другое имущество.",
+    kk: "<b>Қолжетімділік расталды</b>\nЕнді сауалнамаңызға пәтеріңізді немесе басқа мүлікті байланыстыра аласыз.",
+    buttons: [
+      { id: "open", ru: "Открыть в приложении", kk: "Қолданбада ашу" },
+      { id: "add", ru: "Добавить помещение", kk: "Үй-жай қосу" },
+    ],
+    examples: [
+      { id: "app", title: "Переход в приложение", ru: {}, kk: {}, buttons: [[{ id: "open" }]] },
+      { id: "chat", title: "Переход к сценарию в чате", ru: {}, kk: {}, buttons: [[{ id: "add" }]] },
+    ],
+  },
+  {
     "key": "notices.registrations_service_review_registration_3",
     "section": "notices",
     "title": "Решение по анкете → заявителю",

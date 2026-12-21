@@ -33,7 +33,8 @@ import type { FileStorage } from "../requests/files.ts";
 import { actorForTelegram } from "../../bot/registration.ts";
 import { getPoll } from "../polls/service.ts";
 import { ApiError } from "../../errors/api.ts";
-import { residentMiniAppMarkup } from "./mini-app.ts";
+import { ADD_PREMISES_START_PARAM } from "../../bot/resident-card-route.ts";
+import { residentDirectAppUrl, residentLaunchMarkup, residentMiniAppMarkup } from "./mini-app.ts";
 
 interface PollAnswerEdit { pollId: string; version: number; messageId: number }
 /** Отправка с необязательной разметкой клавиатуры (срез UX B). */
@@ -72,13 +73,11 @@ async function residentCardNotice(
   const footer = t(templates, language, "notices.resident_card.context", { date: fmtDate(row.created_at), status });
   const text = `${row.text}\n\n${footer}`;
   if (!launchUrl) return { text, markup: row.reply_markup };
-  const url = new URL(launchUrl);
-  const directLink = url.hostname === "t.me";
-  url.searchParams.set(directLink ? "startapp" : "open", `${ref.accessApplicationId ? "application" : "request"}_${id}`);
-  return { text, markup: { inline_keyboard: [[{
-    text: messageButton(templates, language, "notices.resident_card.open", "open"),
-    ...(directLink ? { url: url.toString() } : { web_app: { url: url.toString() } }),
-  }]] } };
+  return { text, markup: residentLaunchMarkup(
+    launchUrl,
+    `${ref.accessApplicationId ? "application" : "request"}_${id}`,
+    messageButton(templates, language, "notices.resident_card.open", "open"),
+  ) };
 }
 
 /** At-least-once: Telegram не поддерживает ключ идемпотентности отправки. */
@@ -98,6 +97,7 @@ export async function sendNotifications(
     "update notification set state=case when attempts>=5 then 'failed' else 'queued' end,last_error='DELIVERY_INTERRUPTED',lease_token=null where state='sending' and next_attempt_at<now()",
   );
   const templates = await loadTemplateStore(deps.db);
+  const residentLaunchUrl = residentDirectAppUrl(residentMiniAppBot) ?? residentMiniAppUrl;
   let sent = 0;
   for (let i = 0; i < 20 && Date.now() + 1000 < deadline; i++) {
     const token = crypto.randomUUID();
@@ -255,7 +255,10 @@ export async function sendNotifications(
             : null;
           const parts = notificationParts(cardNotice?.text ?? text);
           const originalMarkup = row.reply_markup ?? REMOVE_KEYBOARD;
-          const appMarkup = bot === "resident" && (actor || ref.miniAppProfileButton) && residentMiniAppBot
+          const appMarkup = bot === "resident" && actor && ref.miniAppAddPremises && row.reply_markup && residentLaunchUrl
+            ? residentLaunchMarkup(residentLaunchUrl, ADD_PREMISES_START_PARAM,
+              messageButton(templates, actor.profile.language, "notices.registration.access_approved", "open"))
+            : bot === "resident" && (actor || ref.miniAppProfileButton) && residentMiniAppBot
             ? residentMiniAppMarkup(residentMiniAppBot, originalMarkup, {
               request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
               requestAction: ref.miniAppRequestAction,

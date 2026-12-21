@@ -165,3 +165,27 @@ it("отличает обычный запуск из Telegram от запуск
   expect(screen.queryByLabelText("Ссылка-приглашение из Telegram")).toBeNull();
   expect(window.location.hash).toBe("#accept-invite");
 });
+
+it("по ссылке из уведомления об одобрении открывается форма добавления помещения", async () => {
+  vi.stubGlobal("Telegram", { WebApp: { initData: "approved-launch", ready: vi.fn(), expand: vi.fn() } });
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubEnv("VITE_SUPABASE_URL", "https://edge.test");
+  vi.resetModules();
+  vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
+    if (input.pathname.endsWith("/v1/session")) {
+      return Response.json({ token: "resident-session", route: "#premises/add" }, { status: 201 });
+    }
+    expect(new Headers(options.headers).get("authorization")).toBe("Bearer resident-session");
+    if (input.pathname.endsWith("/v1/resident/registration")) {
+      return Response.json({ access: true, actions: {}, registration: null });
+    }
+    if (input.pathname.endsWith("/v1/resident/premises/options")) {
+      return Response.json({ buildings: [], suggestions: [], terms: null });
+    }
+    throw new Error("Неожиданный запрос: " + input.pathname);
+  });
+  const { ResidentApp } = await import("../../../resident/src/main");
+  render(<ResidentApp />);
+  expect(await screen.findByRole("heading", { name: "Добавить помещение" })).toBeVisible();
+  expect(window.location.hash).toBe("#premises/add");
+});

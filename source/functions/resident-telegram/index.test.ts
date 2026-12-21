@@ -163,7 +163,7 @@ Deno.test("Mini App жителя: просмотр своих помещений
   });
 });
 
-Deno.test("Mini App жителя передаёт приглашение только из проверенного запуска", async () => {
+Deno.test("Mini App жителя открывает форму помещения и приглашение из проверенного запуска", async () => {
   class Sessions extends MemoryDb {
     override query<T>(sql: string): Promise<T[]> {
       assert(sql.startsWith("insert into resident_telegram_session"));
@@ -182,6 +182,12 @@ Deno.test("Mini App жителя передаёт приглашение тол�
       method: "POST", body: JSON.stringify({ init_data: initData, exchange_nonce: "a".repeat(64) }),
     }), name => values[name], () => Promise.resolve(deps),
   );
+  const premises = await open(signedLaunch("add-premises"));
+  assertEquals(premises.status, 201);
+  const premisesBody = await premises.json();
+  assertEquals(premisesBody.route, "#premises/add");
+  assertEquals(premisesBody.invitation_link, undefined);
+
   const invitation = "invite_" + "b".repeat(32);
   const response = await open(signedLaunch(invitation));
   assertEquals(response.status, 201);

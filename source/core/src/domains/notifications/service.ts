@@ -51,6 +51,7 @@ export interface NoticeOptions {
   requestId?: string;
   messageId?: string;
   miniAppRequestAction?: boolean;
+  miniAppAddPremises?: boolean;
   taskId?: string;
   registrationAccess?: { premisesId: string | null; role: string };
   audience?: "personal" | "resident" | "staff" | "publication";
@@ -552,6 +553,11 @@ export async function dispatchNotices(
                 templates, actor.profile.language, "notices.resident_alerts.controls", "open",
               ), target)]]);
             }
+            if (markup === null && n.miniAppAddPremises && n.bot !== "worker") {
+              markup = inlineMarkup([[btn(messageButton(
+                templates, actor.profile.language, "notices.registration.access_approved", "add",
+              ), "/add")]]);
+            }
             if (markup === null && n.template === "notices.registry_service_mutate_registry_2" && n.bot !== "worker") {
               markup = inlineMarkup([[btn(messageButton(
                 templates, actor.profile.language, n.template, "objects",
@@ -594,6 +600,7 @@ export async function dispatchNotices(
                     accessApplicationId: n.accessApplicationId,
                     accessApplicationManager: n.accessApplicationManager,
                     miniAppRequestAction: n.miniAppRequestAction,
+                    miniAppAddPremises: n.miniAppAddPremises,
                   pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
                   }),
                   type === "staff.roles" || (n.important ?? type === "request.required"),
