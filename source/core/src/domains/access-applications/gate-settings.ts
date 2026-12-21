@@ -60,7 +60,7 @@ export async function listGateStaff(exec: DbExecutor) {
     `select n.id,n.full_name,n.is_test from person n where n.status='active'
       and exists(select 1 from profile p where p.person_id=n.id and p.archived_at is null and p.is_test=n.is_test)
       and exists(select 1 from staff_assignment a where a.person_id=n.id and a.status='active'
-        and a.role in ('chairman','administrator','deputy','duty','executor')
+        and a.role in ('root_admin','chairman','administrator','deputy','duty','executor')
         and (a.valid_from is null or a.valid_from <= now())
         and (a.valid_until is null or a.valid_until > now()))
       order by n.full_name,n.id`,

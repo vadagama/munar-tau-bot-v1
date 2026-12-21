@@ -96,7 +96,7 @@ export const REQUEST_ROUTES: Route[] = [
         [ctx.actor.person.id, ctx.actor.person.isTest],
       ).then(rows => sortAddressRows(rows, "building_name", "number")),
       staff: await ctx.deps.db.query(
-        `select distinct n.id,n.full_name from person n join staff_assignment a on a.person_id=n.id where n.is_test=$1 and n.status='active' and a.status='active' and (exists(select 1 from connection c where c.person_id=$2 and c.status='active') or $3::boolean) and a.role in ('chairman','administrator','deputy','executor','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
+        `select distinct n.id,n.full_name from person n join staff_assignment a on a.person_id=n.id where n.is_test=$1 and n.status='active' and a.status='active' and (exists(select 1 from connection c where c.person_id=$2 and c.status='active') or $3::boolean) and a.role in ('root_admin','chairman','administrator','deputy','executor','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
         [
           ctx.actor.person.isTest,
           ctx.actor.person.id,

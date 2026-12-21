@@ -65,6 +65,7 @@ export interface RouteContext {
   realActor: Actor;
   /** Сеанс JWT (access_session) — пределы AUTH-06 считаются по нему. */
   session: AccessSessionRecord;
+  mfa?: boolean;
   params: Record<string, string>;
   body: Record<string, unknown>;
 }

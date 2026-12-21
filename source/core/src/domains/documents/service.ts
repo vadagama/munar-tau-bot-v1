@@ -62,7 +62,7 @@ export async function createDocument(deps: RegistryDeps, actor: Actor, input: Ro
         `select distinct on (p.person_id) p.id,p.person_id from profile p
          join person u on u.id=p.person_id join staff_assignment a on a.person_id=u.id
          where p.archived_at is null and p.is_test=$1 and u.is_test=$1 and u.status='active'
-         and a.status='active' and a.role in ('chairman','administrator','deputy','doc_reviewer')
+         and a.status='active' and a.role in ('root_admin','chairman','administrator','deputy','doc_reviewer')
          and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
          order by p.person_id,p.id`, [row!.is_test]);
       const repo = new SqlAdminRepo();
