@@ -18,8 +18,12 @@ import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
 import type { AuditReadRepo } from "../../core/src/domains/audit/port.ts";
 import { SqlAssistantRepo } from "../../core/src/domains/assistant/repo.ts";
 import type { AssistantDeps } from "../../core/src/domains/assistant/service.ts";
+import type { SystemRolePolicy } from "../../core/src/domains/admin/system-roles.ts";
+import { isUuid } from "../../core/src/bot/text.ts";
 
 export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
+  systemRoles?: SystemRolePolicy;
+  demoEnvironment?: boolean;
   rateLimit?: (profileId:string)=>Promise<void>;
   storage?: FileStorage;
   residentBotUsername?: string;
@@ -61,7 +65,16 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
   const version = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_VERSION");
   const ru = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_RU");
   const kk = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_KK");
+  const demoEnvironment = optionalEnv(env, "SUPABASE_URL")?.replace(/\/$/, "") ===
+    "https://ohpjqsudibkcymjjuedy.supabase.co";
+  const ownerPersonId = optionalEnv(env, "SYSTEM_ROLE_OWNER_PERSON_ID");
+  const operatorPersonId = optionalEnv(env, "SYSTEM_ROLE_OPERATOR_PERSON_ID");
   return {
+    demoEnvironment,
+    systemRoles: ownerPersonId && operatorPersonId &&
+        isUuid(ownerPersonId) && isUuid(operatorPersonId) && ownerPersonId !== operatorPersonId
+      ? { ownerPersonId, operatorPersonId, demo: demoEnvironment }
+      : undefined,
     residentBotUsername: optionalEnv(env, "TELEGRAM_BOT_USERNAME"),
     residentRegistrationTerms: version && ru && kk ? { version, ru, kk } : undefined,
     // SUPABASE_JWKS и SUPABASE_DB_URL инжектируются платформой (документация

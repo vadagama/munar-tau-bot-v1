@@ -24,7 +24,7 @@ function requireStaff(actor: Actor, edit = false) {
     throw new ApiError("FORBIDDEN");
   }
 }
-function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
+export function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
   return [
     ...new Set(
       rows.filter((row) => isAssignmentEffective(row, now)).map((row) =>
@@ -33,7 +33,7 @@ function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
     ),
   ].sort();
 }
-async function version(rows: AssignmentListRecord[]): Promise<string> {
+export async function staffRoleVersion(rows: AssignmentListRecord[]): Promise<string> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
@@ -59,7 +59,7 @@ async function version(rows: AssignmentListRecord[]): Promise<string> {
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
 }
-async function assignments(deps: StaffDeps, exec: DbExecutor, id: string) {
+export async function listStaffAssignments(deps: StaffDeps, exec: DbExecutor, id: string) {
   const rows = await deps.admin.listAssignments(exec, {
     personId: id,
     activeOnly: false,
@@ -79,7 +79,7 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
   if (!person || person.isTest !== actor.person.isTest) {
     throw new ApiError("NOT_FOUND");
   }
-  const rows = await assignments(deps, deps.db, id),
+  const rows = await listStaffAssignments(deps, deps.db, id),
     roles = currentRoles(rows, new Date());
   const [{ tasks = 0, requests = 0, schedules = 0 } = {}] = await deps.db.query<
     { tasks: number; requests: number; schedules: number }
@@ -102,7 +102,8 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
   const activeRoles = rows.filter((r) => r.status === "active").map((r) => r.role);
   const manage = canManageStaff(actor, id, activeRoles);
   const appoint = canAppointChairman(actor) && actor.person.id !== id &&
-    !activeRoles.includes("tech_admin") && !rows.some((row) => row.role === "chairman" &&
+    !activeRoles.some((role) => role === "tech_admin" || role === "root_admin") &&
+    !rows.some((row) => row.role === "chairman" &&
       row.status === "active" && (!row.validUntil || Date.parse(row.validUntil) > Date.now()));
   return {
     id: person.id,
@@ -113,7 +114,7 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
     effective_roles: effectiveRoles(roles),
     can_remove: manage && activeRoles.length > 0,
     available_roles: staffAvailableRoles(actor).filter((role) => role === "chairman" ? appoint : manage),
-    version: await version(rows),
+    version: await staffRoleVersion(rows),
     can_edit: await deps.admin.hasActiveProfile(deps.db, id) &&
       person.status === "active" && (manage || appoint),
     workload: { tasks, requests, schedules },
@@ -216,12 +217,13 @@ export async function saveStaffRoles(
         "Выберите зарегистрированного пользователя с действующим профилем",
       );
     }
-    const rows = await assignments(deps, exec, id),
+    const rows = await listStaffAssignments(deps, exec, id),
       before = currentRoles(rows, new Date());
     const active = rows.filter((row) => row.status === "active");
     const appointing = next.includes("chairman");
     if (appointing) {
-      if (!canAppointChairman(fresh) || id === fresh.person.id || active.some((r) => r.role === "tech_admin")) {
+      if (!canAppointChairman(fresh) || id === fresh.person.id ||
+          active.some((r) => r.role === "tech_admin" || r.role === "root_admin")) {
         throw new ApiError("FORBIDDEN");
       }
     } else {
@@ -234,7 +236,7 @@ export async function saveStaffRoles(
       key,
       input,
       async () => {
-        if (input.expected_version !== await version(rows)) {
+        if (input.expected_version !== await staffRoleVersion(rows)) {
           throw new ApiError("CONCURRENT_MODIFICATION");
         }
         const added = next.filter((r) => !before.includes(r)),
@@ -311,13 +313,13 @@ export async function saveStaffRoles(
           before,
           next,
           reason,
-          `staff:${id}:${await version(rows)}:${String(key)}`,
+          `staff:${id}:${await staffRoleVersion(rows)}:${String(key)}`,
           person.isTest,
         );
         return {
           id,
           roles: next,
-          version: await version(await assignments(deps, exec, id)),
+          version: await staffRoleVersion(await listStaffAssignments(deps, exec, id)),
         };
       },
     );

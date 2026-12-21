@@ -39,7 +39,7 @@ async function primaryRegistration(
             updated_at, reactivating,
             exists (select 1 from staff_assignment a
               where a.person_id=registration.person_id and a.status='active'
-                and a.role in ('chairman','tech_admin')) as protected_staff
+                and a.role in ('chairman','tech_admin','root_admin')) as protected_staff
        from registration
       where telegram_user_id=$1 and premises_id is null and superseded_by is null and is_test=$2
         and ($3::uuid is null or person_id is null or person_id=$3)

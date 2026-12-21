@@ -132,7 +132,7 @@ export async function manageRegistration(
           const targetRoles = roles.map((a) => String(a.role) as StaffRole);
           if (
             targetRoles.some((role) =>
-              ["chairman", "tech_admin"].includes(role)
+              ["chairman", "tech_admin", "root_admin"].includes(role)
             )
           ) {
             throw new ApiError(

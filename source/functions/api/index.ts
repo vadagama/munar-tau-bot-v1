@@ -147,6 +147,10 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
     await deps.rateLimit?.(profile.id);
 
     const actor = await buildActorForProfile(deps.admin, deps.db, profile, now);
+    if (!deps.demoEnvironment && !claims.mfa &&
+        actor.assignedRoles?.includes("root_admin")) {
+      throw new ApiError("FORBIDDEN", "Для Root Admin требуется второй фактор");
+    }
 
     if (sessionActivity) {
       if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
@@ -162,7 +166,7 @@ async function processRequest(ctx: RequestContext): Promise<Response> {
       throw new ApiError("NOT_FOUND", "Маршрут не найден");
     }
 
-    return await dispatchAuthenticatedRoute(request, url, deps, actor, session, matched, cabinetOrigin);
+    return await dispatchAuthenticatedRoute(request, url, deps, actor, session, matched, cabinetOrigin, claims.mfa);
   } catch (error) {
     return errorResponse(request, cabinetOrigin, error);
   }
@@ -176,6 +180,7 @@ export async function dispatchAuthenticatedRoute(
   session: RouteContext["session"],
   matched: NonNullable<ReturnType<typeof matchRoute>>,
   cabinetOrigin: string | undefined,
+  mfa?: boolean,
 ): Promise<Response> {
   const routeCtx: RouteContext = {
     request,
@@ -184,6 +189,7 @@ export async function dispatchAuthenticatedRoute(
     actor,
     realActor: actor,
     session,
+    mfa,
     params: matched.params,
     body: await readBodyFor(request.method, request),
   };

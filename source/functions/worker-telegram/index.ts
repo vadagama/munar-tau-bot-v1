@@ -50,6 +50,9 @@ async function fromOidc(
     throw new ApiError("SESSION_EXPIRED");
   }
   const actor = await buildActorForProfile(deps.admin, deps.db, profile, now);
+  if (!deps.demoEnvironment && !claims.mfa && actor.assignedRoles?.includes("root_admin")) {
+    throw new ApiError("FORBIDDEN", "Для Root Admin требуется второй фактор");
+  }
   return { actor, session };
 }
 

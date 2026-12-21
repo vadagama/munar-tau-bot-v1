@@ -8,8 +8,10 @@ import { saveStaffRoles, staffDetail, staffList } from "./staff.ts";
 import { buildActorForProfile } from "./actor-service.ts";
 import { noticeAllowed } from "../notifications/service.ts";
 import { authorizeRoleChange } from "./staff-policy.ts";
+import { applySystemRoleChange, approveSystemRoleChange } from "./system-roles.ts";
 class StaffTestDb extends MemoryDb {
   keys = new Map<string, { request_hash: string; response: unknown }>();
+  approval: Record<string, unknown> | undefined;
   override async query<T>(
     sql: string,
     params: readonly unknown[] = [],
@@ -25,6 +27,22 @@ class StaffTestDb extends MemoryDb {
         request_hash: String(params[2]),
         response: params[3],
       });
+    }
+    if (sql.startsWith("insert into system_role_approval")) {
+      const [person_id, owner_person_id, operator_person_id, operation, expected_version, reason] = params;
+      this.approval = {
+        id: "approval", person_id, owner_person_id, operator_person_id, operation,
+        expected_version, reason, applied_at: null, valid: true,
+      };
+      return [{ id: "approval" }] as T[];
+    }
+    if (sql.includes("from system_role_approval")) {
+      return this.approval && params[0] === this.approval.id && params[1] === this.approval.person_id
+        ? [this.approval] as T[]
+        : [];
+    }
+    if (sql.startsWith("update system_role_approval") && this.approval) {
+      this.approval.applied_at = new Date().toISOString();
     }
     return [];
   }
@@ -73,6 +91,90 @@ async function setup(managerRole: "chairman" | "tech_admin" = "chairman") {
   const card = await staffDetail(deps, actor, "worker");
   return { deps, actor, card, admin, db, audit };
 }
+
+async function setupSystemRoles() {
+  const h = await setup("tech_admin");
+  const targetId = "worker";
+  const operatorId = "operator";
+  h.admin.persons.set(operatorId, { ...h.admin.persons.get("chair")!, id: operatorId });
+  h.admin.profiles.set("profile-operator", {
+    ...h.admin.profiles.get("profile-chair")!, id: "profile-operator", personId: operatorId,
+  });
+  const seed = [...h.admin.assignments.values()].find((a) => a.role === "tech_admin")!;
+  const unrelated = [...h.admin.assignments.values()].find((a) => a.role === "executor")!;
+  await h.admin.revokeAssignment(h.db, unrelated.id, "chair");
+  await h.admin.insertAssignment(h.db, { ...seed, assignedByPersonId: "chair", personId: operatorId });
+  const techId = await h.admin.insertAssignment(h.db, { ...seed, assignedByPersonId: "chair", personId: targetId });
+  await h.admin.insertAssignment(h.db, { ...seed, assignedByPersonId: "chair", personId: targetId, role: "chairman" });
+  const operator = await buildActorForProfile(h.admin, h.db, h.admin.profiles.get("profile-operator")!, new Date());
+  const policy = { demo: true, ownerPersonId: "chair", operatorPersonId: operatorId };
+  const target = await staffDetail(h.deps, h.actor, targetId);
+  const input = {
+    operation: "correct_demo_and_grant_root",
+    reason: "Исправление назначения на демостенде",
+    expected_version: target.version,
+  };
+  return { ...h, targetId, techId, operator, policy, input };
+}
+
+it("владелец подтверждает исправление, отдельный оператор применяет его один раз с аудитом и отзывом сеанса", async () => {
+  const h = await setupSystemRoles();
+  await h.admin.ensureAccessSession(h.db, "target-session", "profile-worker", new Date());
+  const approval = await approveSystemRoleChange(h.deps, h.actor, h.targetId, h.policy, false, h.input, "approve");
+  await expect(applySystemRoleChange(h.deps, h.actor, h.targetId, h.policy, false, approval.id, "apply"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const saved = await applySystemRoleChange(h.deps, h.operator, h.targetId, h.policy, false, approval.id, "apply");
+  expect(saved.roles).toEqual(["administrator", "root_admin", "tech_admin"]);
+  expect(h.admin.assignments.get(h.techId)).toMatchObject({ role: "tech_admin", status: "active" });
+  expect(h.admin.sessions.get("target-session")?.revokedAt).toBeTruthy();
+  expect(h.audit.entries).toMatchObject([
+    { action: "staff.roles.approved", actorPersonId: "chair" },
+    { action: "staff.roles.changed", actorPersonId: "operator" },
+  ]);
+  expect(h.db.outbox).toHaveLength(1);
+  expect(await applySystemRoleChange(h.deps, h.operator, h.targetId, h.policy, false, approval.id, "apply")).toEqual(saved);
+  await expect(applySystemRoleChange(h.deps, h.operator, h.targetId, h.policy, false, approval.id, "another-key"))
+    .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+  expect(h.audit.entries).toHaveLength(2);
+});
+
+it("системная правка отклоняет самоназначение, устаревшую версию и изменение контура", async () => {
+  const h = await setupSystemRoles();
+  await expect(approveSystemRoleChange(h.deps, h.actor, h.targetId,
+    { ...h.policy, operatorPersonId: h.targetId }, false, h.input, "self"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(approveSystemRoleChange(h.deps, h.actor, h.targetId,
+    { ...h.policy, demo: false }, true, h.input, "production"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const approval = await approveSystemRoleChange(h.deps, h.actor, h.targetId, h.policy, false, h.input, "approve");
+  await h.admin.revokeAssignment(h.db, h.techId, "chair");
+  await expect(applySystemRoleChange(h.deps, h.operator, h.targetId, h.policy, false, approval.id, "stale"))
+    .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+  expect(h.db.outbox).toHaveLength(0);
+});
+
+it("выдача и отзыв Root Admin в рабочей среде требуют второго фактора", async () => {
+  const h = await setupSystemRoles();
+  for (const person of h.admin.persons.values()) person.isTest = false;
+  for (const profile of h.admin.profiles.values()) profile.isTest = false;
+  const actor = await buildActorForProfile(h.admin, h.db, h.admin.profiles.get("profile-chair")!, new Date());
+  const operator = await buildActorForProfile(h.admin, h.db, h.admin.profiles.get("profile-operator")!, new Date());
+  const policy = { ...h.policy, demo: false };
+  await expect(approveSystemRoleChange(h.deps, actor, h.targetId, policy, true, h.input, "correct"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const grant = { ...h.input, operation: "grant_root" };
+  await expect(approveSystemRoleChange(h.deps, actor, h.targetId, policy, false, grant, "grant"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const approval = await approveSystemRoleChange(h.deps, actor, h.targetId, policy, true, grant, "grant");
+  await expect(applySystemRoleChange(h.deps, operator, h.targetId, policy, false, approval.id, "apply"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const granted = await applySystemRoleChange(h.deps, operator, h.targetId, policy, true, approval.id, "apply");
+  expect(granted.roles).toContain("root_admin");
+  const revoke = await approveSystemRoleChange(h.deps, actor, h.targetId, policy, true,
+    { ...h.input, operation: "revoke_root", expected_version: granted.version }, "revoke");
+  const revoked = await applySystemRoleChange(h.deps, operator, h.targetId, policy, true, revoke.id, "apply-revoke");
+  expect(revoked.roles).toEqual(["chairman", "tech_admin"]);
+});
 it("замена ролей сохраняет историю, аудит и одно уведомление; повтор не дублирует", async () => {
   const h = await setup(),
     input = {

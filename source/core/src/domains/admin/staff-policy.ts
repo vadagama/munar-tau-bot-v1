@@ -3,7 +3,7 @@ import { canManageRole, canManageStaff } from "../../pdp/roles.ts";
 import { ApiError } from "../../errors/api.ts";
 export function staffRolesInput(value: unknown): StaffRole[] {
   if (
-    !Array.isArray(value) || value.length > 8 ||
+    !Array.isArray(value) || value.length > STAFF_ROLES.length ||
     value.some((r) => !STAFF_ROLES.includes(r as StaffRole)) ||
     new Set(value).size !== value.length
   ) {
