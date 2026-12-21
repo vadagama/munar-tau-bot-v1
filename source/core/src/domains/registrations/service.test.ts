@@ -386,6 +386,13 @@ it("анкета без помещения: подтверждение созд�
   expect(auditInputs).toHaveLength(1);
   expect(auditInputs[0]?.action).toBe("registration.approve");
   expect(auditInputs[0]?.scopeBuildings).toEqual([]);
+  const notices = h.writeParams.filter((_, index) => h.writes[index]?.startsWith("insert into outbox"));
+  expect(notices).toHaveLength(1);
+  expect(JSON.parse(String(notices[0]?.[0]))).toMatchObject({
+    personId: result.person_id,
+    template: "notices.registration.access_approved",
+    miniAppAddPremises: true,
+  });
 });
 
 it("анкета без помещения: привязка к карточке реестра не требует связи с помещением", async () => {

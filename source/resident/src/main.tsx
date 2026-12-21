@@ -23,6 +23,7 @@ import { PremisesInvite, pendingInvite } from "./premises-invite";
 import { ResidentRegistration } from "./registration";
 import { ResidentIdentity } from "./shell";
 import { submitResidentRequest, type ResidentFileTransfer } from "./file-transfer";
+import { ADD_PREMISES_ROUTE } from "../../core/src/bot/resident-card-route";
 import { ResidentApplications } from "./access-applications";
 import { LinkedRequest } from "./linked-request";
 import "./styles.css";
@@ -33,7 +34,7 @@ interface Page { items: Item[]; next_cursor: string | null }
 const requestFavorites = "#requests/favorites";
 
 function isReturnRoute(route: string) {
-  return route === "#publications" || /^#(?:(?:requests|applications|publications|polls)|alerts\/(?:incident|outage)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/action)?$/i.test(route);
+  return route === ADD_PREMISES_ROUTE || route === "#publications" || /^#(?:(?:requests|applications|publications|polls)|alerts\/(?:incident|outage)|community\/(?:publications|documents|polls|initiatives|incidents))\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/action)?$/i.test(route);
 }
 
 function Requests({ lang, route }: { lang: Lang; route: string }) {

@@ -672,16 +672,24 @@ export async function reviewRegistration(
         "update timer set state='canceled' where entity_id=$1 and state='pending'",
         [id],
       );
-    await notifyTelegram(
-      exec,
-      row.telegram_user_id,
-      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: "" })
-        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:""}),
-      `${id}:${state}:${row.updated_at}`,
-      "resident",
-      deps.templates,
-      correction ? undefined : { templateButton: { id: "open", command: decision === "clarify" ? "/fix" : "/status" } },
-    );
+    const noticeKey = `${id}:${state}:${row.updated_at}`;
+    if (decision === "approve" && !row.premises_id && !correction && typeof personId === "string") {
+      await notifyPerson(exec, personId, templateNotice("notices.registration.access_approved"), noticeKey, {
+        audience: "personal",
+        miniAppAddPremises: true,
+      });
+    } else {
+      await notifyTelegram(
+        exec,
+        row.telegram_user_id,
+        correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: "" })
+          : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:""}),
+        noticeKey,
+        "resident",
+        deps.templates,
+        correction ? undefined : { templateButton: { id: "open", command: decision === "clarify" ? "/fix" : "/status" } },
+      );
+    }
     await recordAudit(
       deps,
       exec,

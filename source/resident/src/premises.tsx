@@ -4,6 +4,7 @@ import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiClientError } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
+import { ADD_PREMISES_ROUTE } from "../../core/src/bot/resident-card-route";
 import { PremisesApplication } from "./premises-application";
 import { label, premiseLabels, roleLabels, stateLabels } from "../../core/src/locales/registry";
 
@@ -53,7 +54,7 @@ export function ResidentPremises({ lang }: { lang: Lang }) {
   }, []);
   usePageRefresh(refresh, route === "#premises");
   const editId = route.match(/^#premises\/applications\/([a-f0-9-]+)$/i)?.[1];
-  if (route === "#premises/add" || editId) {
+  if (route === ADD_PREMISES_ROUTE || editId) {
     return <PremisesApplication key={route} lang={lang} id={editId} onClose={close} />;
   }
   const cards = overview ? premisesCards(overview) : [];

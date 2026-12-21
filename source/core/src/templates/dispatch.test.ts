@@ -287,3 +287,50 @@ it("публикация из прежней очереди получает д�
     inline_keyboard: [[{ text: "Открыть в приложении", web_app: { url: "https://osi-resident.pages.dev/?open=publication_" + B1 } }]],
   });
 });
+
+it.each([
+  { language: "ru", botName: "munar_tau_user_bot", expected: {
+    text: "Открыть в приложении", url: "https://t.me/munar_tau_user_bot?startapp=add-premises",
+  } },
+  { language: "kk", launchUrl: "https://osi-resident.pages.dev", expected: {
+    text: "Қолданбада ашу", web_app: { url: "https://osi-resident.pages.dev/?open=add-premises" },
+  } },
+  { language: "ru", expected: { text: "Добавить помещение", callback_data: "/add" } },
+])("уведомление о подтверждении доступа содержит кнопку добавления помещения", async ({ language, launchUrl, botName, expected }) => {
+  let queued: Record<string, unknown> | undefined;
+  const sent: unknown[][] = [];
+  const db: DbClient = {
+    close: async () => {},
+    transaction: fn => fn(db),
+    async query<T>(sql: string, params: readonly unknown[] = []) {
+      let rows: unknown[] = [];
+      if (sql.startsWith("select id,payload from outbox")) rows = [{
+        id: "event", payload: {
+          personId: "p", key: "registration-approval", audience: "personal",
+          template: "notices.registration.access_approved", miniAppAddPremises: true,
+        },
+      }];
+      else if (sql.startsWith("select p.id from profile")) rows = [{ id: "profile" }];
+      else if (sql.includes("from profile where id =")) rows = [{ id: "profile", person_id: "p", language, is_test: false, archived_at: null }];
+      else if (sql.includes("from person where id =")) rows = [{ id: "p", status: "active", is_test: false }];
+      else if (sql.startsWith("select telegram_user_id from profile")) rows = [{ telegram_user_id: "12345" }];
+      else if (sql.startsWith("insert into notification(")) queued = {
+        id: "notice", channel: "telegram", recipient_person_id: "p", bot: "resident",
+        text: params[1], event_type: params[3], event_ref: params[4], audience: params[8],
+        reply_markup: JSON.parse(String(params[11])),
+      };
+      else if (sql.startsWith("select * from notification where state='queued'") && queued) {
+        rows = [queued];
+        queued = undefined;
+      }
+      return rows as T[];
+    },
+  };
+  const deps = { db } as RegistryDeps;
+  expect(await dispatchNotices(deps)).toBe(1);
+  expect(await sendNotifications(deps, async (...args) => { sent.push(args); },
+    undefined, undefined, undefined, false, launchUrl, undefined, botName)).toBe(1);
+  expect(sent).toEqual([["12345", expect.stringContaining(
+    language === "ru" ? "квартиру или другое имущество" : "пәтеріңізді немесе басқа мүлікті",
+  ), "resident", { inline_keyboard: [[expected]] }]]);
+});
