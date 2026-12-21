@@ -28,6 +28,27 @@ export const APPLICATION_PROCESSING_RULES = {
   cleaning: "cleaning_processing",
 } as const satisfies Record<Exclude<ApplicationKind, "gate_opening">, string>;
 
+const applicationKinds: Record<string, string> = {
+  gate_opening: "Открытие шлагбаума",
+  permanent_vehicle: "Постоянный проезд",
+  entrance_pass: "Пропуск в подъезд",
+  parking_access: "Доступ на паркинг",
+  cleaning: "Клининг",
+};
+const applicationStates: Record<string, string> = {
+  new: "Новая",
+  in_work: "В работе",
+  need_clarification: "Нужно уточнение",
+  awaiting_confirmation: "Ожидает подтверждения",
+  rework: "На доработке",
+  closed: "Закрыта",
+  canceled: "Отменена",
+  rejected: "Отказано",
+};
+export const APPLICATION_REPORT_STATES = Object.keys(applicationStates);
+export const applicationKindLabel = (kind: string) => applicationKinds[kind] ?? kind;
+export const applicationStateLabel = (state: string) => state === "draft" ? "Черновик" : applicationStates[state] ?? state;
+
 export type FieldMode = "hidden" | "optional" | "required";
 
 export interface ApplicationVariant {

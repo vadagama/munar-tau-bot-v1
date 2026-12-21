@@ -3,8 +3,8 @@ import { REPORT_ROUTES,aggregateFilters,reportFilters } from "./report-handlers.
 import { matchRoute,type RouteContext } from "./handlers.ts";
 import { makeTestActor } from "../../core/src/testing/actors.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
-Deno.test("REP: все одиннадцать маршрутов используют эффективную персону и собственный PDP",()=>{
- assertEquals(REPORT_ROUTES.length,11);for(const r of REPORT_ROUTES){assertEquals(r.evaluateAs,"effective");assertEquals(r.action.startsWith("report."),true);assertEquals(matchRoute(r.method,r.path.replace(":id",crypto.randomUUID()))?.route.path,r.path);}
+Deno.test("REP: маршруты используют эффективную персону и собственный PDP",()=>{
+ assertEquals(REPORT_ROUTES.length,12);for(const r of REPORT_ROUTES){assertEquals(r.evaluateAs,"effective");assertEquals(r.action.startsWith("report."),true);assertEquals(matchRoute(r.method,r.path.replace(":id",crypto.randomUUID()))?.route.path,r.path);}
 });
 Deno.test("REP: URL-фильтры типизированы, неизвестные и повторные отклоняются",()=>{
  assertEquals(reportFilters(new URL("https://test/v1/reports/tasks?from=2026-10-01&to=2026-11-01&building_ids=a,b&offset=10&forceFunctionRegion=ap-southeast-2")),{from:"2026-10-01",to:"2026-11-01",building_ids:["a","b"],offset:10});

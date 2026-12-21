@@ -5,7 +5,7 @@ import { recordAudit } from "../registry/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import type { FileStorage } from "../requests/files.ts";
 import { resolveExportActor } from "./export-actor.ts";
-import { checkExportScope,exportEmulation,exportResourcesAllowed,reportExportJob,reportWorkbook,REPORT_XLSX_MIME,type ReportExportJob } from "./export.ts";
+import { checkExportScope,exportEmulation,exportResourcesAllowed,reportExportFilename,reportExportJob,reportWorkbook,REPORT_XLSX_MIME,type ReportExportJob } from "./export.ts";
 import { operationalReport } from "./service.ts";
 
 async function gate(exec:DbExecutor,deadline:number){
@@ -53,7 +53,7 @@ export async function processReportExports(deps:RegistryDeps,storage:FileStorage
   const bytes=await reportWorkbook(job.kind,items,{...report.period,as_of:job.as_of});
   if(Date.now()+1000>=deadline)return 0;
   const path=`reports/${job.is_test?"test":"real"}/${job.id}/${job.lease_token}.xlsx`;
-  await storage.put("internal",path,bytes,REPORT_XLSX_MIME);
+  await storage.put("internal",path,bytes,REPORT_XLSX_MIME,reportExportFilename(job));
   const info=await storage.info("internal",path);
   if(info.size!==bytes.byteLength||info.mime!==REPORT_XLSX_MIME)throw new Error("Storage metadata mismatch");
   return await deps.db.transaction(async exec=>{

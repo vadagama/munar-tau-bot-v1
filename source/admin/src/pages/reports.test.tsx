@@ -1,35 +1,108 @@
-import { act,cleanup,fireEvent,render,screen } from "@testing-library/react";
-import { afterEach,beforeEach,expect,it,vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReportsPage } from "./reports";
 import { apiFetch } from "../lib/api";
-const state=vi.hoisted(()=>({identity:"one",roles:["administrator"]}));
-vi.mock("../lib/api",()=>({apiFetch:vi.fn()}));
-vi.mock("../lib/identity",()=>({useCabinetIdentity:()=>({roles:state.roles,identity:{id:state.identity}})}));
-const result={kind:"requests",available:true,is_test:false,as_of:"2026-10-24T00:00:00Z",period:{from:"2026-10-01T00:00:00Z",to:"2026-11-01T00:00:00Z",timezone:"Asia/Almaty"},filter_options:{buildings:[],assignees:[]},flows:{received:3,completed:1},snapshot:{open:2,overdue:0,unknown:0},sample_sizes:{registered:3,unknown_response:1},durations:{first_response:{calendar:{mean:15,median:10,n:2},working:{mean:null,median:null,n:0}}},items:[{id:"r1",number:"З-42",state:"new",category:"Двор",calendar_minutes:15}],total:1,has_more:false};
-beforeEach(()=>{state.identity="one";state.roles=["administrator"];});
-afterEach(()=>{cleanup();vi.clearAllMocks();vi.restoreAllMocks();});
-it("разделяет поток, снимок, длительности и неизвестные данные; переход ведёт в карточку",async()=>{
- vi.mocked(apiFetch).mockResolvedValue(result);render(<ReportsPage/>);expect(await screen.findByRole("link",{name:"З-42"})).toHaveAttribute("href","/requests?request=r1");expect(screen.getByText("Поток за период")).toBeInTheDocument();expect(screen.getByText("Снимок на дату")).toBeInTheDocument();expect(screen.getByText(/Рабочая длительность: Нет данных \(n=0\)/)).toBeInTheDocument();
+
+const session = vi.hoisted(() => ({ identity: "one", roles: ["administrator"] }));
+vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: session.roles, identity: { id: session.identity } }) }));
+const result = {
+  available: true, is_test: false, filter_options: { buildings: [], assignees: [] },
+  flows: { received: 3, completed: 1 }, snapshot: { open: 2 }, operational: { new: 1 },
+  sample_sizes: { registered: 3 }, kpi: { available: true, configured: false },
+  durations: { first_response: { calendar: { mean: 15, median: 10, n: 2 }, working: { n: 0 } } },
+  rating: { mean: 5, rated: 1, author_closed: 1 },
+  items: [{ id: "r1", number: "З-42", state: "new", category: "Двор", calendar_minutes: 15,
+    assignee_name: "Ахметов Данияр Ерланович, Ким Алексей Сергеевич" }],
+  total: 1, has_more: false,
+};
+beforeEach(() => { session.identity = "one"; session.roles = ["administrator"]; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+it("председатель видит три вкладки и ссылку на карточку", async () => {
+  session.roles = ["chairman"];
+  vi.mocked(apiFetch).mockResolvedValue({ ...result, items: [
+    ...result.items, { ...result.items[0], id: "r2", number: "З-43", assignee_name: null },
+  ] });
+  render(<ReportsPage/>);
+  expect(await screen.findByRole("link", { name: "З-42" })).toHaveAttribute("href", "/requests?request=r1");
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Обращения", "Задания", "Заявки"]);
+  expect(screen.queryByRole("heading", { name: "Поток за период" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Снимок на дату|Рабочая очередь|Первый ответ|Размеры выборок|Оценка авторов|Первые три месяца|Объектов в выборке|Дата запуска KPI|Порог «скоро срок»|Excel-экспорт|^Срез:/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Расчёт" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Исполнитель" })).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /З-42/ })).getByText("Ахметов Данияр Ерланович, Ким Алексей Сергеевич")).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /З-43/ })).getByText("Нет данных")).toBeInTheDocument();
+  const excel = screen.getByRole("button", { name: "Скачать Excel" });
+  expect(excel.nextElementSibling).toBe(screen.getByRole("button", { name: "Колонки" }));
 });
-it("исполнитель видит свою работу, без управленческих вкладок и экспорта",async()=>{
- state.roles=["executor"];vi.mocked(apiFetch).mockResolvedValue({...result,kind:"tasks",items:[]});render(<ReportsPage/>);await screen.findByText("Поток за период");expect(apiFetch).toHaveBeenCalledWith("/v1/reports/tasks",expect.anything());expect(screen.queryByRole("button",{name:"Создать Excel"})).not.toBeInTheDocument();expect(screen.queryByRole("tab",{name:"Обращения"})).not.toBeInTheDocument();
+
+it("исполнитель видит задания и заявки, без вкладки обращений и экспорта", async () => {
+  session.roles = ["executor"];
+  vi.mocked(apiFetch).mockResolvedValue({ ...result, items: [
+    { id: "task1", number: "ЗД-37", title: "Освещение", assignee_name: "Ким Алексей Сергеевич" },
+  ] });
+  render(<ReportsPage/>);
+  const row = await screen.findByRole("row", { name: /ЗД-37/ });
+  expect(within(row).getByRole("cell", { name: "Ким Алексей Сергеевич" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Исполнитель" })).toBeInTheDocument();
+  expect(apiFetch).toHaveBeenCalledWith("/v1/reports/tasks", expect.anything());
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Задания", "Заявки"]);
+  expect(screen.queryByRole("button", { name: "Скачать Excel" })).not.toBeInTheDocument();
 });
-it("поздний ответ прежней персоны не раскрывается",async()=>{
- let finish!:(value:unknown)=>void;vi.mocked(apiFetch).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValue({...result,items:[],flows:{received:0}});const view=render(<ReportsPage/>);state.identity="two";view.rerender(<ReportsPage/>);await act(async()=>finish(result));expect(screen.queryByRole("link",{name:"З-42"})).not.toBeInTheDocument();
+
+it("поздний ответ прежней персоны не раскрывается", async () => {
+  let finish!: (value: unknown) => void;
+  vi.mocked(apiFetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ ...result, items: [], flows: { received: 0 } });
+  const view = render(<ReportsPage/>);
+  session.identity = "two";
+  view.rerender(<ReportsPage/>);
+  await act(async () => finish(result));
+  expect(screen.queryByRole("link", { name: "З-42" })).not.toBeInTheDocument();
 });
-it("недоступность VS-6 не отображает фиктивные финансовые нули",async()=>{
- vi.mocked(apiFetch).mockImplementation(async path=>path.endsWith("payments")?{available:false,reason:"VS6_SOURCE_UNAVAILABLE"}:result);render(<ReportsPage/>);await screen.findByText("Поток за период");fireEvent.click(screen.getByRole("tab",{name:"Финансы"}));expect(await screen.findByText(/Финансовый источник VS-6 пока недоступен/)).toBeInTheDocument();expect(screen.queryByText("Поток за период")).not.toBeInTheDocument();
+
+it("Excel по заявкам ждёт готовности и запускает скачивание одним нажатием", async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/reports/export") return { id: "job1", state: "pending" };
+    if (path === "/v1/reports/exports/job1") return { id: "job1", state: "ready" };
+    if (path.endsWith("/url")) return { url: "https://private.test/download", filename: "report.xlsx" };
+    if (path === "/v1/reports/applications") return { ...result, items: [
+      { id: "app1", number: "ЗА-15", kind: "entrance_pass", state: "new", assignee_name: "Ахметов Данияр Ерланович" },
+    ] };
+    return result;
+  });
+  render(<ReportsPage/>);
+  fireEvent.click(screen.getByRole("tab", { name: "Заявки" }));
+  expect(await screen.findByRole("link", { name: "ЗА-15" })).toHaveAttribute("href", "/access-applications/app1");
+  expect(screen.queryByRole("heading", { name: "Поток за период" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Исполнитель" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "Ахметов Данияр Ерланович" })).toBeInTheDocument();
+  expect(screen.getByText("Пропуск в подъезд")).toBeInTheDocument();
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "Скачать Excel" }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(apiFetch).toHaveBeenCalledWith("/v1/reports/export", expect.objectContaining({
+    method: "POST", body: expect.objectContaining({ kind: "applications", from: expect.any(String), to: expect.any(String) }),
+    idempotencyKey: expect.any(String),
+  }));
+  expect(click).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(click.mock.contexts[0]).toMatchObject({ href: "https://private.test/download", download: "report.xlsx" });
 });
-it("экспорт сохраняет намерение и скрывает ссылку при отзыве доступа",async()=>{
- const job={id:"job1",kind:"requests",state:"pending",as_of:result.as_of,filters:{from:"2026-10-01",to:"2026-11-01"}};let revoke=false;
- vi.mocked(apiFetch).mockImplementation(async path=>{if(path==="/v1/reports/export")return job;if(path.endsWith("/url"))return {url:"https://private.test/download"};if(path.includes("/exports/")){if(revoke)throw new Error("Доступ отозван");return {...job,state:"ready"};}return result;});
- render(<ReportsPage/>);await screen.findByText("Поток за период");fireEvent.click(screen.getByRole("button",{name:"Создать Excel"}));await screen.findByText("В очереди");fireEvent.click(screen.getByRole("button",{name:"Проверить экспорт"}));fireEvent.click(await screen.findByRole("button",{name:"Получить ссылку"}));expect(await screen.findByRole("link",{name:"Скачать файл"})).toHaveAttribute("href","https://private.test/download");
- revoke=true;fireEvent.click(screen.getByRole("button",{name:"Проверить экспорт"}));await screen.findByText("Доступ отозван");expect(screen.queryByRole("link",{name:"Скачать файл"})).not.toBeInTheDocument();
-});
-it("сохранение KPI после смены периода обновляет актуальный фильтр",async()=>{
- state.roles=["chairman"];let finish!:(value:unknown)=>void;
- vi.mocked(apiFetch).mockImplementation(async(path,options)=>path==="/v1/reports/launch"?new Promise(resolve=>{finish=resolve;}):{...result,items:options?.query?.from==="2026-09-01"?[]:result.items});
- render(<ReportsPage/>);await screen.findByText("Поток за период");fireEvent.change(screen.getByLabelText("Дата запуска KPI",{selector:"input"}),{target:{value:"2026-10-01"}});fireEvent.change(screen.getByLabelText("Причина настройки KPI"),{target:{value:"Запуск"}});fireEvent.click(screen.getByRole("button",{name:"Сохранить дату запуска"}));
- fireEvent.change(screen.getByLabelText("Начало периода"),{target:{value:"2026-09-01"}});await screen.findByText("Объектов за выбранный период нет");await act(async()=>finish({}));
- const gets=vi.mocked(apiFetch).mock.calls.filter(([path])=>path==="/v1/reports/requests");expect(gets.at(-1)?.[1]?.query?.from).toBe("2026-09-01");expect(screen.queryByRole("link",{name:"З-42"})).not.toBeInTheDocument();
+
+it("при отказе в выдаче ссылки браузер не скачивает файл", async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/reports/export") return { id: "job1", state: "ready" };
+    if (path.endsWith("/url")) throw new Error("Доступ отозван");
+    return result;
+  });
+  render(<ReportsPage/>);
+  await screen.findByRole("link", { name: "З-42" });
+  fireEvent.click(screen.getByRole("button", { name: "Скачать Excel" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Доступ отозван");
+  expect(click).not.toHaveBeenCalled();
 });

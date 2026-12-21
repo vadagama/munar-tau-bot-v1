@@ -47,6 +47,7 @@ Deno.test("R2 writes are create-only and metadata uses the same private key", as
     if (request.method === "PUT") {
       assertEquals(request.headers.get("if-none-match"), "*");
       assertEquals(request.headers.get("content-type"), "application/pdf");
+      assertEquals(request.headers.get("content-disposition"), "attachment; filename*=UTF-8''report.xlsx");
     }
     return Promise.resolve(
       new Response(null, {
@@ -60,6 +61,7 @@ Deno.test("R2 writes are create-only and metadata uses the same private key", as
       "id/file",
       new Uint8Array([1, 2]),
       "application/pdf",
+      "report.xlsx",
     );
     assertEquals(await storage.info("internal", "id/file"), {
       size: 2,
@@ -92,8 +94,8 @@ Deno.test("migration signs a legacy URL only when the R2 object is missing", asy
   };
   try {
     assertEquals(
-      await storage.sign("resident", "id/file", 300),
-      "https://test.supabase.co/storage/v1/object/sign/legacy",
+      await storage.sign("resident", "id/file", 300, "report.xlsx"),
+      "https://test.supabase.co/storage/v1/object/sign/legacy?download=report.xlsx",
     );
     r2Status = 200;
     assertEquals(

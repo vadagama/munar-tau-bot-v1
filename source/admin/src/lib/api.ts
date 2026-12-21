@@ -28,6 +28,7 @@ export class ApiClientError extends Error {
 }
 
 export interface ApiRequest {
+  signal?: AbortSignal;
   idempotencyKey?: string;
   redirectOnUnauthorized?: boolean;
   file?: File;
@@ -86,6 +87,7 @@ export async function requestJson<T>(
   }
 
   const response = await fetch(url, {
+    signal: request.signal,
     method: request.method ?? "GET",
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),

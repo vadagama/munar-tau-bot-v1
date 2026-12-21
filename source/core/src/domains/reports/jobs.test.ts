@@ -32,7 +32,7 @@ function fixture(isTest=false){
 beforeEach(()=>vi.clearAllMocks());
 it("один lease, приватный путь по режиму и сохранённая граница; DTO скрывает внутренние поля",async()=>{
  const h=fixture(true);expect(await processReportExports(h.deps,h.storage)).toBe(1);expect(h.job.state).toBe("ready");expect(h.job.attempts).toBe(1);
- expect(h.storage.put).toHaveBeenCalledWith("internal",expect.stringContaining(`/test/${h.job.id}/`),expect.any(Uint8Array),REPORT_XLSX_MIME);
+ expect(h.storage.put).toHaveBeenCalledWith("internal",expect.stringContaining(`/test/${h.job.id}/`),expect.any(Uint8Array),REPORT_XLSX_MIME,`report-tasks-${h.job.id}.xlsx`);
  const card=await getReportExport(h.deps,h.actor,h.job.id);expect(card).not.toHaveProperty("storage_path");expect(card).not.toHaveProperty("permission_snapshot");
  expect(h.queries[0]).toContain("pg_try_advisory");
 });

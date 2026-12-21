@@ -106,13 +106,16 @@ export async function listApplicationMessages(exec: DbExecutor, actor: Actor, id
   );
 }
 
+export const staffManagedApplicationScope = `($2 or a.building_id=any($3::uuid[])
+  or (a.kind='gate_opening' and a.building_id is null and $6))`;
+export const staffOwnApplicationScope = `(a.assigned_person_id=$4 and
+  ((a.kind='gate_opening' and a.building_id is null) or a.building_id=any($5::uuid[])))`;
 const staffApplicationScope = `a.is_test=$1 and a.state<>'draft' and
-  ($2 or a.building_id=any($3::uuid[]) or (a.kind='gate_opening' and a.building_id is null and $6)
-    or (a.assigned_person_id=$4 and ((a.kind='gate_opening' and a.building_id is null) or a.building_id=any($5::uuid[]))))`;
+  (${staffManagedApplicationScope} or ${staffOwnApplicationScope})`;
 
-const applicationBuilding = "coalesce(a.target_building_id, a.building_id)";
+export const applicationBuilding = "coalesce(a.target_building_id, a.building_id)";
 
-function staffApplicationParams(actor: Actor) {
+export function staffApplicationParams(actor: Actor) {
   const assignments = actor.assignments.filter(a => isGateStaffRole(a.role));
   if (actor.person.status !== "active" || !assignments.length) throw new ApiError("FORBIDDEN");
   const managers = assignments.filter(a => a.role === "administrator" || a.role === "deputy");
