@@ -14,6 +14,7 @@ class StaffTestDb extends MemoryDb {
   keys = new Map<string, { request_hash: string; response: unknown }>();
   approval: Record<string, unknown> | undefined;
   expiredDemoAssignments: { id: string; person_id: string; valid_until: string }[] = [];
+  temporaryOperatorGrant?: { assignmentId: string; ownerId: string };
   override async query<T>(
     sql: string,
     params: readonly unknown[] = [],
@@ -48,6 +49,10 @@ class StaffTestDb extends MemoryDb {
     }
     if (sql.includes("update staff_assignment assignment set status='revoked'")) {
       return this.expiredDemoAssignments.splice(0) as T[];
+    }
+    if (sql.includes("and action=$2 and actor_person_id=$3")) {
+      return this.temporaryOperatorGrant?.assignmentId === params[0] &&
+          this.temporaryOperatorGrant?.ownerId === params[2] ? [{ id: 123 }] as T[] : [];
     }
     return [];
   }
@@ -200,6 +205,50 @@ it("системная правка отклоняет самоназначен�
   await expect(applySystemRoleChange(h.deps, h.operator, h.targetId, h.policy, false, approval.id, "stale"))
     .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
   expect(h.db.outbox).toHaveLength(0);
+});
+
+it("закрытие временного доступа меняет роли владельца и оператора одной подтверждённой операцией", async () => {
+  const h = await setupSystemRoles();
+  const seed = [...h.admin.assignments.values()].find((row) => row.personId === "chair")!;
+  const previousOperator = [...h.admin.assignments.values()].find((row) => row.personId === "operator")!;
+  await h.admin.revokeAssignment(h.db, previousOperator.id, "chair");
+  const tempId = await h.admin.insertAssignment(h.db, {
+    ...seed, personId: "operator", assignedByPersonId: "chair",
+    validUntil: new Date(Date.now() + 120_000).toISOString(),
+  });
+  h.db.temporaryOperatorGrant = { assignmentId: tempId, ownerId: "chair" };
+  for (const role of ["chairman", "root_admin"] as const) {
+    await h.admin.insertAssignment(h.db, { ...seed, role, assignedByPersonId: "chair" });
+  }
+  const owner = await buildActorForProfile(h.admin, h.db, h.admin.profiles.get("profile-chair")!, new Date());
+  const operator = await buildActorForProfile(h.admin, h.db, h.admin.profiles.get("profile-operator")!, new Date());
+  await h.admin.ensureAccessSession(h.db, "owner-session", "profile-chair", new Date());
+  await h.admin.ensureAccessSession(h.db, "operator-session", "profile-operator", new Date());
+  const ownerVersion = (await staffDetail(h.deps, owner, "chair")).version;
+  const operatorVersion = (await staffDetail(h.deps, owner, "operator")).version;
+  const approvalInput = {
+    operation: "correct_demo_owner_and_close_operator",
+    expected_version: ownerVersion, operator_expected_version: operatorVersion,
+    reason: "Закрытие временного доступа после настройки Frankfurt",
+  };
+  await expect(approveSystemRoleChange(h.deps, owner, "chair", h.policy, false,
+    { ...approvalInput, operator_expected_version: "0".repeat(64) }, "stale"))
+    .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+  const approval = await approveSystemRoleChange(h.deps, owner, "chair", h.policy, false, approvalInput, "approve");
+  await expect(applySystemRoleChange(h.deps, owner, "chair", h.policy, false, approval.id, "self"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const result = await applySystemRoleChange(h.deps, operator, "chair", h.policy, false, approval.id, "apply");
+  expect(result).toMatchObject({
+    roles: ["administrator", "root_admin"], operator_roles: [], audit_id: 2, operator_audit_id: 3,
+  });
+  expect(h.admin.assignments.get(tempId)?.status).toBe("revoked");
+  expect(h.admin.persons.get("operator")?.status).toBe("active");
+  expect(h.admin.sessions.get("owner-session")?.revokedAt).toBeTruthy();
+  expect(h.admin.sessions.get("operator-session")?.revokedAt).toBeTruthy();
+  expect(h.audit.entries.map((entry) => entry.action)).toEqual([
+    "staff.roles.approved", "staff.roles.changed", "tech.staff.demo_tech_admin.revoked",
+  ]);
+  expect(h.db.outbox).toHaveLength(2);
 });
 
 it("выдача и отзыв Root Admin в рабочей среде требуют второго фактора", async () => {
