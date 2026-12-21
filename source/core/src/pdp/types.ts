@@ -84,6 +84,7 @@ export interface Actor {
 
 /** Ссылка на ресурс проверки (минимум для действий VS-1). */
 export interface ResourceRef {
+  demoTechAdminGrant?: { ownerId: string; targetId: string };
   systemRoleAccess?: {
     ownerPersonId: string;
     operatorPersonId: string;

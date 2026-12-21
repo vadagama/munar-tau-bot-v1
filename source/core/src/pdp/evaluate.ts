@@ -43,6 +43,16 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
     return authorized ? ALLOW : deny("Требуется уполномоченный участник системной операции");
   }
 
+  if (action === "staff.demo_tech_admin.grant") {
+    const grant = resource.demoTechAdminGrant;
+    return grant && actor.person.status === "active" &&
+        actor.person.isTest === actor.profile.isTest &&
+        grant.ownerId === actor.person.id && grant.targetId !== actor.person.id &&
+        actor.assignments.some((a) => a.role === "tech_admin" && !a.inherited)
+      ? ALLOW
+      : deny("Требуется владелец демостенда с назначением технического администратора");
+  }
+
   if(action.startsWith("moderation."))return moderationDecision(actor,action,resource);
   if(action==="initiative.use")return actor.person.status==="active"?ALLOW:deny("Учётная запись недоступна");
   if (action === "access_application.use") return actor.person.status === "active" ? ALLOW : deny("Учётная запись недоступна");
