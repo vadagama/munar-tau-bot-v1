@@ -1,5 +1,5 @@
 import { ProfileMenu } from "./profile-menu";
-import { Badge, Space, Typography } from "../display-ui";
+import { Alert, Badge, LoadingPlaceholder, Space, Typography } from "../display-ui";
 import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
 import { useSessionActivity } from "../lib/use-session-activity";
 import { apiFetch } from "../lib/api";
@@ -48,7 +48,7 @@ export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { identity, roles, refreshIdentity } = useCabinetIdentity();
+  const { identity, roles, isError, refreshIdentity } = useCabinetIdentity();
   usePageRefresh(refreshIdentity);
   useSessionActivity(!!identity, method => apiFetch(SESSION_ACTIVITY_PATH, { method }));
   const { mutate: logout } = useLogout();
@@ -70,6 +70,17 @@ export function AppLayout() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [narrow, menuOpen]);
+
+  if (!identity) {
+    if (isError) {
+      return <Alert type="error" role="alert" message="Не удалось загрузить профиль."
+        action={<Space>
+          <Button onClick={() => void refreshIdentity().catch(() => undefined)}>Повторить</Button>
+          <Button onClick={() => logout()}>Выйти</Button>
+        </Space>} />;
+    }
+    return <LoadingPlaceholder label="Загрузка профиля" />;
+  }
 
   const manager = roles.some(role => ["chairman", "administrator", "deputy"].includes(role));
   const canConfigureApplications = roles.some(role => role === "chairman" || role === "administrator");
@@ -149,11 +160,11 @@ export function AppLayout() {
             Кабинет ОСИ
           </Typography.Title>
           <Space wrap style={{ maxWidth: "100%" }}>
-            <ProfileMenu fullName={identity?.fullName} onLogout={() => logout()} />
+            <ProfileMenu fullName={identity.fullName} onLogout={() => logout()} />
           </Space>
         </Header>
         <Content className="cabinet-content" style={{ width: "100%", padding: "24px 24px 48px" }}>
-          <Outlet key={identity?.me.profile.id} />
+          <Outlet key={identity.me.profile.id} />
         </Content>
       </Layout>
     </Layout>

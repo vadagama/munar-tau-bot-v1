@@ -5,20 +5,32 @@ import { apiFetch } from "../lib/api";
 import * as features from "../lib/cabinet-features";
 import { AppLayout } from "./app-layout";
 
-const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], withProfile: false, logout: vi.fn() }));
+const state = vi.hoisted(() => ({
+  roles: ["chairman", "tech_admin"],
+  withProfile: true,
+  profileFailed: false,
+  retry: vi.fn().mockResolvedValue(undefined),
+  logout: vi.fn(),
+}));
 vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: state.logout }) }));
 vi.mock("../lib/identity", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/identity")>(),
-  useCabinetIdentity: () => ({ roles: state.roles, identity: state.withProfile ? {
-    fullName: "Тестовый житель", me: {
-      profile: { id: "resident" }, person: { full_name: "Тестовый житель" },
-    },
-  } : undefined }),
+  useCabinetIdentity: () => ({
+    roles: state.withProfile ? state.roles : [],
+    isError: state.profileFailed,
+    refreshIdentity: state.retry,
+    identity: state.withProfile ? {
+      fullName: "Тестовый житель",
+      me: { profile: { id: "resident" }, person: { full_name: "Тестовый житель" } },
+    } : undefined,
+  }),
 }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ persons: [] }) }));
+vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
 afterEach(() => {
   cleanup();
-  state.withProfile = false;
+  state.roles = ["chairman", "tech_admin"];
+  state.withProfile = true;
+  state.profileFailed = false;
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -42,13 +54,38 @@ function stubNarrowScreen(matches: boolean) {
   });
   return () => Object.defineProperty(window, "matchMedia", { writable: true, value: original });
 }
-function show(path = "/") {
-  render(<MemoryRouter initialEntries={[path]}>
+function cabinet(path = "/") {
+  return (<MemoryRouter initialEntries={[path]}>
     <Routes><Route element={<AppLayout />}>
       <Route path="*" element={<div>Страница</div>} />
     </Route></Routes>
   </MemoryRouter>);
 }
+function show(path = "/") {
+  return render(cabinet(path));
+}
+it("показывает меню и выбранную страницу только после загрузки профиля", () => {
+  state.roles = ["administrator"];
+  state.withProfile = false;
+  const view = show("/tasks");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.queryByText("Страница")).toBeNull();
+  expect(screen.getByRole("status", { name: "Загрузка профиля" })).toBeVisible();
+
+  state.withProfile = true;
+  view.rerender(cabinet("/tasks"));
+  expect(screen.getByRole("menuitem", { name: "Обращения" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Задания" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("Страница")).toBeVisible();
+});
+it("предлагает повторить загрузку при ошибке профиля", () => {
+  state.withProfile = false;
+  state.profileFailed = true;
+  show();
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(state.retry).toHaveBeenCalledOnce();
+});
 it("порядок главного меню и вложенные настройки соответствуют структуре кабинета", () => {
   vi.spyOn(features, "worksMenuVisible", "get").mockReturnValue(false);
   vi.spyOn(features, "incidentsMenuVisible", "get").mockReturnValue(false);
@@ -101,7 +138,8 @@ it("импорт и экспорт раскрывает настройки и в
 it("вне эмуляции не показывает выбор роли и не загружает персон", () => {
   show();
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
-  expect(apiFetch).not.toHaveBeenCalled();
+  const allowed = ["/v1/requests/search", "/v1/tasks", "/v1/incidents", "/v1/meta/cabinet-appearance"];
+  expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => !allowed.includes(path))).toEqual([]);
 });
 it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {
   const restore = stubNarrowScreen(narrow);
