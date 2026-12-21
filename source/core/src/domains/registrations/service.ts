@@ -702,29 +702,35 @@ export async function reviewRegistration(
 export async function createInvite(
   deps: RegistryDeps,
   actor: Actor,
+  source: "owner" | "cabinet" = "owner",
 ): Promise<Row> {
   return deps.db.transaction(async (exec) => {
     await lockAudience(exec);
-    const owners = await exec.query(
-      "select id from connection where person_id=$1 and role='owner' and status='active' limit 1",
-      [actor.person.id],
-    );
-    if (!owners.length)
-      throw new ApiError(
-        "FORBIDDEN",
-        "Приглашения доступны собственникам помещений",
+    if (source === "cabinet") {
+      registryScope(actor);
+    } else {
+      const owners = await exec.query(
+        "select id from connection where person_id=$1 and role='owner' and status='active' limit 1",
+        [actor.person.id],
       );
+      if (!owners.length)
+        throw new ApiError(
+          "FORBIDDEN",
+          "Приглашения доступны собственникам помещений",
+        );
+    }
     const deadline = await ruleDeadline(exec, "invite_expiry");
     // Токен уходит в Deep Link «?start=invite_<токен>»: Telegram ограничивает
     // payload 64 символами — при превышении клиент молча открывает чат без
     // /start. Один UUID (32 hex) плюс префикс дают 39 символов.
     const token = crypto.randomUUID().replaceAll("-", "");
     const [row] = await exec.query<Row>(
-      "insert into invite(created_by,token,expires_at) values ($1,$2,$3) returning *",
+      "insert into invite(created_by,token,expires_at,source) values ($1,$2,$3,$4) returning *",
       [
         actor.person.id,
         token,
         deadline.due.toISOString(),
+        source,
       ],
     );
     await exec.query(
@@ -740,23 +746,28 @@ export async function createInvite(
       String(row!.id),
       [],
       null,
-      { expires_at: deadline.due.toISOString() },
+      { expires_at: deadline.due.toISOString(), source },
     );
     return row!;
   });
 }
 
-/** Уведомление собственнику: жилец зарегистрировался по его приглашению — кнопка привязки. */
+/** Принятие ссылки сотрудника подтверждается в рабочем боте; собственнику доступна привязка. */
 async function notifyInviteRegistered(
   exec: DbExecutor,
-  inviteId: string,
-  creatorPersonId: string,
+  invite: Row,
   personId: string,
   fullName: string,
 ): Promise<void> {
+  if (invite.source === "cabinet") {
+    await notifyPerson(exec, String(invite.created_by),
+      templateNotice("notices.cabinet_invite_accepted"),
+      `${invite.id}:registered`, { bot: "worker", audience: "personal" });
+    return;
+  }
   const [creator] = await exec.query<Row>(
     "select pr.telegram_user_id,pr.language from profile pr where pr.person_id=$1 and pr.archived_at is null order by pr.id desc limit 1",
-    [creatorPersonId],
+    [invite.created_by],
   );
   if (!creator?.telegram_user_id) return;
   const templates = await loadTemplateStore(exec);
@@ -778,7 +789,7 @@ async function notifyInviteRegistered(
         ),
       ]],
     },
-    `${inviteId}:registered`,
+    `${invite.id}:registered`,
     "resident",
     templates,
   );
@@ -800,7 +811,7 @@ export async function acceptInvite(
       [token],
     );
     if (invite?.premises_id === null && invite.status === "used" && invite.used_by_profile === actor.profile.id) {
-      return { status: "used", invite_id: String(invite.id) };
+      return { status: "used", invite_id: String(invite.id), source: invite.source };
     }
     if (
       !invite ||
@@ -837,12 +848,11 @@ export async function acceptInvite(
     );
     await notifyInviteRegistered(
       exec,
-      String(invite.id),
-      String(invite.created_by),
+      invite,
       actor.person.id,
       actor.person.fullName,
     );
-    return { status: "used", invite_id: String(invite.id) };
+    return { status: "used", invite_id: String(invite.id), source: invite.source };
   });
 }
 
@@ -896,7 +906,7 @@ export async function acceptInviteForNewTelegram(
     );
     const [registration] = await exec.query<Row>(
       `insert into registration(person_id,draft,source,telegram_user_id,state,checker_id,decided_at,decided_reason,is_test)
-      values ($1,$2::text::jsonb,'bot',$3,'approved',$4,now(),'Приглашение собственника',false) returning id`,
+      values ($1,$2::text::jsonb,'bot',$3,'approved',$4,now(),$5,false) returning id`,
       [
         person!.id,
         JSON.stringify({
@@ -908,6 +918,7 @@ export async function acceptInviteForNewTelegram(
         }),
         telegramId,
         invite.created_by,
+        invite.source === "cabinet" ? "Приглашение сотрудника" : "Приглашение собственника",
       ],
     );
     await exec.query(
@@ -943,8 +954,7 @@ export async function acceptInviteForNewTelegram(
     );
     await notifyInviteRegistered(
       exec,
-      String(invite.id),
-      String(invite.created_by),
+      invite,
       String(person!.id),
       String(person!.full_name),
     );
@@ -952,6 +962,7 @@ export async function acceptInviteForNewTelegram(
       status: "used",
       invite_id: String(invite.id),
       registration_id: String(registration!.id),
+      source: invite.source,
     };
   });
 }
@@ -983,7 +994,7 @@ export async function bindResident(
       where n.id=$1 and n.status='active' and n.is_test=$2
       and exists(
         select 1 from invite i join profile pr on pr.id=i.used_by_profile and pr.archived_at is null
-        where i.created_by=$3 and i.status='used' and i.premises_id is null and pr.person_id=n.id) for update`,
+        where i.created_by=$3 and i.source='owner' and i.status='used' and i.premises_id is null and pr.person_id=n.id) for update`,
       [personId, actor.person.isTest, actor.person.id],
     );
     if (!invited)
@@ -1044,16 +1055,18 @@ export async function revokeInvite(
   deps: RegistryDeps,
   actor: Actor,
   id: string,
+  source: "owner" | "cabinet" = "owner",
 ): Promise<void> {
   await deps.db.transaction(async (exec) => {
     await lockAudience(exec);
+    if (source === "cabinet") registryScope(actor);
     const [row] = await exec.query<Row>(
-      "select * from invite where id=$1 for update",
-      [id],
+      "select * from invite where id=$1 and source=$2 for update",
+      [id, source],
     );
     if (!row || row.created_by !== actor.person.id)
       throw new ApiError("NOT_FOUND");
-    if (row.status !== "active")
+    if (row.status !== "active" || new Date(String(row.expires_at)) <= new Date())
       throw new ApiError(
         "INVALID_TRANSITION",
         "Приглашение уже не активно",

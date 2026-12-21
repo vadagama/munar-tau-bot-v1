@@ -64,6 +64,35 @@ async function reviewCard(exec: DbExecutor, ctx: RouteContext, id: string) {
   return row;
 }
 
+type InviteSource = "owner" | "cabinet";
+
+export async function issueInvitation(ctx: RouteContext, source: InviteSource) {
+  const operation = source === "owner" ? "resident.invite.create" : "cabinet.invite.create";
+  const result = await residentWrite(ctx, operation, {}, async (exec, domain) => {
+    if (source === "owner") await requireOwner(exec, ctx);
+    const row = await createInvite(domain, ctx.realActor, source);
+    return { id: row.id };
+  });
+  if (source === "owner") await requireOwner(ctx.deps.db, ctx);
+  const [row] = await ctx.deps.db.query<Row>(
+    "select id,token,expires_at from invite where id=$1 and created_by=$2 and status='active' and expires_at>now() and source=$3",
+    [result.id, ctx.realActor.person.id, source],
+  );
+  if (!row) throw new ApiError("INVALID_TRANSITION");
+  return { status: 201, body: inviteDto(ctx, row) };
+}
+
+export async function withdrawInvitation(ctx: RouteContext, source: InviteSource) {
+  const id = uuid(ctx.params.id);
+  const operation = source === "owner" ? "resident.invite.revoke" : "cabinet.invite.revoke";
+  await residentWrite(ctx, operation, { id }, async (exec, domain) => {
+    if (source === "owner") await requireOwner(exec, ctx);
+    await revokeInvite(domain, ctx.realActor, id, source);
+    return { id };
+  });
+  return { body: { id } };
+}
+
 export const RESIDENT_ACCESS_ROUTES = [
   residentRoute("GET", "/accesses", async (ctx) => {
     const params = ownerParams(ctx);
@@ -84,7 +113,7 @@ export const RESIDENT_ACCESS_ROUTES = [
           params,
         ),
         ctx.deps.db.query<Row>(
-          `select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.status='active'
+          `select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.source='owner' and i.status='active'
           and i.premises_id is null and i.expires_at>now() and exists(select 1 from premises p where ${owned})
           order by i.created_at,i.id`,
           params,
@@ -93,7 +122,7 @@ export const RESIDENT_ACCESS_ROUTES = [
           `select distinct n.id,n.full_name from invite i
            join profile pr on pr.id=i.used_by_profile and pr.archived_at is null
            join person n on n.id=pr.person_id
-          where i.created_by=$1 and i.status='used' and i.premises_id is null and n.status='active'
+          where i.created_by=$1 and i.source='owner' and i.status='used' and i.premises_id is null and n.status='active'
             and n.is_test=$2 and n.id<>$1 and exists(
               select 1 from premises p where ${owned} and not exists
                (select 1 from connection c where c.person_id=n.id and c.premises_id=p.id and c.status='active')
@@ -119,44 +148,8 @@ export const RESIDENT_ACCESS_ROUTES = [
       },
     };
   }),
-  residentRoute("POST", "/invites", async (ctx) => {
-    const result = await residentWrite(
-      ctx,
-      "resident.invite.create",
-      {},
-      async (exec, domain) => {
-        await requireOwner(exec, ctx);
-        const row = await createInvite(domain, ctx.realActor);
-        return { id: row.id };
-      },
-    );
-    await requireOwner(ctx.deps.db, ctx);
-    const [row] = await ctx.deps.db.query<Row>(
-      "select id,token,expires_at from invite where id=$1 and created_by=$2 and status='active' and expires_at>now()",
-      [result.id, ctx.realActor.person.id],
-    );
-    if (!row) throw new ApiError("INVALID_TRANSITION");
-    return { status: 201, body: inviteDto(ctx, row) };
-  }),
-  residentRoute("POST", "/invites/:id/revoke", async (ctx) => {
-    const id = uuid(ctx.params.id);
-    await residentWrite(
-      ctx,
-      "resident.invite.revoke",
-      { id },
-      async (exec, domain) => {
-        await requireOwner(exec, ctx);
-        const [row] = await exec.query(
-          "select id from invite where id=$1 and created_by=$2 and premises_id is null and expires_at>now()",
-          [id, ctx.realActor.person.id],
-        );
-        if (!row) throw new ApiError("NOT_FOUND");
-        await revokeInvite(domain, ctx.realActor, id);
-        return { id };
-      },
-    );
-    return { body: { id } };
-  }),
+  residentRoute("POST", "/invites", ctx => issueInvitation(ctx, "owner")),
+  residentRoute("POST", "/invites/:id/revoke", ctx => withdrawInvitation(ctx, "owner")),
   residentRoute("POST", "/:id/bindings", async (ctx) => {
     const input = {
       premises_id: uuid(ctx.params.id),

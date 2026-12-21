@@ -398,7 +398,7 @@ export async function registrationStep(
       const invites = await exec.query<Row>(
         // ADR-020: неиспользованные приглашения собственника — только новые
         // (без помещения); старый тип погашен миграцией.
-        "select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.status='active' and i.premises_id is null and i.expires_at>now() order by i.created_at",
+        "select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.source='owner' and i.status='active' and i.premises_id is null and i.expires_at>now() order by i.created_at",
         [actor.person.id],
       );
       if (!rows.length && !invites.length) {
@@ -576,7 +576,7 @@ export async function registrationStep(
           `select n.id, n.full_name from invite i
           join profile pr on pr.id = i.used_by_profile and pr.archived_at is null
           join person n on n.id = pr.person_id
-          where i.created_by = $1 and i.status = 'used' and i.premises_id is null
+          where i.created_by = $1 and i.source = 'owner' and i.status = 'used' and i.premises_id is null
           and n.status = 'active' and n.is_test = $2 and n.id <> $1
           and exists (
             select 1 from connection o join premises p on p.id=o.premises_id
@@ -1015,8 +1015,9 @@ export async function registrationStep(
       if (cmd === "/start" && actor) {
         // ADR-020: зарегистрированный пользователь по ссылке — consume без мастера:
         // подтверждает личность, инициатор уведомляется о возможности привязки.
+        let accepted: Row;
         try {
-          await acceptInvite(d, actor, parts[1]!.slice(7));
+          accepted = await acceptInvite(d, actor, parts[1]!.slice(7));
         } catch (error) {
           if (
             error instanceof ApiError &&
@@ -1030,7 +1031,7 @@ export async function registrationStep(
         }
         for (const key of Object.keys(state)) delete state[key];
         return save(
-          message(deps.templates, L, "message.registration.invite_existing"),
+          message(deps.templates, L, accepted.source === "cabinet" ? "message.registration.cabinet_invite_done" : "message.registration.invite_existing"),
         );
       }
       // Повторная регистрация бессмысленна: если анкета уже есть и не отозвана —
@@ -1578,8 +1579,9 @@ export async function registrationStep(
         }
         state.consent = true;
         if (state.invite) {
+          let accepted: Row;
           try {
-            await acceptInviteForNewTelegram(
+            accepted = await acceptInviteForNewTelegram(
               d,
               telegramId,
               String(state.invite),
@@ -1605,7 +1607,7 @@ export async function registrationStep(
             text: message(
               deps.templates,
               L,
-              "message.registration.invite_done",
+              accepted.source === "cabinet" ? "message.registration.cabinet_invite_done" : "message.registration.invite_done",
             ),
             buttons: [[
               btn(

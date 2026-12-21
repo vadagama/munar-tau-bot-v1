@@ -1541,6 +1541,29 @@ describe("бот: приглашение и привязка жильца (ADR-0
     expect(h.state).toEqual({});
   });
 
+  it.each([true, false])("ссылка сотрудника: регистрация и уведомление без привязки (есть профиль: %s)", async (profile) => {
+    const h = harness({
+      profile,
+      inviteToken: { id: "staff-invite", source: "cabinet", status: "active", created_by: "staff",
+        premises_id: null, expires_at: "2099-01-01T00:00:00Z" },
+      inviteCreator: { is_test: false },
+    });
+    let result = await registrationStep(h.deps, "100", "/start invite_TOK");
+    if (!profile) {
+      for (const reply of ["ru", "Новый Жилец", "+77771234567", "да"]) {
+        result = await registrationStep(h.deps, "100", reply);
+      }
+      const index = h.queries.findIndex(sql => sql.startsWith("insert into registration("));
+      expect(h.paramsList[index]).toContain("Приглашение сотрудника");
+    }
+    expect(replyText(result)).toBe("Приглашение принято. Вы зарегистрированы в ОСИ.");
+    const index = h.queries.findIndex(sql => sql.startsWith("insert into outbox("));
+    expect(JSON.parse(String(h.paramsList[index]?.[0]))).toMatchObject({
+      personId: "staff", bot: "worker", template: "notices.cabinet_invite_accepted",
+    });
+    expect(h.queries.some(sql => sql.startsWith("insert into connection("))).toBe(false);
+  });
+
   it("deep-link: использованная ссылка — приглашение недействительно", async () => {
     const h = harness({
       profile: true,
