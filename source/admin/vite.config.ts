@@ -22,6 +22,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
       }
     : undefined;
   return {
+    // Кабинет и адаптер Refine должны читать один контекст Router.
+    resolve: { dedupe: ["react-router"] },
     plugins: [react(), tailwind()],
     define: {
       "import.meta.env.VITE_LOCAL_API_PROXY": JSON.stringify(command === "serve" && !isPreview && upstream ? "true" : "false"),
