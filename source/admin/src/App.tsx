@@ -14,6 +14,7 @@ import { AssistantSettingsPage } from "./pages/assistant-settings";
 import { IncidentsPage } from "./pages/incidents";
 import { PublicationsPage } from "./pages/publications";
 import { NotificationsPage } from "./pages/notifications";
+import { StaffGuidePage } from "./pages/staff-guide";
 import { TasksPage } from "./pages/tasks";
 import { RequestsPage } from "./pages/requests";
 import { TimeRulesPage } from "./pages/time-rules";
@@ -104,6 +105,7 @@ export default function App() {
               <Route path="/invites" element={<InvitesPage />} />
               <Route path="/requests" element={<RequestsPage />} />
               <Route path="/access-applications/:id?" element={<AccessApplicationsPage />} />
+              <Route path="/guide" element={<StaffGuidePage />} />
               <Route path="/tasks" element={<TasksPage key="all" />} />
               <Route path="/tasks/mine" element={<TasksPage key="mine" mine />} />
               <Route path="/common-works" element={<TaskToolsPage />} />

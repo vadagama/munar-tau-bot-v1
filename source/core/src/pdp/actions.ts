@@ -42,6 +42,7 @@ export type ActionKey =
   | "registration.review"
   | "registration.manage"
   | "privacy.request"
+  | "staff_guide.read"
   | "meta.me"
   | "meta.dictionary"
   | "audit.read"
@@ -142,6 +143,7 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "registration.manage": { privileged: true, roles: ["chairman", "administrator", "deputy", "tech_admin"] },
   // PRV-02: запрос удаления профиля/отзыва согласия подаёт сам житель.
   "privacy.request": { privileged: false },
+  "staff_guide.read": { privileged: false, roles: STAFF_ROLES },
   "meta.me": { privileged: false },
   "meta.dictionary": { privileged: false },
 

@@ -100,7 +100,7 @@ describe("реестр действий", () => {
       "settings.cabinet_appearance.read",
       "settings.templates.edit",
       "settings.templates.read",
-      "staff.demo_tech_admin.grant", "staff.edit", "staff.read", "staff.system_roles",
+      "staff.demo_tech_admin.grant", "staff.edit", "staff.read", "staff.system_roles", "staff_guide.read",
       "task.execute", "task.manage", "task.read", "task.use",
     ]);
   });

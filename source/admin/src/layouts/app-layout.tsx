@@ -139,6 +139,7 @@ export function AppLayout() {
     ] },
     ...(canSeeAudit(roles) ? [{ key: "/audit", label: cabinetSections["/audit"].label }] : []),
     ...(settings.length ? [{ key: "settings", label: cabinetSections["settings"].label, children: settings }] : []),
+    ...(canSeeTasks(roles) ? [{ key: "/guide", label: cabinetSections["/guide"].label }] : []),
   ];
   const selectedPath = cabinetSection(location.pathname);
   const navigation = <CabinetSidebar appearance={appearance.settings ?? DEFAULT_CABINET_APPEARANCE}
