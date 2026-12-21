@@ -50,11 +50,18 @@ class S3FileStorage implements FileStorage {
     path: string,
     bytes: Uint8Array,
     mime: string,
+    downloadFilename?: string,
   ): Promise<void> {
     const response = await this.request(this.objectUrl(bucket, path), {
       method: "PUT",
       body: new Blob([bytes as BlobPart]),
-      headers: { "content-type": mime, "if-none-match": "*" },
+      headers: {
+        "content-type": mime,
+        "if-none-match": "*",
+        ...(downloadFilename && {
+          "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(downloadFilename)}`,
+        }),
+      },
     });
     await response.body?.cancel();
     if (!response.ok) {
@@ -95,9 +102,9 @@ class S3FileStorage implements FileStorage {
     return { size: Number(size), mime };
   }
 
-  async sign(bucket: string, path: string, seconds: number): Promise<string> {
+  async sign(bucket: string, path: string, seconds: number, downloadFilename?: string): Promise<string> {
     if (this.legacy && (await this.head(bucket, path)).status === 404) {
-      return await this.legacy.sign(bucket, path, seconds);
+      return await this.legacy.sign(bucket, path, seconds, downloadFilename);
     }
     const url = this.objectUrl(bucket, path);
     url.searchParams.set("X-Amz-Expires", String(seconds));

@@ -8,11 +8,12 @@ import { FilterSortSummary, PageControlsContext } from "./page-controls";
 import { TableSettingsContext } from "./table-settings-context";
 
 /** Общая иерархия кабинета: заголовок → действия → фильтры → содержимое. */
-export function PageLayout({ title, extra, actions, filters, children }: {
+export function PageLayout({ title, extra, actions, filters, tableActions, children }: {
   title: ReactNode;
   extra?: ReactNode;
   actions?: ReactNode;
   filters?: ReactNode;
+  tableActions?: ReactNode;
   children: ReactNode;
 }) {
   const mobile = useMobile();
@@ -41,7 +42,7 @@ export function PageLayout({ title, extra, actions, filters, children }: {
         {mobile ? <>
           <div className="cabinet-page__toolbar">
             <div className="cabinet-page__search" ref={setSearchTarget} />
-            {actions && <div className="cabinet-page__actions" role="group" aria-label="Действия страницы">{actions}</div>}
+            {(actions || tableActions) && <div className="cabinet-page__actions" role="group" aria-label="Действия страницы">{actions}{tableActions}</div>}
           </div>
           <details className="cabinet-page__compact-filters" hidden={!filters && sortIds.length === 0}>
             <FilterSortSummary />
@@ -52,10 +53,12 @@ export function PageLayout({ title, extra, actions, filters, children }: {
           </details>
         </> : <>
           {actions && <div className="cabinet-page__actions" role="group" aria-label="Действия страницы">{actions}</div>}
-          {(filters || tableCount > 0) && <div className="cabinet-page__filters"
+          {(filters || tableActions || tableCount > 0) && <div className="cabinet-page__filters"
             role={filters ? "search" : undefined} aria-label={filters ? "Фильтры страницы" : undefined}>
             {filters && <div className="cabinet-page__filter-fields">{filters}</div>}
-            <div className="cabinet-page__table-settings" ref={setTarget} />
+            <div className="cabinet-page__table-settings" ref={setTarget}>
+              {tableActions}
+            </div>
           </div>}
         </>}
         <div className="cabinet-page__workspace">{children}</div>

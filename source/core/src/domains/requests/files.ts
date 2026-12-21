@@ -30,9 +30,10 @@ export interface FileStorage {
     path: string,
     bytes: Uint8Array,
     mime: string,
+    downloadFilename?: string,
   ): Promise<void>;
   info(bucket: string, path: string): Promise<{ size: number; mime: string }>;
-  sign(bucket: string, path: string, seconds: number): Promise<string>;
+  sign(bucket: string, path: string, seconds: number, downloadFilename?: string): Promise<string>;
 }
 export class SupabaseFileStorage implements FileStorage {
   constructor(private url: string, private key: string) {}
@@ -88,13 +89,17 @@ export class SupabaseFileStorage implements FileStorage {
       ),
     };
   }
-  async sign(bucket: string, path: string, seconds: number): Promise<string> {
+  async sign(bucket: string, path: string, seconds: number, downloadFilename?: string): Promise<string> {
     const data = await (await this.call(
       `/object/sign/files-${bucket}/${path}`,
       "POST",
       JSON.stringify({ expiresIn: seconds }),
     )).json();
-    return `${this.url}/storage/v1${data.signedURL}`;
+    const url = `${this.url}/storage/v1${data.signedURL}`;
+    if (!downloadFilename) return url;
+    const download = new URL(url);
+    download.searchParams.set("download", downloadFilename);
+    return download.href;
   }
 }
 export async function prepareFile(

@@ -1,7 +1,7 @@
 import type { DbExecutor } from "../../db/client.ts";
-import type { Actor, StaffRole } from "../../pdp/types.ts";
+import type { Actor } from "../../pdp/types.ts";
 
-export function isGateStaffRole(role: StaffRole): boolean {
+export function isGateStaffRole(role: string): boolean {
   return ["chairman", "duty", "executor", "administrator", "deputy"].includes(role);
 }
 
