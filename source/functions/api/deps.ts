@@ -10,7 +10,7 @@ import {
   createDbClient,
   type DbClient,
 } from "../../core/src/db/client.ts";
-import { optionalEnv, requireEnv, type EnvSource } from "../../core/src/config/env.ts";
+import { isFrankfurtDemo, optionalEnv, requireEnv, type EnvSource } from "../../core/src/config/env.ts";
 import { buildJwtKeys, type JwtVerifyKey } from "../../core/src/auth/jwt.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import type { AdminRepo } from "../../core/src/domains/admin/port.ts";
@@ -24,6 +24,7 @@ import { isUuid } from "../../core/src/bot/text.ts";
 export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   systemRoles?: SystemRolePolicy;
   demoEnvironment?: boolean;
+  demoTechAdminOwnerId?: string;
   rateLimit?: (profileId:string)=>Promise<void>;
   storage?: FileStorage;
   residentBotUsername?: string;
@@ -65,12 +66,13 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
   const version = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_VERSION");
   const ru = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_RU");
   const kk = optionalEnv(env, "RESIDENT_REGISTRATION_TERMS_KK");
-  const demoEnvironment = optionalEnv(env, "SUPABASE_URL")?.replace(/\/$/, "") ===
-    "https://ohpjqsudibkcymjjuedy.supabase.co";
+  const demoEnvironment = isFrankfurtDemo(env);
   const ownerPersonId = optionalEnv(env, "SYSTEM_ROLE_OWNER_PERSON_ID");
   const operatorPersonId = optionalEnv(env, "SYSTEM_ROLE_OPERATOR_PERSON_ID");
   return {
     demoEnvironment,
+    demoTechAdminOwnerId: demoEnvironment && ownerPersonId && isUuid(ownerPersonId)
+      ? ownerPersonId : undefined,
     systemRoles: ownerPersonId && operatorPersonId &&
         isUuid(ownerPersonId) && isUuid(operatorPersonId) && ownerPersonId !== operatorPersonId
       ? { ownerPersonId, operatorPersonId, demo: demoEnvironment }
