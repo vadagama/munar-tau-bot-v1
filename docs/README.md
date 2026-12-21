@@ -63,6 +63,7 @@
 
 ### Функции и модули
 
+- [SPEC-0019. Роль Root Admin и системные назначения](specs/SPEC-0019-root-admin/requirements.md)
 - [SPEC. Обращения сотрудников в Telegram-боте](specs/SPEC-0010-staff-bot-requests/requirements.md)
 - [SPEC. registration-lite](specs/SPEC-0008-registration-lite/requirements.md)
 - [SPEC. request-flow](specs/SPEC-0009-request-flow/requirements.md)
