@@ -10,9 +10,11 @@ const sections = {
 
 export const ADD_PREMISES_START_PARAM = "add-premises";
 export const ADD_PREMISES_ROUTE = "#premises/add";
+export const residentProfileStartParam = "profile";
 
 export function residentCardRoute(startParam: string | null): string {
   if (startParam === ADD_PREMISES_START_PARAM) return ADD_PREMISES_ROUTE;
+  if (startParam === residentProfileStartParam) return "#profile";
   const match = startParam?.match(new RegExp(`^([a-z-]+)_(${uuidPattern})$`, "i"));
   const kind = match?.[1]?.toLowerCase();
   const id = match?.[2]?.toLowerCase();

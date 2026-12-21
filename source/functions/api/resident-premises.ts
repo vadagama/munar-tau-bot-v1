@@ -17,7 +17,6 @@ import {
 } from "../../core/src/domains/registrations/service.ts";
 import { idempotent } from "../../core/src/domains/requests/service.ts";
 import {
-  consent,
   expectedVersion,
   personalFields,
   uuid,
@@ -184,12 +183,12 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
     const [suggestions, buildingRows] = await Promise.all([
       ctx.deps.db.query(
         `select distinct on (p.id) c.id,c.role,${details}
-           from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id
+           from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id
           where ${suggested} order by p.id,c.created_at,c.id`,
         params,
       ),
-      ctx.deps.db.query<{ id: string; code: string; construction_phase: number | null }>(
-        `select b.id,b.code,b.name,b.construction_phase from building b
+      ctx.deps.db.query<{ id: string; code: string; name: string | null; construction_phase: number | null }>(
+        `select b.id,b.code,b.name,b.construction_phase from building_with_address b
           where exists(select 1 from premises p where p.building_id=b.id and p.is_test=$1 and p.status='active')
           order by b.construction_phase nulls last,b.code,b.id`,
         [params[1]],
@@ -208,7 +207,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
         buildings,
         matches,
         suggestions: sortAddressRows(suggestions, "code", "kind", "number"),
-        terms: ctx.deps.residentRegistrationTerms ?? null,
       },
     };
   }),
@@ -218,7 +216,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
       "resident.premises.apply",
       ctx.body,
       async (exec, domain) => {
-        const agreement = consent(ctx.deps, ctx.body);
         const room = await resolvePremises(exec, ctx, ctx.body);
         const actor = ctx.realActor;
         const person = await ctx.deps.admin.getPerson(exec, actor.person.id);
@@ -238,12 +235,10 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
             full_name: person.fullName,
             phone_e164: person.phoneE164,
             language: actor.profile.language,
-            consent: true,
           },
           profile?.telegramUserId == null
             ? undefined
             : String(profile.telegramUserId),
-          agreement,
         );
         return { id: row.id };
       },
@@ -271,7 +266,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
           ctx.realActor,
           id,
           input,
-          consent(ctx.deps, ctx.body),
         );
       })
     );

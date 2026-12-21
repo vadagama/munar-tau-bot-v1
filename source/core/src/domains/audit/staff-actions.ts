@@ -83,6 +83,8 @@ export const staffActionLabels: Readonly<Record<string, { ru: string; kk: string
   "report.export.download": { ru: "Скачивание отчёта", kk: "Есепті жүктеп алу" },
   "report.configure": { ru: "Настройка отчётности", kk: "Есептілікті баптау" },
   "staff.roles.changed": { ru: "Изменение ролей сотрудника", kk: "Қызметкердің рөлдерін өзгерту" },
+  "tech.staff.demo_tech_admin.granted": { ru: "Выдача временного доступа техадминистратора демостенда", kk: "Демоортада техникалық әкімшіге уақытша рұқсат беру" },
+  "tech.staff.demo_tech_admin.expired": { ru: "Окончание временного доступа техадминистратора демостенда", kk: "Демоортадағы техникалық әкімшінің уақытша рұқсатының аяқталуы" },
   "admin.assignment.create": { ru: "Назначение роли", kk: "Рөл тағайындау" },
   "admin.assignment.revoke": { ru: "Отзыв роли", kk: "Рөлді қайтарып алу" },
   "admin.assignment.update": { ru: "Изменение назначения", kk: "Тағайындауды өзгерту" },

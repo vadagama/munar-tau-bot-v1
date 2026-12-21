@@ -20,7 +20,9 @@ Deno.test("Telegram rejects changed user, wrong bot, duplicate fields and expire
   await assertRejects(() => verifyLaunch(raw, token, now + 301000), ApiError);
 });
 
-Deno.test("Telegram routes only supported UUID targets", () => {
+Deno.test("Telegram routes the resident profile and supported UUID targets", () => {
+  assertEquals(telegramStartRoute("profile"), "#profile");
+  assertEquals(telegramStartRoute("profile_58d6f044-af6c-47e4-ab92-8a35e40728da"), "#/");
   assertEquals(telegramStartRoute("application_58d6f044-af6c-47e4-ab92-8a35e40728da"), "#applications/58d6f044-af6c-47e4-ab92-8a35e40728da");
   assertEquals(telegramStartRoute("poll_58d6f044-af6c-47e4-ab92-8a35e40728da"), "#polls/58d6f044-af6c-47e4-ab92-8a35e40728da");
   assertEquals(telegramStartRoute("outage_58d6f044-af6c-47e4-ab92-8a35e40728da"), "#alerts/outage/58d6f044-af6c-47e4-ab92-8a35e40728da");

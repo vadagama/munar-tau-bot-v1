@@ -4,33 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
 import { compareBuildingAddresses, label, premiseLabels, roleLabels, sortAddressRows } from "../../core/src/locales/registry";
 import { CONNECTION_ROLES, PREMISES_KINDS } from "../../core/src/domains/registry/validation";
-import { address, path, type Application, type Lang, type Premises } from "./premises-model";
+import { address, buildingAddress, path, type Application, type Lang, type Premises } from "./premises-model";
 
-export interface Terms { version: string; ru: string; kk: string }
 interface Building { id: string; code: string; name: string | null; construction_phase: number | null }
 interface Options {
   buildings: Building[];
   suggestions: Premises[];
-  terms: Terms | null;
 }
 interface Editable extends Application { full_name: string; phone_e164: string; language: Lang }
-
-export function ConsentField({ terms, lang, checked, onChange }: {
-  terms: Terms | null; lang: Lang; checked: boolean; onChange: (checked: boolean) => void;
-}) {
-  const kk = lang === "kk";
-  if (!terms) return <p>{kk ? "ОСИ деректерді өңдеу шарттарын әлі жариялаған жоқ." : "ОСИ ещё не опубликовало условия обработки данных."}</p>;
-  return <>
-    <details key={terms.version} open>
-      <summary>{kk ? "Дербес деректерді өңдеу шарттары" : "Условия обработки персональных данных"}</summary>
-      <p className="registration-terms" lang={lang}>{terms[lang]}</p>
-    </details>
-    <label className="registration-checkbox">
-      <input type="checkbox" checked={checked} required onChange={e => onChange(e.target.checked)} />
-      {kk ? "Деректерімді осы шарттармен өңдеуге келісемін" : "Согласен на обработку моих данных на этих условиях"}
-    </label>
-  </>;
-}
 
 export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: string; onClose: () => void }) {
   const kk = lang === "kk";
@@ -48,7 +29,6 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [formLang, setFormLang] = useState<Lang>(lang);
-  const [checked, setChecked] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,9 +45,11 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
       ]);
       if (!isCurrent()) return;
       setOptions({
-        ...available,
-        buildings: sortAddressRows(available.buildings, "construction_phase", "code"),
-        suggestions: sortAddressRows(available.suggestions, "code", "kind", "number"),
+        buildings: sortAddressRows(available.buildings
+          .map(item => ({ ...item, name: buildingAddress(item.name, item.code) }))
+          .filter(item => item.name), "construction_phase", "name"),
+        suggestions: sortAddressRows(available.suggestions
+          .filter(item => buildingAddress(item.building_name, item.code)), "building_name", "kind", "number"),
       });
       setRow(existing);
       if (!preserve && existing) {
@@ -105,30 +87,30 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   }, [house, kind, editing, picked]);
 
   const building = options?.buildings.find(item => item.id === house);
+  const selected = picked ?? (building && kind && number
+    ? { building_name: building.name, code: building.code, kind, number, role }
+    : null);
+  const canSubmit = editing ? Boolean(row?.can_edit) : selected !== null;
   const phases = [...new Set(options?.buildings.map(item => item.construction_phase))];
-  const shownTerms = options?.terms ?? null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !canSubmit) return;
     setError("");
-    if (!confirm) { key.current = crypto.randomUUID(); setChecked(false); setConfirm(true); return; }
+    if (!confirm) { key.current = crypto.randomUUID(); setConfirm(true); return; }
     setBusy(true);
     try {
       await apiFetch(applicationPath, {
         method: editing ? "PATCH" : "POST",
         idempotencyKey: editing ? undefined : key.current,
-        body: {
-          ...(editing ? { full_name: fullName, phone_e164: phone, language: formLang, expected_version: row?.version }
-            : picked ? { suggestion_id: picked.id } : { building_id: house, kind, number, role }),
-          consent: checked, terms_version: shownTerms?.version,
-        },
+        body: editing ? { full_name: fullName, phone_e164: phone, language: formLang, expected_version: row?.version }
+          : picked ? { suggestion_id: picked.id } : { building_id: house, kind, number, role },
       });
       onClose();
     } catch (e) {
       if (e instanceof ApiClientError && ["CONCURRENT_MODIFICATION", "INVALID_TRANSITION"].includes(e.code)) {
-        setChecked(false);
         await load(true);
-        setError(kk ? "Сауалнама күйін немесе жаңарған шарттарды тексеріңіз." : "Проверьте актуальный статус анкеты или обновлённые условия.");
+        setError(kk ? "Сауалнаманың ағымдағы күйін тексеріңіз." : "Проверьте актуальный статус анкеты.");
       } else if (e instanceof ApiClientError && e.code === "NOT_FOUND" && !editing) {
         setConfirm(false);
         setError(kk ? "Үйді, үй-жай түрі мен нөмірін тексеріңіз." : "Проверьте дом, тип и номер помещения.");
@@ -175,7 +157,7 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
               <ResidentSelect id="premises-house" value={house} required onChange={e => chooseHouse(e.target.value)}>
                 <option value="">{kk ? "Үйді таңдаңыз" : "Выберите дом"}</option>
                 {phases.map(phase => <optgroup key={phase ?? "other"} label={phase === null ? (kk ? "Басқа үйлер" : "Другие дома") : (kk ? `${phase}-кезек` : `Очередь ${phase}`)}>
-                  {options.buildings.filter(b => b.construction_phase === phase).map(b => <option key={b.id} value={b.id}>{b.name ? `${b.code} · ${b.name}` : b.code}</option>)}
+                  {options.buildings.filter(b => b.construction_phase === phase).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </optgroup>)}
               </ResidentSelect></div>
             <div><Label htmlFor="premises-number">{kk ? "Үй-жай нөмірі" : "Номер помещения"}</Label>
@@ -193,17 +175,16 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
               </ResidentSelect></div>
           </>}
         </>}
-        {!editing && confirm && <strong>{picked
-          ? `${address(picked, lang)} · ${label(roleLabels, picked.role, lang)}`
-          : `${building?.code} · ${label(premiseLabels, kind, lang)} ${number} · ${label(roleLabels, role, lang)}`}</strong>}
-        {confirm && <ConsentField terms={shownTerms} lang={editing ? formLang : lang} checked={checked} onChange={setChecked} />}
+        {!editing && confirm && selected && <strong>
+          {address(selected, lang)} · {label(roleLabels, selected.role, lang)}
+        </strong>}
       </fieldset>}
       <div className="actions">
-        {options && (!editing || row?.can_edit) && <Button type="submit" disabled={busy || (!editing && !picked && !number) || (confirm && (!checked || !shownTerms))}>
+        {options && (!editing || row?.can_edit) && <Button type="submit" disabled={busy || !canSubmit}>
           {confirm ? (kk ? "Тексеруге жіберу" : "Отправить на проверку") : (kk ? "Сауалнаманы тексеру" : "Проверить анкету")}
         </Button>}
         <Button type="button" variant="outline" disabled={busy} onClick={() => {
-          if (confirm) { setConfirm(false); setChecked(false); } else onClose();
+          if (confirm) setConfirm(false); else onClose();
         }}>{kk ? "Артқа" : "Назад"}</Button>
         {!options && error && <Button type="button" onClick={() => { setError(""); void load(); }}>{kk ? "Қайталау" : "Повторить"}</Button>}
       </div>

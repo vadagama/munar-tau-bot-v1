@@ -72,7 +72,7 @@ const copy = {
     pendingConsequences: "Анкета будет отозвана и ОСИ прекратит её проверку. Для повторной подачи войдите заново.",
     error: "Не удалось выполнить действие. Проверьте соединение и повторите попытку.",
     conflict: "Данные или условия изменились. Проверьте свежий статус и сверите введённые данные перед отправкой.",
-    invalid: "Проверьте имя, телефон и согласие на обработку данных.",
+    invalid: "Проверьте введённые данные.",
     denied: "Действие недоступно для вашего профиля.",
     noProfile: "Вход выполнен. Сервер ОСИ пока не смог связать его с профилем жителя.",
     telegramIdUnavailable: "Telegram подтвердил вход, но для связи с профилем ОСИ нужен числовой идентификатор. После обновления настроек входа войдите через Telegram заново.",
@@ -98,7 +98,7 @@ const copy = {
     pendingConsequences: "Сауалнама кері қайтарылады және ОСИ оны тексеруді тоқтатады. Қайта жіберу үшін қайта кіріңіз.",
     error: "Әрекетті орындау мүмкін болмады. Байланысты тексеріп, қайталап көріңіз.",
     conflict: "Деректер не шарттар өзгерді. Жібермес бұрын соңғы күйді және енгізген деректерді тексеріңіз.",
-    invalid: "Аты-жөніңізді, телефонды және деректерді өңдеуге берген келісіміңізді тексеріңіз.",
+    invalid: "Енгізілген деректерді тексеріңіз.",
     denied: "Бұл әрекет профиліңізге қолжетімді емес.",
     noProfile: "Кіру орындалды. ОСИ сервері оны тұрғынның профилімен әлі байланыстыра алмады.",
     telegramIdUnavailable: "Telegram кіруді растады. ОСИ профилімен байланыстыру үшін сандық идентификатор қажет. Кіру баптаулары жаңартылған соң Telegram арқылы қайта кіріңіз.",
@@ -233,9 +233,9 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
       const updated = await apiFetch<RegistrationStatus>(path, {
         method: operation === "edit" ? "PATCH" : "POST",
         body: {
-          full_name: name.trim(), phone_e164: phone.trim(), language: formLang, consent,
-          terms_version: status.terms?.version,
-          ...(operation === "edit" ? { expected_version: status.registration?.version } : {}),
+          full_name: name.trim(), phone_e164: phone.trim(), language: formLang,
+          ...(operation === "edit" ? { expected_version: status.registration?.version }
+            : { consent, terms_version: status.terms?.version }),
         },
       });
       setStatus(updated);
@@ -347,10 +347,10 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
         {!status?.access && registration && updatedAt && <p>{words.updated} · <time dateTime={registration.updated_at}>{updatedAt}</time></p>}
         {registration?.decided_reason && <p>{registration.decided_reason}</p>}
         {registration?.correction_pending && <p>{words.correction}</p>}
-        {status && !status.access && !status.terms && (status.actions.submit || status.actions.edit) && <p>{words.missingTerms}</p>}
+        {status && !status.access && !status.terms && status.actions.submit && <p>{words.missingTerms}</p>}
         <div className="actions">
           {status?.actions.submit && status.terms && <Button onClick={() => open("submit")}>{words.submit}</Button>}
-          {status?.actions.edit && status.terms && <Button variant="outline" disabled={busy || operation === "delete"} onClick={() => open("edit")}>{words.edit}</Button>}
+          {status?.actions.edit && <Button variant="outline" disabled={busy || operation === "delete"} onClick={() => open("edit")}>{words.edit}</Button>}
           {status?.actions.delete && <Button variant="destructive" aria-expanded={operation === "delete"} disabled={busy || operation === "delete"} onClick={() => open("delete")}>{words.remove}</Button>}
           {!status?.access && <>
             {!miniApp && <Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>}
@@ -391,7 +391,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
             <div><Label htmlFor="registration-phone">{words.phone}</Label>
               <Input id="registration-phone" type="tel" autoComplete="tel" required disabled={busy}
                 value={phone} onChange={event => setPhone(event.target.value)} /></div>
-            {status?.terms ? <>
+            {operation === "submit" && (status?.terms ? <>
               <details key={status.terms.version} open>
                 <summary>{words.terms}</summary>
                 <p className="registration-terms" lang={formLang}>{status.terms[formLang]}</p>
@@ -400,9 +400,9 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
                 <input type="checkbox" required checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)} />
                 {words.agree}
               </label>
-            </> : <p>{words.missingTerms}</p>}
+            </> : <p>{words.missingTerms}</p>)}
           <div className="actions">
-            <Button type="submit" disabled={busy || !status?.actions[operation] || !status?.terms || !consent}>{words.send}
+            <Button type="submit" disabled={busy || !status?.actions[operation] || (operation === "submit" && (!status?.terms || !consent))}>{words.send}
             </Button>
             <Button type="button" variant="outline" disabled={busy}
               onClick={() => { setError(null); window.history.back(); }}>{words.cancel}</Button>

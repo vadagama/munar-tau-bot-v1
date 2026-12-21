@@ -347,7 +347,10 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "ru": "<b>Решение по анкете</b>\nСостояние регистрации: {state_ru}.",
     "kk": "<b>Сауалнама бойынша шешім</b>\nТіркелу күйі: {state_kk}.",
     "scenario": "Уведомления · Регистрация и доступ",
-    "buttons": [{ "id": "open", "ru": "Открыть анкету", "kk": "Сауалнаманы ашу" }],
+    "buttons": [
+      { "id": "open_app", "ru": "Открыть приложение", "kk": "Қолданбаны ашу" },
+      { "id": "open", "ru": "Открыть анкету", "kk": "Сауалнаманы ашу" },
+    ],
     "examples": [
       {
         "id": "default",
@@ -362,6 +365,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
           "reason": "Уточнить данные",
           "state_kk": "Жұмыста",
         },
+        "buttons": [[{ "id": "open_app" }]],
       },
     ],
   },

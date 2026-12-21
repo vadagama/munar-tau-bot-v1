@@ -11,7 +11,7 @@ export type ActionKey =
   | "initiative.attach" | "initiative.use" | "initiative.create" | "initiative.read" | "initiative.manage" | "initiative.support" | "initiative.comment" | "initiative.moderate"
   | "poll.use" | "poll.read" | "poll.manage" | "poll.answer" | "poll.results"
   | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage"
-  | "staff.read" | "staff.edit" | "staff.system_roles"
+  | "staff.read" | "staff.edit" | "staff.system_roles" | "staff.demo_tech_admin.grant"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
   | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
   | "settings.templates.read" | "settings.templates.edit"
@@ -94,6 +94,7 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "staff.read": { privileged:false, roles:["chairman","administrator","deputy","tech_admin"] },
   "staff.edit": { privileged:true, roles:["chairman","administrator","deputy","tech_admin"] },
   "staff.system_roles": { privileged: true },
+  "staff.demo_tech_admin.grant": { privileged: true, roles: ["tech_admin"] },
   // AI-ассистент (ADR-021): privileged — в эмуляции недоступен целиком (условие 3
   // ADR). Пилот — роли chairman/administrator, у каждого выключен по умолчанию
   // (kill switch в assistant_user_config — проверяет сервис при выдаче токена).

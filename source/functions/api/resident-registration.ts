@@ -12,6 +12,7 @@ import {
   normalizePhone,
   type Row,
 } from "../../core/src/domains/registry/validation.ts";
+import { consent } from "./resident-premises-input.ts";
 import { corsHeaders, jsonResponse, readJsonBody } from "./http.ts";
 import type { ApiDeps } from "./deps.ts";
 import {
@@ -92,7 +93,7 @@ function statusBody(
   };
 }
 
-function parseMutation(method: string, body: Row) {
+function parseMutation(method: string, body: Row): Row {
   const fields = method === "DELETE"
     ? ["expected_version"]
     : ["full_name", "phone_e164", "language", "consent", "terms_version"];
@@ -114,7 +115,8 @@ function parseMutation(method: string, body: Row) {
   if (
     !name || name.length > 250 ||
     !["ru", "kk"].includes(String(body.language)) ||
-    body.consent !== true || typeof body.terms_version !== "string"
+    (method === "POST" &&
+      (body.consent !== true || typeof body.terms_version !== "string"))
   ) {
     throw new ApiError("VALIDATION_FAILED");
   }
@@ -122,8 +124,7 @@ function parseMutation(method: string, body: Row) {
     full_name: name,
     phone_e164: normalizePhone(body.phone_e164),
     language: body.language,
-    consent: true,
-    terms_version: body.terms_version,
+    ...(method === "POST" ? { consent: true, terms_version: body.terms_version } : {}),
     expected_version: body.expected_version,
   };
 }
@@ -186,22 +187,10 @@ export async function handleResidentRegistration(
       return null;
     }
 
-    if (!terms) {
-      throw new ApiError(
-        "INVALID_TRANSITION",
-        "Условия обработки данных ещё не опубликованы",
-      );
-    }
-    if (input.terms_version !== terms.version) {
-      throw new ApiError(
-        "CONCURRENT_MODIFICATION",
-        "Условия обработки данных обновились",
-      );
-    }
     if (method === "POST" ? !actions.submit : !actions.edit) {
       throw new ApiError("INVALID_TRANSITION");
     }
-    const acceptedAt = new Date().toISOString();
+    const agreement = method === "POST" ? consent(deps, input) : undefined;
     const written = await submitRegistration(
       domain,
       actor,
@@ -210,30 +199,32 @@ export async function handleResidentRegistration(
         ...(method === "PATCH" ? { registration_id: row?.id } : {}),
       },
       telegramId,
-      { version: terms.version, acceptedAt },
+      agreement,
     );
-    await deps.audit.append(exec, {
-      actorPersonId: actor?.person.id ?? null,
-      actorProfileId: actor?.profile.id ?? null,
-      emulationSessionId: null,
-      emulatedPersonId: null,
-      action: "registration.consent",
-      entityType: "registration",
-      entityId: String(written.id),
-      scopeBuildings: [],
-      before: null,
-      after: {
-        terms_version: terms.version,
-        consent_at: acceptedAt,
-        language: input.language,
-      },
-      reason: null,
-      meta: {
-        source: "resident_app",
-        ownership_verified: true,
-        operation: method === "POST" ? "submit" : "edit",
-      },
-    });
+    if (agreement) {
+      await deps.audit.append(exec, {
+        actorPersonId: actor?.person.id ?? null,
+        actorProfileId: actor?.profile.id ?? null,
+        emulationSessionId: null,
+        emulatedPersonId: null,
+        action: "registration.consent",
+        entityType: "registration",
+        entityId: String(written.id),
+        scopeBuildings: [],
+        before: null,
+        after: {
+          terms_version: agreement.version,
+          consent_at: agreement.acceptedAt,
+          language: input.language,
+        },
+        reason: null,
+        meta: {
+          source: "resident_app",
+          ownership_verified: true,
+          operation: "submit",
+        },
+      });
+    }
     return statusBody(
       await primaryRegistration(exec, telegramId, actor),
       actor,

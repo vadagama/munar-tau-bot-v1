@@ -9,9 +9,11 @@ import { buildActorForProfile } from "./actor-service.ts";
 import { noticeAllowed } from "../notifications/service.ts";
 import { authorizeRoleChange } from "./staff-policy.ts";
 import { applySystemRoleChange, approveSystemRoleChange } from "./system-roles.ts";
+import { demoTechAdminDeadline, expireDemoTechAdmins, grantDemoTechAdmin } from "./demo-tech-admin.ts";
 class StaffTestDb extends MemoryDb {
   keys = new Map<string, { request_hash: string; response: unknown }>();
   approval: Record<string, unknown> | undefined;
+  expiredDemoAssignments: { id: string; person_id: string; valid_until: string }[] = [];
   override async query<T>(
     sql: string,
     params: readonly unknown[] = [],
@@ -43,6 +45,9 @@ class StaffTestDb extends MemoryDb {
     }
     if (sql.startsWith("update system_role_approval") && this.approval) {
       this.approval.applied_at = new Date().toISOString();
+    }
+    if (sql.includes("update staff_assignment assignment set status='revoked'")) {
+      return this.expiredDemoAssignments.splice(0) as T[];
     }
     return [];
   }
@@ -91,6 +96,50 @@ async function setup(managerRole: "chairman" | "tech_admin" = "chairman") {
   const card = await staffDetail(deps, actor, "worker");
   return { deps, actor, card, admin, db, audit };
 }
+
+it("владелец Frankfurt выдаёт tech_admin другому профилю до полуночи и сохраняет обычные роли", async () => {
+  const h = await setup("tech_admin");
+  const date = () => new Date("2026-12-21T13:50:00Z");
+  const input = {
+    valid_until: "2026-12-22T00:00:00+05:00",
+    expected_version: h.card.version,
+    reason: "Временный доступ оператора демостенда",
+  };
+  await expect(grantDemoTechAdmin(h.deps, h.actor, "worker", undefined, input, "grant", date))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(grantDemoTechAdmin(h.deps, h.actor, "chair", "chair", input, "grant", date))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+  const inherited = {
+    ...h.actor,
+    assignments: h.actor.assignments.map((assignment) => ({ ...assignment, inherited: true })),
+  };
+  await expect(grantDemoTechAdmin(h.deps, inherited, "worker", "chair", input, "grant", date))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+
+  const granted = await grantDemoTechAdmin(h.deps, h.actor, "worker", "chair", input, "grant", date);
+  expect(granted).toMatchObject({ roles: ["executor", "tech_admin"], valid_until: "2026-12-21T19:00:00.000Z" });
+  expect(await grantDemoTechAdmin(h.deps, h.actor, "worker", "chair", input, "grant", date)).toEqual(granted);
+  expect(h.audit.entries).toMatchObject([{ action: "tech.staff.demo_tech_admin.granted", actorPersonId: "chair" }]);
+  expect(h.db.outbox).toHaveLength(1);
+
+  const actorAtDeadline = await buildActorForProfile(
+    h.admin, h.db, h.admin.profiles.get("profile-worker")!, new Date(granted.valid_until),
+  );
+  expect(actorAtDeadline.assignedRoles).toEqual(["executor"]);
+  h.db.expiredDemoAssignments.push({ id: granted.id, person_id: "worker", valid_until: granted.valid_until });
+  expect(await expireDemoTechAdmins(h.deps)).toBe(1);
+  expect(await expireDemoTechAdmins(h.deps)).toBe(0);
+  expect(h.audit.entries[1]).toMatchObject({
+    action: "tech.staff.demo_tech_admin.expired", actorPersonId: null, entityId: granted.id,
+  });
+});
+
+it("доступ не выдаётся на прошлое время и дольше конца текущего дня по Алматы", () => {
+  const now = new Date("2026-12-21T13:50:00Z");
+  expect(() => demoTechAdminDeadline("2026-12-21T13:50:00Z", now)).toThrow();
+  expect(() => demoTechAdminDeadline("2026-12-21T19:00:00.001Z", now)).toThrow();
+  expect(demoTechAdminDeadline("2026-12-22T00:00:00+05:00", now)).toBe("2026-12-21T19:00:00.000Z");
+});
 
 async function setupSystemRoles() {
   const h = await setup("tech_admin");

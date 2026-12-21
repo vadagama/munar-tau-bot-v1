@@ -1,4 +1,5 @@
 import { processReportExports } from "../../core/src/domains/reports/jobs.ts";
+import { expireDemoTechAdmins } from "../../core/src/domains/admin/demo-tech-admin.ts";
 import { sweepGateReactions } from "../../core/src/domains/access-applications/gate-reaction.ts";
 import { sweepApplicationReminders } from "../../core/src/domains/access-applications/application-reminders.ts";
 import { captureReportKpi } from "../../core/src/domains/reports/history.ts";
@@ -24,7 +25,7 @@ import { createFileStorage } from "../_shared/file-storage.ts";
 import { processImportBatches } from "../../core/src/domains/registry/import.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import { requireEnv } from "../../core/src/config/env.ts";
+import { isFrankfurtDemo, requireEnv } from "../../core/src/config/env.ts";
 import {
   sendNotifications,
   sweepRegistrations,
@@ -257,6 +258,7 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
+        const expiredDemoRoles = isFrankfurtDemo(env) ? await expireDemoTechAdmins(actual) : 0;
         const storage = deps ? undefined : createFileStorage(env);
         const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
         const files =
@@ -274,7 +276,7 @@ export async function handle(
               backgroundDeadline,
             )
             : 0;
-        const processed = gateReactions + files +
+        const processed = expiredDemoRoles + gateReactions + files +
           (await sweepEmergencies(actual,new Date(),backgroundDeadline)) +
           (await closeDuePolls(actual,backgroundDeadline)) +
           (await reconcileOpenPolls(actual,backgroundDeadline)) +

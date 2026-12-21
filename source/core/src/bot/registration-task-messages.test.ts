@@ -116,10 +116,10 @@ describe("Полные сообщения регистрации и задани
     );
     expect(result).toHaveProperty("buttons", [[{ text: "Отменить", data: "/cancel" }]]);
   });
-  it("consent summary escapes profile values and preserves confirmation action", async () => {
+  it("premises summary escapes profile values and preserves confirmation action", async () => {
     const h = harness(
       store(
-        "message.registration.consent",
+        "message.registration.premises_confirm",
         "Проверьте: {full_name}, {phone}, {kind}, {role}\n/cancel",
         { confirm: "Да, всё верно", cancel: "Назад" },
       ),
