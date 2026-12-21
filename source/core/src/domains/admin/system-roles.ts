@@ -1,10 +1,13 @@
 import type { DbExecutor } from "../../db/client.ts";
 import { ApiError } from "../../errors/api.ts";
+import { isAssignmentEffective } from "../../pdp/actor.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { Actor, ResourceRef, StaffRole } from "../../pdp/types.ts";
+import { buildAuditInput } from "../audit/entry.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { recordAudit } from "../registry/service.ts";
 import { buildActorForProfile } from "./actor-service.ts";
+import { DEMO_TECH_ADMIN_GRANTED } from "./demo-tech-admin.ts";
 import { notifyRoleChange } from "./staff-notice.ts";
 import {
   currentRoles,
@@ -19,11 +22,13 @@ export interface SystemRolePolicy {
   demo: boolean;
 }
 
+const CLOSE_DEMO_OPERATOR = "correct_demo_owner_and_close_operator";
 const OPERATIONS = [
   "correct_demo_chairman",
   "grant_root",
   "revoke_root",
   "correct_demo_and_grant_root",
+  CLOSE_DEMO_OPERATOR,
 ] as const;
 type Operation = typeof OPERATIONS[number];
 
@@ -84,7 +89,8 @@ export function systemRoleChanges(
   roles: readonly StaffRole[],
 ) {
   const correction = operation === "correct_demo_chairman" ||
-    operation === "correct_demo_and_grant_root";
+    operation === "correct_demo_and_grant_root" ||
+    operation === CLOSE_DEMO_OPERATOR;
   const grant = operation === "grant_root" ||
     operation === "correct_demo_and_grant_root";
   if (
@@ -101,7 +107,54 @@ export function systemRoleChanges(
     : [];
   if (grant && !roles.includes("root_admin")) add.push("root_admin");
   if (operation === "revoke_root") remove.push("root_admin");
+  if (operation === CLOSE_DEMO_OPERATOR) {
+    if (!roles.includes("root_admin")) {
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "Нужно действующее назначение Root Admin владельца",
+      );
+    }
+    remove.push("tech_admin");
+  }
   return { add, remove };
+}
+
+async function temporaryOperator(
+  deps: StaffDeps,
+  exec: DbExecutor,
+  policy: SystemRolePolicy,
+  targetId: string,
+  now: Date,
+) {
+  if (targetId !== policy.ownerPersonId) throw new ApiError("FORBIDDEN");
+  const rows = await listStaffAssignments(deps, exec, policy.operatorPersonId);
+  const relevant = rows.filter((row) =>
+    row.status === "active" &&
+    (row.validUntil === null || Date.parse(row.validUntil) > now.getTime())
+  );
+  const [role] = relevant;
+  if (
+    relevant.length !== 1 || !role || role.role !== "tech_admin" ||
+    !role.validUntil || !isAssignmentEffective(role, now)
+  ) {
+    throw new ApiError(
+      "VALIDATION_FAILED",
+      "У оператора должно быть одно действующее временное назначение",
+    );
+  }
+  const [grant] = await exec.query<{ id: number }>(
+    `select id from audit_log
+     where entity_type='staff_assignment' and entity_id=$1
+       and action=$2 and actor_person_id=$3 limit 1`,
+    [role.id, DEMO_TECH_ADMIN_GRANTED, policy.ownerPersonId],
+  );
+  if (!grant) {
+    throw new ApiError(
+      "FORBIDDEN",
+      "Операция закрывает только временное назначение Frankfurt",
+    );
+  }
+  return { role, version: await staffRoleVersion(rows) };
 }
 
 async function refreshPrincipals(
@@ -110,10 +163,12 @@ async function refreshPrincipals(
   actor: Actor,
   targetId: string,
   policy: SystemRolePolicy,
+  includesOperator = false,
 ) {
+  const participants = [actor.person.id, targetId, policy.ownerPersonId];
+  if (includesOperator) participants.push(policy.operatorPersonId);
   for (
-    const id of [...new Set([actor.person.id, targetId, policy.ownerPersonId])]
-      .sort()
+    const id of [...new Set(participants)].sort()
   ) {
     await deps.admin.lockPerson(exec, id);
   }
@@ -149,11 +204,24 @@ export async function approveSystemRoleChange(
   const operation = readOperation(input.operation, policy.demo);
   const reason = content(input.reason, "причину изменения ролей");
   const expectedVersion = input.expected_version;
+  const operatorVersion = operation === CLOSE_DEMO_OPERATOR
+    ? input.operator_expected_version
+    : undefined;
   if (
     typeof expectedVersion !== "string" ||
     !/^[a-f0-9]{64}$/.test(expectedVersion)
   ) {
     throw new ApiError("VALIDATION_FAILED", "Нужна версия перечня ролей");
+  }
+  if (
+    operation === CLOSE_DEMO_OPERATOR &&
+    (typeof operatorVersion !== "string" ||
+      !/^[a-f0-9]{64}$/.test(operatorVersion))
+  ) {
+    throw new ApiError(
+      "VALIDATION_FAILED",
+      "Нужна версия перечня ролей оператора",
+    );
   }
   return deps.db.transaction(async (exec) => {
     const { fresh } = await refreshPrincipals(
@@ -162,6 +230,7 @@ export async function approveSystemRoleChange(
       actor,
       targetId,
       policy,
+      operation === CLOSE_DEMO_OPERATOR,
     );
     requirePrincipal(fresh, targetId, policy, mfa, "approve");
     return idempotent(
@@ -169,15 +238,27 @@ export async function approveSystemRoleChange(
       fresh,
       `staff:${targetId}:approve-system-roles`,
       key,
-      { operation, reason, expectedVersion },
+      operatorVersion === undefined
+        ? { operation, reason, expectedVersion }
+        : { operation, reason, expectedVersion, operatorVersion },
       async () => {
         const rows = await listStaffAssignments(deps, exec, targetId);
         const version = await staffRoleVersion(rows);
         if (version !== expectedVersion) {
           throw new ApiError("CONCURRENT_MODIFICATION");
         }
-        const before = currentRoles(rows, new Date());
+        const now = new Date();
+        const before = currentRoles(rows, now);
         const changes = systemRoleChanges(operation, before);
+        const operator = operation === CLOSE_DEMO_OPERATOR
+          ? await temporaryOperator(deps, exec, policy, targetId, now)
+          : undefined;
+        if (operator && operator.version !== operatorVersion) {
+          throw new ApiError("CONCURRENT_MODIFICATION");
+        }
+        const approvedVersion = operator
+          ? `${version}:${operator.version}`
+          : version;
         const [approval] = await exec.query<{ id: string }>(
           `insert into system_role_approval
           (person_id, owner_person_id, operator_person_id, operation, expected_version, reason)
@@ -187,7 +268,7 @@ export async function approveSystemRoleChange(
             fresh.person.id,
             policy.operatorPersonId,
             operation,
-            version,
+            approvedVersion,
             reason,
           ],
         );
@@ -206,6 +287,9 @@ export async function approveSystemRoleChange(
             operation,
             changes,
             operator_person_id: policy.operatorPersonId,
+            ...(operator
+              ? { operator_changes: { add: [], remove: ["tech_admin"] } }
+              : {}),
           },
           reason,
         );
@@ -214,6 +298,9 @@ export async function approveSystemRoleChange(
           operation,
           changes,
           expected_version: version,
+          ...(operator
+            ? { operator_changes: { add: [], remove: ["tech_admin"] } }
+            : {}),
         };
       },
     );
@@ -267,15 +354,23 @@ export async function applySystemRoleChange(
           throw new ApiError("CONCURRENT_MODIFICATION");
         }
         const operation = readOperation(approval.operation, policy.demo);
+        const closing = operation === CLOSE_DEMO_OPERATOR;
         await exec.query(
-          "select id from staff_assignment where person_id=$1 order by id for update",
-          [targetId],
+          "select id from staff_assignment where person_id=any($1::uuid[]) order by person_id,id for update",
+          [closing ? [targetId, fresh.person.id] : [targetId]],
         );
         const rows = await listStaffAssignments(deps, exec, targetId);
-        if (await staffRoleVersion(rows) !== approval.expected_version) {
+        const now = new Date();
+        const operator = closing
+          ? await temporaryOperator(deps, exec, policy, targetId, now)
+          : undefined;
+        const ownerVersion = await staffRoleVersion(rows);
+        const currentVersion = operator
+          ? `${ownerVersion}:${operator.version}`
+          : ownerVersion;
+        if (currentVersion !== approval.expected_version) {
           throw new ApiError("CONCURRENT_MODIFICATION");
         }
-        const now = new Date();
         const before = currentRoles(rows, now);
         const { add, remove } = systemRoleChanges(operation, before);
         let revoked = false;
@@ -308,22 +403,22 @@ export async function applySystemRoleChange(
             now,
           );
         }
-        await recordAudit(
-          deps,
+        const ownerAudit = await deps.audit.append(
           exec,
-          fresh,
-          "staff.roles.changed",
-          "person",
-          targetId,
-          [],
-          { roles: before },
-          {
-            roles: after,
-            operation,
-            approval_id: approval.id,
-            owner_person_id: owner.id,
-          },
-          approval.reason,
+          buildAuditInput(fresh, {
+            action: "staff.roles.changed",
+            entityType: "person",
+            entityId: targetId,
+            buildingIds: [],
+            before: { roles: before },
+            after: {
+              roles: after,
+              operation,
+              approval_id: approval.id,
+              owner_person_id: owner.id,
+            },
+            reason: approval.reason,
+          }),
         );
         if (revoked || add.length) {
           await notifyRoleChange(
@@ -337,6 +432,56 @@ export async function applySystemRoleChange(
             target.isTest,
           );
         }
+        let operatorAuditId: number | undefined;
+        if (operator) {
+          if (
+            !await deps.admin.revokeAssignment(
+              exec,
+              operator.role.id,
+              fresh.person.id,
+            )
+          ) {
+            throw new ApiError("CONCURRENT_MODIFICATION");
+          }
+          const remaining = currentRoles(
+            await listStaffAssignments(deps, exec, fresh.person.id),
+            now,
+          );
+          if (remaining.length) throw new ApiError("CONCURRENT_MODIFICATION");
+          await deps.admin.revokeSessionsForPerson(
+            exec,
+            fresh.person.id,
+            approval.reason,
+            now,
+          );
+          const entry = await deps.audit.append(
+            exec,
+            buildAuditInput(fresh, {
+              action: "tech.staff.demo_tech_admin.revoked",
+              entityType: "staff_assignment",
+              entityId: operator.role.id,
+              buildingIds: [],
+              before: {
+                roles: ["tech_admin"],
+                valid_until: operator.role.validUntil,
+              },
+              after: { roles: [], status: "revoked", approval_id: approval.id },
+              meta: { person_id: fresh.person.id, owner_person_id: owner.id },
+              reason: approval.reason,
+            }),
+          );
+          operatorAuditId = entry.id;
+          await notifyRoleChange(
+            exec,
+            fresh,
+            fresh.person.id,
+            ["tech_admin"],
+            [],
+            approval.reason,
+            `staff:system:${approval.id}:operator`,
+            fresh.person.isTest,
+          );
+        }
         await exec.query(
           "update system_role_approval set applied_at=now() where id=$1",
           [approval.id],
@@ -345,6 +490,13 @@ export async function applySystemRoleChange(
           id: targetId,
           roles: after,
           version: await staffRoleVersion(updated),
+          ...(operator
+            ? {
+              audit_id: ownerAudit.id,
+              operator_roles: [],
+              operator_audit_id: operatorAuditId,
+            }
+            : {}),
         };
       },
     );

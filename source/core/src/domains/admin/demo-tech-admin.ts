@@ -13,7 +13,7 @@ import {
   staffRoleVersion,
 } from "./staff.ts";
 
-const GRANTED = "tech.staff.demo_tech_admin.granted";
+export const DEMO_TECH_ADMIN_GRANTED = "tech.staff.demo_tech_admin.granted";
 const EXPIRED = "tech.staff.demo_tech_admin.expired";
 const ROLE = "tech_admin";
 const ALMATY_DAY = new Intl.DateTimeFormat("en-CA", {
@@ -134,7 +134,7 @@ export async function grantDemoTechAdmin(
         await deps.audit.append(
           exec,
           buildAuditInput(fresh, {
-            action: GRANTED,
+            action: DEMO_TECH_ADMIN_GRANTED,
             entityType: "staff_assignment",
             entityId: assignmentId,
             before: { roles: before },
@@ -187,7 +187,7 @@ export async function expireDemoTechAdmins(
        update staff_assignment assignment set status='revoked', revoked_by=null
        from due where assignment.id=due.id
        returning assignment.id, assignment.person_id, assignment.valid_until`,
-      [GRANTED],
+      [DEMO_TECH_ADMIN_GRANTED],
     );
     for (const assignment of expired) {
       await deps.audit.append(exec, {
