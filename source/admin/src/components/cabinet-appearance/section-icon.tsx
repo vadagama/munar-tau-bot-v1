@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import {
-  Bell, BellOff, Blocks, Building2, CalendarClock, ChartNoAxesCombined, ClipboardCheck,
+  BookOpen, Bell, BellOff, Blocks, Building2, CalendarClock, ChartNoAxesCombined, ClipboardCheck,
   ClipboardList, ContactRound, DoorOpen, FileStack, Files, Fingerprint, House,
   Import, Link2, ListChecks, MailPlus, Map, Megaphone, MessagesSquare, Palette,
   PanelsTopLeft, Settings, ShieldAlert, Sparkles, UserRoundCog, UsersRound, Vote,
@@ -10,6 +10,7 @@ import {
 export const CabinetSectionContext = createContext<string | null>(null);
 
 export const cabinetSections = {
+  "/guide": { label: "Руководство", icon: BookOpen },
   "/": { label: "Главная", icon: House },
   "/work": { label: "Мои задания", icon: ListChecks },
   "/access-applications": { label: "Заявки", icon: DoorOpen },

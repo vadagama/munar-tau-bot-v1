@@ -94,7 +94,7 @@ it("порядок главного меню и вложенные настро�
   const menu = screen.getByRole("menu");
   expect(Array.from(menu.children).map(item => item.textContent)).toEqual([
     "Главная", "Заявки", "Обращения", "Задания", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
-    "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки",
+    "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки", "Руководство",
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
   expect(within(screen.getAllByRole("menu")[1]!).getAllByRole("menuitem").map(item => item.textContent)).toEqual([

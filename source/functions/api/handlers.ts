@@ -1,3 +1,4 @@
+import { staffGuideResource } from "./staff-guide-resource.ts";
 import { CABINET_APPEARANCE_ROUTES } from "./cabinet-appearance-handlers.ts";
 import { DASHBOARD_ROUTES } from "./dashboard-handlers.ts";
 import { REPORT_ROUTES } from "./report-handlers.ts";
@@ -432,6 +433,18 @@ const residentCommunityRoutes = [
 }));
 
 export const ROUTES: readonly Route[] = [
+  {
+    method: "GET",
+    path: "/v1/staff-guide",
+    action: "staff_guide.read",
+    evaluateAs: "effective",
+    handler: async ({ url }) => {
+      const body = await staffGuideResource(new URL("./staff-guide/", import.meta.url), url.searchParams.get("photo"));
+      if (!body) throw new ApiError("NOT_FOUND", "Изображение не найдено");
+      return { body };
+    },
+  },
+
   ...residentCommunityRoutes,
   ...DASHBOARD_ROUTES,
   ...DOCUMENT_ROUTES,
