@@ -8,6 +8,11 @@ import {
   staffDetail,
   staffList,
 } from "../../core/src/domains/admin/staff.ts";
+import {
+  applySystemRoleChange,
+  approveSystemRoleChange,
+  systemRoleResource,
+} from "../../core/src/domains/admin/system-roles.ts";
 function staffId(c: RouteContext): string {
   const id = c.params.id;
   if (!id || !isUuid(id)) {
@@ -48,6 +53,34 @@ export const STAFF_ROUTES: readonly Route[] = [
     handler: async (c) => ({
       body: await staffDetail(c.deps, c.actor, staffId(c)),
     }),
+  },
+  {
+    method: "POST",
+    path: "/v1/staff/:id/system-role-approvals",
+    action: "staff.system_roles",
+    evaluateAs: "real",
+    resource: (c) => systemRoleResource(staffId(c), c.deps.systemRoles, c.mfa === true, "approve"),
+    handler: async (c) => ({
+      body: await approveSystemRoleChange(c.deps, c.realActor, staffId(c),
+        c.deps.systemRoles, c.mfa === true, c.body, c.request.headers.get("Idempotency-Key")),
+    }),
+  },
+  {
+    method: "POST",
+    path: "/v1/staff/:id/system-role-approvals/:approvalId/apply",
+    action: "staff.system_roles",
+    evaluateAs: "real",
+    resource: (c) => systemRoleResource(staffId(c), c.deps.systemRoles, c.mfa === true, "apply"),
+    handler: async (c) => {
+      const approvalId = c.params.approvalId;
+      if (!approvalId || !isUuid(approvalId)) {
+        throw new ApiError("VALIDATION_FAILED", "Некорректный идентификатор подтверждения");
+      }
+      return {
+        body: await applySystemRoleChange(c.deps, c.realActor, staffId(c),
+          c.deps.systemRoles, c.mfa === true, approvalId, c.request.headers.get("Idempotency-Key")),
+      };
+    },
   },
   {
     method: "POST",

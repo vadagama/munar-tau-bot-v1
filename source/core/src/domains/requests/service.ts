@@ -202,7 +202,7 @@ export async function informManagers(
  where a.status='active' and n.status='active' and n.is_test=$1 and a.person_id is distinct from $2::uuid
  and a.person_id is distinct from $4::uuid
  and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
- and (a.role='chairman' or ($3<>'chairman' and a.role in ('administrator','deputy')))`,
+ and (a.role in ('chairman','root_admin') or ($3<>'chairman' and a.role in ('administrator','deputy')))`,
     [row.is_test,row.complaint_subject_person_id,row.complaint_route ?? "administrator",excludePersonId ?? null],
   );
   for (const p of people) {
@@ -659,7 +659,7 @@ export async function editRequest(
       assigned = input.assigned_admin_person_id ?? assigned;
       if (assigned) {
         const eligible = await exec.query(
-          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.person_id is distinct from $3::uuid and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and (a.role='chairman' or ($4<>'chairman' and a.role in ('administrator','deputy')))`,
+          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.person_id is distinct from $3::uuid and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and (a.role in ('chairman','root_admin') or ($4<>'chairman' and a.role in ('administrator','deputy')))`,
           [
             assigned,
             row.is_test,
@@ -985,7 +985,7 @@ export async function transitionRequestInTransaction(
       if (action === "hold") {
         content(p.responsible_person_id, "ответственного");
         const eligible = await exec.query(
-          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.role in ('chairman','administrator','deputy') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
+          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.role in ('root_admin','chairman','administrator','deputy') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
           [p.responsible_person_id, row.is_test],
         );
         if (

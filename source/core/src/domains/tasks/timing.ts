@@ -21,7 +21,7 @@ export async function informTaskManagers(
   role?: string,
 ) {
   const people = await exec.query<{ person_id: string }>(
-    "select distinct person_id from staff_assignment where status='active' and role in ('administrator','deputy','chairman')",
+    "select distinct person_id from staff_assignment where status='active' and role in ('administrator','deputy','chairman','root_admin')",
   );
   for (const person of people) {
     const actor = await recipientActor(exec, person.person_id);

@@ -27,6 +27,22 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
     }
   }
 
+  if (action === "staff.system_roles") {
+    const access = resource.systemRoleAccess;
+    if (!access || actor.person.status !== "active" ||
+        actor.profile.isTest !== actor.person.isTest ||
+        access.ownerPersonId === access.operatorPersonId ||
+        access.targetPersonId === access.operatorPersonId ||
+        (!access.demo && (!access.mfa || actor.person.isTest))) {
+      return deny("Системная операция с ролями недоступна");
+    }
+    const authorized = access.phase === "approve"
+      ? actor.person.id === access.ownerPersonId
+      : actor.person.id === access.operatorPersonId &&
+        actor.assignments.some((a) => a.role === "tech_admin" && !a.inherited);
+    return authorized ? ALLOW : deny("Требуется уполномоченный участник системной операции");
+  }
+
   if(action.startsWith("moderation."))return moderationDecision(actor,action,resource);
   if(action==="initiative.use")return actor.person.status==="active"?ALLOW:deny("Учётная запись недоступна");
   if (action === "access_application.use") return actor.person.status === "active" ? ALLOW : deny("Учётная запись недоступна");
@@ -130,6 +146,9 @@ function hasRequiredRights(
  * в пределах своей области; спецправа выдаёт только председатель.
  */
 function checkAssignmentMutation(actor: Actor, resource: ResourceRef): Decision {
+  if (resource.targetRole === "root_admin") {
+    return deny("Root Admin назначается отдельной системной операцией");
+  }
   if (actor.assignments.some((a) => a.role === "chairman")) {
     return checkChairmanTarget(resource);
   }

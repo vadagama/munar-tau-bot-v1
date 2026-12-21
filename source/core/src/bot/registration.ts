@@ -19,6 +19,7 @@ import {
 } from "../locales/registry.ts";
 import { jsonValue } from "../domains/registry/validation.ts";
 import type { Actor } from "../pdp/types.ts";
+import { withoutRootAuthority } from "../pdp/roles.ts";
 import type { DbExecutor } from "../db/client.ts";
 import { ApiError } from "../errors/api.ts";
 import { SqlAdminRepo } from "../domains/admin/repo.ts";
@@ -61,7 +62,7 @@ export async function actorForTelegram(
   const repo = new SqlAdminRepo();
   const profile = await repo.getProfile(deps.db, p.id);
   return profile
-    ? buildActorForProfile(repo, deps.db, profile, new Date())
+    ? withoutRootAuthority(await buildActorForProfile(repo, deps.db, profile, new Date()))
     : null;
 }
 /** Актёр по person_id — публикация альбома переписки от имени отправителя. */
@@ -77,7 +78,7 @@ export async function actorForPerson(
   const repo = new SqlAdminRepo();
   const profile = await repo.getProfile(deps.db, p.id);
   return profile
-    ? buildActorForProfile(repo, deps.db, profile, new Date())
+    ? withoutRootAuthority(await buildActorForProfile(repo, deps.db, profile, new Date()))
     : null;
 }
 

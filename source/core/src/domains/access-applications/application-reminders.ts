@@ -32,7 +32,7 @@ export async function sweepApplicationReminders(deps: RegistryDeps, deadline: nu
       const recipients = manager ? await exec.query<{ person_id: string }>(
         `select distinct a.person_id from staff_assignment a join person n on n.id=a.person_id
          where n.is_test=$1 and n.status='active' and a.status='active'
-           and a.role in ('chairman','administrator','deputy')
+           and a.role in ('root_admin','chairman','administrator','deputy')
            and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
         [app.is_test],
       ) : [{ person_id: app.author_person_id }];

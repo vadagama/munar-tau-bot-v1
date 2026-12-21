@@ -9,6 +9,7 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
   doc_reviewer: "Проверяющий документов",
   finance: "Финансы",
   tech_admin: "Технический администратор",
+  root_admin: "Root Admin",
 };
 export const ROLE_LABELS_KK: Record<StaffRole, string> = {
   chairman: "Төраға",
@@ -19,8 +20,10 @@ export const ROLE_LABELS_KK: Record<StaffRole, string> = {
   doc_reviewer: "Құжаттарды тексеруші",
   finance: "Қаржы",
   tech_admin: "Техникалық әкімші",
+  root_admin: "Root Admin",
 };
 const RANK: Record<StaffRole, number> = {
+  root_admin: 5,
   chairman: 4,
   administrator: 3,
   deputy: 2,
@@ -31,6 +34,7 @@ const RANK: Record<StaffRole, number> = {
   tech_admin: 0,
 };
 const INHERITS: Partial<Record<StaffRole, readonly StaffRole[]>> = {
+  root_admin: STAFF_ROLES.filter((role) => role !== "root_admin"),
   chairman: [
     "administrator",
     "deputy",
@@ -56,7 +60,7 @@ export function canManageRole(
   roles: readonly StaffRole[],
   target: StaffRole,
 ): boolean {
-  return !["chairman", "tech_admin"].includes(target) &&
+  return !["chairman", "tech_admin", "root_admin"].includes(target) &&
     roles.some((role) => RANK[role] > RANK[target]);
 }
 export function canManageStaff(
@@ -69,6 +73,16 @@ export function canManageStaff(
     actor.person.id !== targetId &&
     own.some((role) => RANK[role] >= 2) &&
     roles.every((role) => canManageRole(own, role));
+}
+/** Канал без подтверждённого второго фактора сохраняет только обычные назначения. */
+export function withoutRootAuthority(actor: Actor): Actor {
+  const roots = new Set(actor.assignments.filter((a) => a.role === "root_admin").map((a) => a.id));
+  if (!roots.size) return actor;
+  return {
+    ...actor,
+    assignedRoles: actor.assignedRoles?.filter((role) => role !== "root_admin"),
+    assignments: actor.assignments.filter((assignment) => !roots.has(assignment.id)),
+  };
 }
 /** Наследование вычисляется на каждый запрос, дополнительных назначений в БД нет. */
 export function withRoleHierarchy(actor: Actor, buildings?: string[]): Actor {
@@ -85,7 +99,8 @@ export function withRoleHierarchy(actor: Actor, buildings?: string[]): Actor {
         scopeBuildingIds: buildings ?? a.scopeBuildingIds,
         financialRights: effectiveRoles([a.role]).includes("finance"),
         registryExportRights: ["chairman", "administrator"].includes(a.role),
-        regulationsRights: (a.role === "tech_admin" && a.regulationsRights) ||
+        regulationsRights: a.role === "root_admin" ||
+          (a.role === "tech_admin" && a.regulationsRights) ||
           ["chairman", "administrator"].includes(a.role),
       }))
     ),

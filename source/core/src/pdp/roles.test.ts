@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canManageRole, effectiveRoles, withRoleHierarchy } from "./roles.ts";
+import { canManageRole, effectiveRoles, withoutRootAuthority, withRoleHierarchy } from "./roles.ts";
 import { B1, B2, makeTestActor } from "../testing/actors.ts";
 import { can } from "./evaluate.ts";
 it("старшие наследуют деловые роли, системные роли не наследуются", () => {
@@ -18,6 +18,19 @@ it("управление только вниз; системные роли не
   expect(canManageRole(["administrator"], "administrator")).toBe(false);
   expect(canManageRole(["chairman"], "tech_admin")).toBe(false);
   expect(canManageRole(["chairman"], "chairman")).toBe(false);
+  expect(canManageRole(["root_admin"], "root_admin")).toBe(false);
+  expect(canManageRole(["chairman"], "root_admin")).toBe(false);
+});
+it("Root Admin наследует прикладные права, но сохраняет ограничения ресурса и канала", () => {
+  const actor = withRoleHierarchy(makeTestActor("root_admin", [B1], { isTest: true }), [B1]);
+  expect(actor.assignedRoles).toEqual(["root_admin"]);
+  expect(can(actor, "registry.export").allow).toBe(true);
+  expect(can(actor, "staff.system_roles").allow).toBe(false);
+  expect(can(actor, "publication.approve", {
+    publicationAccess: { isTest: false, buildingIds: [B1], member: true, published: false },
+  }).allow).toBe(false);
+  expect(can(actor, "admin.assignment.create", { targetRole: "root_admin" }).allow).toBe(false);
+  expect(can(withoutRootAuthority(actor), "registry.export").allow).toBe(false);
 });
 it("полномочия действуют по всему ОСИ; явные роли сохраняются отдельно", () => {
   const actor = withRoleHierarchy(
