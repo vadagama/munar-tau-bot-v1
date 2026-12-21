@@ -233,7 +233,8 @@ export function ResidentApp() {
       telegram?.ready();
       telegram?.expand();
       void startTelegramSession().then(result => {
-        window.location.hash = result.route;
+        window.history.replaceState(null, "", result.route);
+        setRoute(result.route);
         setMiniSession(result);
       }).catch(cause => { setError((cause as Error).message); setSession(null); });
       return;

@@ -99,6 +99,8 @@ it("отличает обычный запуск из Telegram от запуск
   vi.stubEnv("VITE_SUPABASE_URL", "https://edge.test");
   vi.resetModules();
   const link = "https://t.me/munar_tau_user_bot?startapp=invite_" + "a".repeat(32);
+  const terms = { version: "terms-1", ru: "Условия", kk: "Шарттар" };
+  let registration: { state: string; full_name: string; updated_at: string } | null = null;
   vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
     if (input.pathname.endsWith("/v1/session")) {
       const direct = JSON.parse(String(options.body)).init_data === "invitation-launch";
@@ -106,16 +108,37 @@ it("отличает обычный запуск из Telegram от запуск
         ...(direct ? { invitation_link: link } : {}) });
     }
     if (input.pathname.endsWith("/v1/resident/registration")) {
-      return Response.json({ access: false, actions: { submit: true }, terms: { version: "terms-1" } });
+      if (options.method === "POST") {
+        expect(JSON.parse(String(options.body))).toEqual({
+          full_name: "Тестовый Житель", phone_e164: "+77010000000", language: "ru", consent: true, terms_version: "terms-1",
+        });
+        registration = { state: "pending_review", full_name: "Тестовый Житель", updated_at: "2026-12-19T05:00:00Z" };
+      }
+      return Response.json({ access: false, actions: { submit: !registration }, registration, terms });
     }
     throw new Error("Неожиданный запрос: " + input.pathname);
   });
   const { ResidentApp } = await import("../../../resident/src/main");
   const launch = render(<ResidentApp />);
-  expect(await screen.findByRole("button", { name: "Подать анкету" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Ввести ссылку-приглашение" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Принять приглашение" })).toBeNull();
+  expect(await screen.findByRole("heading", { name: "Подать анкету" })).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Ввести ссылку-приглашение" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Подать анкету" }));
+  fireEvent.change(screen.getByLabelText("Имя и фамилия"), { target: { value: "Тестовый Житель" } });
+  fireEvent.change(screen.getByLabelText("Телефон"), { target: { value: "+77010000000" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Отправить на проверку" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("ОСИ проверит данные");
+  expect(await screen.findByText("Анкета на проверке")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Ввести ссылку-приглашение" })).toBeNull();
+
   launch.unmount();
+  history.replaceState(null, "", "/");
+  sdk.initData = "return-after-submission";
+  const repeat = render(<ResidentApp />);
+  expect(await screen.findByText("Анкета на проверке")).toBeVisible();
+  expect(screen.queryByLabelText("Имя и фамилия")).toBeNull();
+  repeat.unmount();
   history.replaceState(null, "", "/");
   sdk.initData = "invitation-launch";
   render(<ResidentApp />);
