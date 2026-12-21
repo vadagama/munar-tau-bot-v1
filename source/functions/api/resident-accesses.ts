@@ -3,7 +3,7 @@ import {
   disputableConnection,
   disputeResidentConnection,
 } from "../../core/src/domains/registrations/connection-dispute.ts";
-import { residentDeepLink } from "../../core/src/bot/text.ts";
+import { residentMiniAppInviteLink } from "../../core/src/bot/text.ts";
 import type { DbExecutor } from "../../core/src/db/client.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import {
@@ -44,10 +44,7 @@ function inviteDto(ctx: RouteContext, invite: Row) {
   return {
     id: invite.id,
     expires_at: invite.expires_at,
-    link: residentDeepLink(
-      `invite_${invite.token}`,
-      ctx.deps.residentBotUsername,
-    ),
+    link: residentMiniAppInviteLink(String(invite.token), ctx.deps.residentBotUsername),
   };
 }
 

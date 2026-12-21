@@ -1,4 +1,5 @@
 import { residentCardRoute } from "../../core/src/bot/resident-card-route.ts";
+import { residentInviteToken } from "../../core/src/bot/text.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 
 const encoder = new TextEncoder();
@@ -42,5 +43,9 @@ export async function verifyLaunch(raw: unknown, botToken: string, now = Date.no
     throw new ApiError("UNAUTHENTICATED");
   }
   if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw new ApiError("UNAUTHENTICATED");
-  return { telegramId: String(id), launchHash: hash, route: telegramStartRoute(fields.get("start_param")) };
+  const startParam = fields.get("start_param");
+  return {
+    telegramId: String(id), launchHash: hash, route: telegramStartRoute(startParam),
+    inviteToken: residentInviteToken(startParam),
+  };
 }

@@ -27,11 +27,12 @@ interface Preview {
   source?: "owner" | "cabinet";
 }
 
-export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
+export function PremisesInvite({ lang, onClose, onAccepted, onLogin, invitationLink }: {
   lang: Lang;
   onClose: () => void;
   onAccepted?: () => void;
   onLogin?: () => Promise<void>;
+  invitationLink?: string;
 }) {
   const kk = lang === "kk";
   const [link, setLink] = useState(pendingInvite);
@@ -55,14 +56,18 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
         await onLogin();
         return;
       }
-      const result = await apiFetch<Preview>(`${path}/invites/${preview ? "accept" : "preview"}`, {
-        method: "POST", redirectOnUnauthorized: false,
-        body: {
-          link: link.trim(),
-          ...(registering ? { full_name: name, phone_e164: phone, language: formLang,
-            consent: agreed, terms_version: preview.terms?.version } : {}),
-        },
+      const body = {
+        link: invitationLink ?? link.trim(),
+        ...(registering ? { full_name: name, phone_e164: phone, language: formLang,
+          consent: agreed, terms_version: preview.terms?.version } : {}),
+      };
+      const send = (action: "preview" | "accept") => apiFetch<Preview>(`${path}/invites/${action}`, {
+        method: "POST", redirectOnUnauthorized: false, body,
       });
+      let result = await send(preview ? "accept" : "preview");
+      if (invitationLink && !preview && result.state === "confirm") {
+        result = await send("accept");
+      }
       if (result.state === "accepted") {
         clearPendingInvite();
         onAccepted?.();
@@ -71,12 +76,13 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
     } catch (e) {
       if (e instanceof ApiClientError && e.code === "CONCURRENT_MODIFICATION") {
         setAgreed(false); setPreview(null);
-        setError(kk ? "Шарттар өзгерді. Сілтемені қайта тексеріңіз." : "Условия обновились. Проверьте ссылку ещё раз.");
+        setError(kk ? "Шарттар өзгерді. Қайта көріңіз." : "Условия обновились. Повторите попытку.");
       } else if (e instanceof ApiClientError && e.code === "INVALID_TRANSITION") {
         setError(kk ? "Шақыру қолжетімді емес. Жаңа сілтеме сұраңыз." : "Приглашение недоступно. Запросите новую ссылку.");
       } else if (e instanceof ApiClientError && e.code === "VALIDATION_FAILED") {
         setError(registering ? (kk ? "Аты-жөніңізді және телефонды тексеріңіз." : "Проверьте имя и телефон.")
-          : (kk ? "Тұрғындар ботынан алынған сілтемені қойыңыз." : "Вставьте ссылку из бота жителя."));
+          : invitationLink ? (kk ? "Шақыруды қайта ашыңыз." : "Откройте приглашение заново.")
+            : (kk ? "Тұрғындар ботынан алынған сілтемені қойыңыз." : "Вставьте ссылку из бота жителя."));
       } else {
         setError(kk ? "Әрекет орындалмады. Қайта көріңіз." : "Не удалось выполнить действие. Повторите попытку.");
       }
@@ -94,7 +100,7 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
         ? (kk ? "Шақыру қабылданды. Сіз МИБ-де тіркелгенсіз." : "Приглашение принято. Вы зарегистрированы в ОСИ.") : kk
         ? "Шақыру қабылданды. Үй-жайға қолжетімділікті оның иесі береді."
         : "Приглашение принято. Собственник сможет привязать вас к помещению."}</p>}
-      {!preview && <div><Label htmlFor="resident-invitation">{kk ? "Telegram шақыру сілтемесі" : "Ссылка-приглашение из Telegram"}</Label>
+      {!preview && !invitationLink && <div><Label htmlFor="resident-invitation">{kk ? "Telegram шақыру сілтемесі" : "Ссылка-приглашение из Telegram"}</Label>
         <Input id="resident-invitation" type="url" required maxLength={300} value={link} disabled={busy}
           autoComplete="off" onChange={e => { clearPendingInvite(); setLink(e.target.value); }} /></div>}
       {preview?.state === "confirm" && <p>{kk ? "Осы профильмен шақыруды қабылдағыңыз келе ме?" : "Принять приглашение с текущим профилем?"}</p>}
@@ -112,14 +118,16 @@ export function PremisesInvite({ lang, onClose, onAccepted, onLogin }: {
       <div className="actions">
         {!complete && <Button type="submit" disabled={busy || (registering && (!agreed || !preview.terms))}>
           {onLogin ? (kk ? "Telegram арқылы кіру" : "Войти через Telegram") : preview
-            ? (kk ? "Қабылдау" : "Принять") : (kk ? "Сілтемені тексеру" : "Проверить ссылку")}
+            ? (kk ? "Қабылдау" : "Принять") : invitationLink
+              ? (kk ? "Шақыруды қабылдау" : "Принять приглашение")
+              : (kk ? "Сілтемені тексеру" : "Проверить ссылку")}
         </Button>}
-        <Button type="button" variant="outline" disabled={busy} onClick={() => {
+        {(!invitationLink || complete) && <Button type="button" variant="outline" disabled={busy} onClick={() => {
           if (preview && !complete) { setPreview(null); setAgreed(false); } else {
             if (preview?.state !== "review_required") clearPendingInvite();
             onClose();
           }
-        }}>{complete ? (kk ? "Дайын" : "Готово") : (kk ? "Артқа" : "Назад")}</Button>
+        }}>{complete ? (kk ? "Дайын" : "Готово") : (kk ? "Артқа" : "Назад")}</Button>}
       </div>
     </form></CardContent></Card>
   </main>;

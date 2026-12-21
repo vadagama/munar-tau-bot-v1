@@ -1,4 +1,4 @@
-import { residentDeepLink } from "../../core/src/bot/text.ts";
+import { residentMiniAppInviteLink } from "../../core/src/bot/text.ts";
 import { issueInvitation, withdrawInvitation } from "./resident-accesses.ts";
 import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import { changeConstructionPhase, listConstructionPhases } from "../../core/src/domains/registry/construction-phases.ts";
@@ -269,7 +269,7 @@ routes.push(
       );
       return { body: { items: items.map(({ own_token, ...item }) => ({
         ...item,
-        link: own_token ? residentDeepLink(`invite_${own_token}`, ctx.deps.residentBotUsername) : null,
+        link: own_token ? residentMiniAppInviteLink(String(own_token), ctx.deps.residentBotUsername) : null,
       })) } };
     },
   },

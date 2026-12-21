@@ -13,6 +13,7 @@ import { RESIDENT_ACCESS_ROUTES } from "../api/resident-accesses.ts";
 import { RESIDENT_PREMISES_ROUTES } from "../api/resident-premises.ts";
 import { handleResidentRegistration, RESIDENT_REGISTRATION, RESIDENT_REGISTRATION_METHODS } from "../api/resident-registration.ts";
 import { limitResidentRegistration, type ResidentIdentity } from "../api/resident-registration-auth.ts";
+import { residentMiniAppInviteLink } from "../../core/src/bot/text.ts";
 import { miniAppToken } from "../../core/src/auth/telegram-mini-app.ts";
 import { digest, verifyLaunch } from "./launch.ts";
 import { activeSession } from "./sessions.ts";
@@ -96,7 +97,13 @@ export async function handle(
         [identity.telegramId, identity.launchHash, tokenHash],
       );
       if (!inserted) await activeSession(deps.db, tokenHash);
-      return jsonResponse(request, origin, inserted ? 201 : 200, { token: newToken, route: identity.route });
+      const invitation = identity.inviteToken && {
+        route: "#accept-invite",
+        invitation_link: residentMiniAppInviteLink(identity.inviteToken, deps.residentBotUsername),
+      };
+      return jsonResponse(request, origin, inserted ? 201 : 200, {
+        token: newToken, route: identity.route, ...invitation,
+      });
     }
 
     const tokenHash = await digest(token!);

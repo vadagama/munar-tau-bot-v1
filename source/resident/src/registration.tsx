@@ -14,7 +14,7 @@ import { premisesAccessRoute } from "./premises-model";
 import { CircleHelp, SlidersHorizontal } from "lucide-react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiClientError, apiFetch } from "./api";
+import { ApiClientError, apiFetch, miniApp } from "./api";
 import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
 
 type Lang = "ru" | "kk";
@@ -65,6 +65,7 @@ const copy = {
     name: "Имя и фамилия", phone: "Телефон", language: "Язык анкеты", cancel: "Отмена",
     terms: "Условия обработки персональных данных", agree: "Я согласен на обработку данных на этих условиях",
     missingTerms: "ОСИ ещё не опубликовало условия обработки данных. Проверьте статус позже.",
+    introduction: "После подтверждения анкеты вы сможете подавать обращения в ОСИ.",
     send: "Отправить на проверку", save: "Отправить исправления",
     confirmHeading: "Прекратить доступ?", confirm: "Подтвердить удаление",
     consequences: "Анкета будет отозвана. Доступ, сеансы, связи с помещениями и служебные полномочия прекратятся. История обращений сохранится. Чтобы восстановить доступ, понадобится новая проверка ОСИ.",
@@ -77,7 +78,8 @@ const copy = {
     telegramIdUnavailable: "Telegram подтвердил вход, но для связи с профилем ОСИ нужен числовой идентификатор. После обновления настроек входа войдите через Telegram заново.",
     profileUnavailable: "Просмотр и изменение анкеты станут доступны после обновления сервера.",
     stateChanged: "Действие недоступно в текущем состоянии. Проверьте статус анкеты.",
-    sent: "Анкета отправлена в ОСИ.", saved: "Исправления отправлены в ОСИ.",
+    sent: "Анкета отправлена. ОСИ проверит данные. Решение или запрос на уточнение появится на этом экране.",
+    saved: "Исправления отправлены в ОСИ.",
   },
   kk: {
     profile: "Профиль және тіркелу", requests: "Менің өтініштерім", refresh: "Күйді жаңарту",
@@ -89,6 +91,7 @@ const copy = {
     name: "Аты-жөні", phone: "Телефон", language: "Сауалнама тілі", cancel: "Бас тарту",
     terms: "Дербес деректерді өңдеу шарттары", agree: "Деректерімді осы шарттармен өңдеуге келісемін",
     missingTerms: "ОСИ деректерді өңдеу шарттарын әлі жариялаған жоқ. Күйді кейінірек тексеріңіз.",
+    introduction: "МИБ сауалнаманы растағаннан кейін өтініш бере аласыз.",
     send: "Тексеруге жіберу", save: "Түзетулерді жіберу",
     confirmHeading: "Қолжетімділік тоқтатылсын ба?", confirm: "Жоюды растау",
     consequences: "Сауалнама кері қайтарылады. Қолжетімділік, сеанстар, үй-жайлармен байланыстар және қызметтік өкілеттіктер тоқтатылады. Өтініштер тарихы сақталады. Қолжетімділікті қалпына келтіру үшін ОСИ қайта тексереді.",
@@ -101,7 +104,8 @@ const copy = {
     telegramIdUnavailable: "Telegram кіруді растады. ОСИ профилімен байланыстыру үшін сандық идентификатор қажет. Кіру баптаулары жаңартылған соң Telegram арқылы қайта кіріңіз.",
     profileUnavailable: "Сервер жаңартылған соң сауалнаманы қарап, өзгерте аласыз.",
     stateChanged: "Әрекет осы күйде қолжетімді емес. Сауалнама күйін тексеріңіз.",
-    sent: "Сауалнама ОСИ-ге жіберілді.", saved: "Түзетулер ОСИ-ге жіберілді.",
+    sent: "Сауалнама жіберілді. МИБ деректерді тексереді. Шешім немесе деректерді нақтылау сұрауы осы экранда көрсетіледі.",
+    saved: "Түзетулер ОСИ-ге жіберілді.",
   },
 };
 
@@ -119,7 +123,7 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, header, profileActions, onLanguage }: {
+export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, invitationLink, header, profileActions, onLanguage }: {
   lang: Lang;
   requests: ReactNode;
   applications: ReactNode;
@@ -127,6 +131,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   profileActions: ReactNode;
   onLanguage: (lang: Lang) => void;
   initialInvite: boolean;
+  invitationLink?: string;
   onDeleted: () => Promise<void>;
   onAccessChange: (profile: { name?: string | null } | null) => void;
 }) {
@@ -134,7 +139,8 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const [status, setStatus] = useState<RegistrationStatus | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<"sent" | "saved" | null>(null);
-  const [viewInvite, setViewInvite] = useState(() => initialInvite || window.location.hash === "#accept-invite");
+  const [viewInvite, setViewInvite] = useState(() => initialInvite || Boolean(invitationLink) || window.location.hash === "#accept-invite");
+  const [directInvitation, setDirectInvitation] = useState(invitationLink);
   const [route, setRoute] = useState(() => window.location.hash);
   const viewProfile = route === "#profile";
   const [operation, setOperation] = useState<"submit" | "edit" | "delete" | null>(null);
@@ -146,6 +152,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const [deleteKey, setDeleteKey] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const requestNumber = useRef(0);
+  const openRegistrationAtLaunch = useRef(miniApp && route === "#/" && !viewInvite);
 
   async function refresh() {
     const current = ++requestNumber.current;
@@ -154,6 +161,10 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
       if (current === requestNumber.current) {
         setStatus(result);
         setError(null);
+        const openForm = openRegistrationAtLaunch.current && window.location.hash === "#/" &&
+          !result.access && !result.registration && result.actions.submit && result.terms;
+        openRegistrationAtLaunch.current = false;
+        if (openForm) open("submit");
       }
     } catch (error) {
       if (current === requestNumber.current) {
@@ -243,10 +254,12 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   }
 
   function openInvite() {
+    setDirectInvitation(undefined);
     window.history.pushState({ residentInvite: true }, "", "#accept-invite");
     setViewInvite(true);
   }
-  if (viewInvite) return <>{header}<PremisesInvite lang={lang} onAccepted={() => void refresh()} onClose={() => {
+  if (viewInvite) return <>{header}<PremisesInvite lang={lang} invitationLink={directInvitation} onAccepted={() => void refresh()} onClose={() => {
+    setDirectInvitation(undefined);
     if (window.history.state?.residentInvite) window.history.back();
     else {
       window.history.replaceState(null, "", status?.access ? "#requests" : "#profile");
@@ -315,7 +328,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
     {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
       onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}
-      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>} />}
+      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>} />}
     {showHelp && <ResidentHelp lang={lang} fromProfile={route === "#help/profile"} />}
     {showRegistration && <main>
       {operation && operation !== "delete" && <ResidentBack lang={lang} disabled={busy} onClick={() => window.history.back()} />}
@@ -339,8 +352,10 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
           {status?.actions.submit && status.terms && <Button onClick={() => open("submit")}>{words.submit}</Button>}
           {status?.actions.edit && status.terms && <Button variant="outline" disabled={busy || operation === "delete"} onClick={() => open("edit")}>{words.edit}</Button>}
           {status?.actions.delete && <Button variant="destructive" aria-expanded={operation === "delete"} disabled={busy || operation === "delete"} onClick={() => open("delete")}>{words.remove}</Button>}
-          {!status?.access && <><Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
-          <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button></>}
+          {!status?.access && <>
+            {!miniApp && <Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>}
+            <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button>
+          </>}
         </div>
         {operation === "delete" && <form className="registration-panel" onSubmit={submit} aria-busy={busy}>
           <h2 className="resident-delete-note" tabIndex={-1} ref={heading}>{status?.access ? words.consequences : words.pendingConsequences}</h2>
@@ -363,6 +378,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
       </>}
       {operation && operation !== "delete" && <Card><CardContent>
         <form className="registration-panel" onSubmit={submit} aria-busy={busy}>
+            {operation === "submit" && <p>{words.introduction}</p>}
             <div><Label htmlFor="registration-language">{lang === "kk" ? "Тіл" : "Язык"}</Label>
               <ResidentSelect id="registration-language" value={formLang} disabled={busy} onChange={event => {
                 setFormLang(event.target.value === "kk" ? "kk" : "ru"); setConsent(false);

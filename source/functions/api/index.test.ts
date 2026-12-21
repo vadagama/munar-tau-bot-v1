@@ -1150,7 +1150,7 @@ Deno.test("REG-03b: кабинет выдаёт одну ссылку от им�
   assertEquals(first.status, 201);
   const result = await first.json();
   assertExists(invite);
-  assertEquals(result.link, "https://t.me/example_resident_bot?start=invite_" + invite.token);
+  assertEquals(result.link, "https://t.me/example_resident_bot?startapp=invite_" + invite.token);
   assertEquals(await (await call(deps, path, request)).json(), result);
   assertEquals(inserts, 1);
   assertEquals(audit.entries.filter(e => e.action === "registration.invite.create").length, 1);
