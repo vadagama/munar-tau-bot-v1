@@ -22,11 +22,15 @@ const consentButtons: MessageButton[] = [
   { id: "confirm", ru: "Согласен (да)", kk: "Келісемін (иә)" },
   { id: "cancel", ru: "Отменить", kk: "Болдырмау" },
 ];
-/** Единая строка согласия для всех анкетных сценариев: данные + действие. */
+/** Строка согласия при первой регистрации: данные + действие. */
 const consentLine = (lang: "ru" | "kk") =>
   lang === "kk"
     ? "Егер осы деректерді ОСИ-де өңдеуге келісетін болсаңыз, «Келісемін (иә)» түймесін басыңыз."
     : "Если согласны на обработку этих данных в ОСИ, нажмите Согласен.";
+const registrationConfirmButtons: MessageButton[] = [
+  { id: "confirm", ru: "Отправить на проверку", kk: "Тексеруге жіберу" },
+  { id: "cancel", ru: "Отменить", kk: "Болдырмау" },
+];
 const taskButtons: MessageButton[] = [
   { id: "accept", ru: "Принять", kk: "Қабылдау" },
   { id: "start", ru: "Начать работу", kk: "Жұмысты бастау" },
@@ -775,7 +779,7 @@ const defs: TemplateDef[] = [
     consentButtons,
   ),
   ...["consent", "premises_consent", "fix_consent"].map((name) =>
-    def(
+    ({ ...def(
       "message.registration." + name,
       name === "consent"
         ? "Регистрация — проверка данных и согласие"
@@ -799,7 +803,32 @@ const defs: TemplateDef[] = [
           : ", {building} {code}, {kind} {number}, {role}.") +
         "\n\n" + consentLine(l),
       consentButtons,
-    )
+    ), deprecated: true })
+  ),
+  def(
+    "message.registration.premises_confirm",
+    "Добавление помещения — проверка анкеты",
+    "/add",
+    [],
+    (l) => "<b>" + old(R + "proverte", l) +
+      "</b>: {full_name}, {phone}, {building} {code}, {kind} {number}, {role}.",
+    registrationConfirmButtons,
+  ),
+  def(
+    "message.registration.fix_confirm",
+    "Исправление — проверка анкеты",
+    "/fix",
+    [],
+    (l) => "<b>" + old(R + "proverte", l) + "</b>: {full_name}, {phone}.",
+    registrationConfirmButtons,
+  ),
+  def(
+    "message.registration.confirm_retry",
+    "Привязка и исправление — подтверждение отправки",
+    "/add",
+    [],
+    (l) => l === "kk" ? "Сауалнаманы тексеруге жіберуді растаңыз." : "Подтвердите отправку анкеты на проверку.",
+    registrationConfirmButtons,
   ),
   def(
     "message.registration.consent_retry",

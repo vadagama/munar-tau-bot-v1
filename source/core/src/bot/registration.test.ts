@@ -423,7 +423,7 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.status_options).toBeUndefined();
   });
 
-  it("полный проход: новые имя и телефон, сводка и шаг согласия", async () => {
+  it("полный проход: новые имя и телефон, сводка и шаг отправки", async () => {
     const h = harness({
       registrations: [
         {
@@ -442,12 +442,13 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.step).toBe("fix_phone");
     const phoneReply = await registrationStep(h.deps, "100", "8 777 123 45 67");
     expect(h.state.phone_e164).toBe("+77771234567");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(replyText(nameReply)).toContain("Телефон");
-    // Согласие — один язык и кнопка с текстовым эквивалентом «да».
+    // Подтверждение отправки — кнопка с текстовым эквивалентом «да».
     const phoneText = replyText(phoneReply);
     expect(phoneText).toContain("Олег Краснов");
-    expect(phoneText).toContain("Если согласны на обработку");
+    expect(phoneText).not.toContain("Если согласны на обработку");
+    expect(phoneReply).toMatchObject({ buttons: [[{ text: "Отправить на проверку" }, { data: "/cancel" }]] });
     expect(typeof phoneReply === "object" && phoneReply.buttons?.[0]?.[0]?.data).toBe("да");
   });
 
@@ -469,7 +470,7 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.step).toBe("fix_phone");
     expect(h.state.full_name).toBe("Oleg Krasnov");
     await registrationStep(h.deps, "100", ".");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(h.state.phone_e164).toBe("+77771234567");
   });
 
@@ -897,7 +898,7 @@ describe("бот: анкета без помещения (/status, /fix)", () =>
     await registrationStep(h.deps, "100", "Новое имя");
     await registrationStep(h.deps, "100", "+77779876543");
     expect(h.state.registration_id).toBe(REG_ID);
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(h.state.full_name).toBe("Новое имя");
     expect(h.state.phone_e164).toBe("+77779876543");
     expect(h.queries.some((query) => query.startsWith("insert into registration"))).toBe(false);
@@ -961,10 +962,10 @@ describe("бот: анкета без помещения (/status, /fix)", () =>
     expect(h.state.step).toBe("fix_name");
     expect(h.state).not.toHaveProperty("premises_id");
     expect(h.state).not.toHaveProperty("role");
-    // Повторная подача: дом и роль не нужны — после телефона сразу согласие.
+    // Повторная подача: дом и роль не нужны — после телефона сразу подтверждение отправки.
     await registrationStep(h.deps, "100", ".");
     await registrationStep(h.deps, "100", ".");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
   });
 });
 
@@ -1112,7 +1113,7 @@ describe("бот: /add — добавление помещения", () => {
     expect(replyText(consent)).toContain("Меншік иесі");
   });
 
-  it("выбор номера строки — сводка с помещением и шаг согласия", async () => {
+  it("выбор номера строки — сводка с помещением и шаг отправки", async () => {
     const h = harness({
       profile: true,
       addConnections: connections,
@@ -1124,7 +1125,9 @@ describe("бот: /add — добавление помещения", () => {
     expect(text).toContain("Проверьте");
     expect(text).toContain("Дом П1, Парковочное место 3");
     expect(text).toContain("Собственник");
-    expect(h.state.step).toBe("consent");
+    expect(text).not.toContain("Если согласны на обработку");
+    expect(reply).toMatchObject({ buttons: [[{ text: "Отправить на проверку" }, { data: "/cancel" }]] });
+    expect(h.state.step).toBe("confirm");
     expect(h.state.premises_id).toBe(P2);
     expect(h.state.kind).toBe("parking_slot");
     expect(h.state.role).toBe("owner");
@@ -1516,6 +1519,15 @@ describe("бот: приглашение и привязка жильца (ADR-0
     expect(replyText(reply)).toContain("уже зарегистрированы");
     expect(h.audit.some((a) => a.action === "registration.invite.accept")).toBe(true);
     expect(h.state).toEqual({});
+  });
+
+  it("deep-link: уже поданная анкета открывает статус без повторного согласия", async () => {
+    const h = harness({
+      registrations: [{ id: REG_ID, state: "pending_review", premises_id: null, draft }],
+    });
+    const reply = await registrationStep(h.deps, "100", "/start invite_TOK");
+    expect(replyText(reply)).toContain("У вас уже есть анкета");
+    expect(h.state.step).toBeUndefined();
   });
 
   it("deep-link: новый пользователь — мастер и анкета без помещения", async () => {

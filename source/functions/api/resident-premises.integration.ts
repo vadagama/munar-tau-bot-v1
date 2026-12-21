@@ -158,8 +158,6 @@ Deno.test("APK и бот используют общие помещения, а�
       kind: "apartment",
       role: "tenant",
       number,
-      consent: true,
-      terms_version: terms.version,
     };
     const duplicate = await Promise.all([
       request(current, "/applications", input),
@@ -178,8 +176,6 @@ Deno.test("APK и бот используют общие помещения, а�
         full_name: "Local edited",
         phone_e164: "+7" + current.telegramId,
         language: "kk",
-        consent: true,
-        terms_version: terms.version,
         expected_version: row.version,
       }, "PATCH"),
     );

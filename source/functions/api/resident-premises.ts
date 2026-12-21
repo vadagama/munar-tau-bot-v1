@@ -17,7 +17,6 @@ import {
 } from "../../core/src/domains/registrations/service.ts";
 import { idempotent } from "../../core/src/domains/requests/service.ts";
 import {
-  consent,
   expectedVersion,
   personalFields,
   uuid,
@@ -208,7 +207,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
         buildings,
         matches,
         suggestions: sortAddressRows(suggestions, "code", "kind", "number"),
-        terms: ctx.deps.residentRegistrationTerms ?? null,
       },
     };
   }),
@@ -218,7 +216,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
       "resident.premises.apply",
       ctx.body,
       async (exec, domain) => {
-        const agreement = consent(ctx.deps, ctx.body);
         const room = await resolvePremises(exec, ctx, ctx.body);
         const actor = ctx.realActor;
         const person = await ctx.deps.admin.getPerson(exec, actor.person.id);
@@ -238,12 +235,10 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
             full_name: person.fullName,
             phone_e164: person.phoneE164,
             language: actor.profile.language,
-            consent: true,
           },
           profile?.telegramUserId == null
             ? undefined
             : String(profile.telegramUserId),
-          agreement,
         );
         return { id: row.id };
       },
@@ -271,7 +266,6 @@ export const RESIDENT_PREMISES_ROUTES: Route[] = [
           ctx.realActor,
           id,
           input,
-          consent(ctx.deps, ctx.body),
         );
       })
     );
