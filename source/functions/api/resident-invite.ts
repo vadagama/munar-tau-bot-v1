@@ -1,4 +1,4 @@
-import { residentUsername } from "../../core/src/bot/text.ts";
+import { residentInviteToken, residentUsername } from "../../core/src/bot/text.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { lockAudience } from "../../core/src/domains/registry/audience-lock.ts";
 import {
@@ -32,19 +32,17 @@ export function invitationToken(
   } catch {
     throw new ApiError("VALIDATION_FAILED", "Вставьте ссылку из бота жителя");
   }
-  const start = url.searchParams.getAll("start");
-  const match = start.length === 1
-    ? /^invite_([a-f0-9]{32})$/.exec(start[0]!)
-    : null;
+  const starts = [...url.searchParams.getAll("start"), ...url.searchParams.getAll("startapp")];
+  const token = starts.length === 1 ? residentInviteToken(starts[0]!) : undefined;
   if (
     url.origin !== "https://t.me" || url.username || url.password ||
     url.pathname.toLowerCase() !==
       "/" + residentUsername(username).toLowerCase() ||
-    !match?.[1]
+    !token
   ) {
     throw new ApiError("VALIDATION_FAILED", "Вставьте ссылку из бота жителя");
   }
-  return match[1];
+  return token;
 }
 
 export async function handleResidentInvite(
