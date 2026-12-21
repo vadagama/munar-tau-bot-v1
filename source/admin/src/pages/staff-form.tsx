@@ -14,6 +14,7 @@ export function StaffRoleForm(
     finding,
     candidates,
     availableRoles,
+    chairmanOccupied,
     onSave,
     onFind,
     onChoose,
@@ -26,6 +27,7 @@ export function StaffRoleForm(
     finding: boolean;
     candidates: StaffRow[];
     availableRoles: StaffRole[];
+    chairmanOccupied: boolean;
     onSave: (values: { roles: StaffRole[]; reason: string }) => Promise<void>;
     onFind: (query: string) => Promise<void>;
     onChoose: (id: string) => Promise<void>;
@@ -33,6 +35,11 @@ export function StaffRoleForm(
   },
 ) {
   const selectedRoles = Form.useWatch("roles", form) as StaffRole[] | undefined;
+  const existing = card?.roles ?? [];
+  const appointing = selectedRoles?.includes("chairman") ?? false;
+  const onlyChairmanAvailable = availableRoles.length === 1 && availableRoles[0] === "chairman";
+  const otherRolesChanged = existing.some((role) => !selectedRoles?.includes(role)) ||
+    selectedRoles?.some((role) => role !== "chairman" && !existing.includes(role));
   return (
     <Form
       form={form}
@@ -75,12 +82,19 @@ export function StaffRoleForm(
           }]}
         >
           <Checkbox.Group
-            options={availableRoles.map((value) => ({
+            options={[...new Set([...availableRoles, ...existing])].map((value) => ({
+              disabled: !availableRoles.includes(value) ||
+                (value === "chairman" ? !appointing && (chairmanOccupied || otherRolesChanged) : appointing),
               value,
               label: ROLE_LABELS[value],
             }))}
           />
         </Form.Item>
+      )}
+      {mode !== "remove" && chairmanOccupied && availableRoles.includes("chairman") && (
+        <Typography.Paragraph type="secondary">
+          В ОСИ уже есть назначение председателя. Смена председателя требует отдельной передачи полномочий.
+        </Typography.Paragraph>
       )}
       {mode !== "remove" && !!selectedRoles?.length && (
         <Typography.Paragraph type="secondary">
@@ -100,7 +114,7 @@ export function StaffRoleForm(
           }. Они останутся видны администратору, заместителю и председателю ОСИ для передачи.`}
         />
       )}
-      <Form.Item name="reason" label="Причина изменения" rules={required}>
+      <Form.Item name="reason" label={appointing ? "Основание назначения (номер и дата проверенного документа)" : "Причина изменения"} rules={required}>
         <Input.TextArea maxLength={1000} rows={3} />
       </Form.Item>
       <Button
@@ -108,7 +122,9 @@ export function StaffRoleForm(
         type="primary"
         danger={mode === "remove"}
         loading={saving}
-        disabled={!card || finding || !card.can_edit}
+        disabled={!card || finding || !card.can_edit ||
+          (appointing && chairmanOccupied) ||
+          (mode !== "remove" && onlyChairmanAvailable && !appointing)}
       >
         {mode === "create"
           ? "Добавить сотрудника"

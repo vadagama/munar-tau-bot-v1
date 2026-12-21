@@ -15,7 +15,7 @@ import type { AdminRepo, AssignmentListRecord } from "./port.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { buildActorForProfile } from "./actor-service.ts";
 import { notifyRoleChange } from "./staff-notice.ts";
-import { authorizeRoleChange, staffRolesInput } from "./staff-policy.ts";
+import { authorizeRoleChange, canAppointChairman, staffRolesInput } from "./staff-policy.ts";
 export interface StaffDeps extends RegistryDeps {
   admin: AdminRepo;
 }
@@ -99,6 +99,11 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
     `select pr.telegram_username from profile pr where pr.person_id=$1 and pr.archived_at is null order by pr.id desc limit 1`,
     [id],
   );
+  const activeRoles = rows.filter((r) => r.status === "active").map((r) => r.role);
+  const manage = canManageStaff(actor, id, activeRoles);
+  const appoint = canAppointChairman(actor) && actor.person.id !== id &&
+    !activeRoles.includes("tech_admin") && !rows.some((row) => row.role === "chairman" &&
+      row.status === "active" && (!row.validUntil || Date.parse(row.validUntil) > Date.now()));
   return {
     id: person.id,
     full_name: person.fullName,
@@ -106,14 +111,11 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
     phone_e164: person.phoneE164,
     roles,
     effective_roles: effectiveRoles(roles),
-    can_remove: rows.some((r) => r.status === "active"),
+    can_remove: manage && activeRoles.length > 0,
+    available_roles: staffAvailableRoles(actor).filter((role) => role === "chairman" ? appoint : manage),
     version: await version(rows),
     can_edit: await deps.admin.hasActiveProfile(deps.db, id) &&
-      person.status === "active" && canManageStaff(
-        actor,
-        id,
-        rows.filter((r) => r.status === "active").map((r) => r.role),
-      ),
+      person.status === "active" && (manage || appoint),
     workload: { tasks, requests, schedules },
     history,
     assignments: rows.map((r) => ({
@@ -127,13 +129,21 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
   };
 }
 export function staffAvailableRoles(actor: Actor): StaffRole[] {
+  const own = actor.assignedRoles ?? actor.assignments.map((a) => a.role);
   return STAFF_ROLES.filter((role) =>
-    canManageRole(
-      actor.assignedRoles ?? actor.assignments.map((a) => a.role),
-      role,
-    )
+    role === "chairman" ? canAppointChairman(actor) : canManageRole(own, role)
   );
 }
+async function chairmanOccupied(exec: DbExecutor, isTest: boolean): Promise<boolean> {
+  const rows = await exec.query(
+    `select 1 from staff_assignment a join person p on p.id=a.person_id
+     where a.role='chairman' and a.status='active' and p.is_test=$1
+       and (a.valid_until is null or a.valid_until>now()) limit 1`,
+    [isTest],
+  );
+  return rows.length > 0;
+}
+
 export async function staffList(deps: StaffDeps, actor: Actor) {
   requireStaff(actor);
   const items = await deps.db.query(
@@ -149,6 +159,7 @@ export async function staffList(deps: StaffDeps, actor: Actor) {
   return {
     items,
     available_roles: staffAvailableRoles(actor),
+    chairman_occupied: canAppointChairman(actor) && await chairmanOccupied(deps.db, actor.person.isTest),
     can_edit: can(actor, "staff.edit").allow,
   };
 }
@@ -207,12 +218,15 @@ export async function saveStaffRoles(
     }
     const rows = await assignments(deps, exec, id),
       before = currentRoles(rows, new Date());
-    authorizeRoleChange(
-      fresh,
-      id,
-      rows.filter((r) => r.status === "active").map((r) => r.role),
-      next,
-    );
+    const active = rows.filter((row) => row.status === "active");
+    const appointing = next.includes("chairman");
+    if (appointing) {
+      if (!canAppointChairman(fresh) || id === fresh.person.id || active.some((r) => r.role === "tech_admin")) {
+        throw new ApiError("FORBIDDEN");
+      }
+    } else {
+      authorizeRoleChange(fresh, id, active.map((r) => r.role), next);
+    }
     return idempotent(
       exec,
       fresh,
@@ -236,8 +250,21 @@ export async function saveStaffRoles(
             "Перечень ролей не изменился",
           );
         }
-        const retained = new Set<StaffRole>();
-        for (const row of rows.filter((r) => r.status === "active")) {
+        if (appointing) {
+          if (added.length !== 1 || added[0] !== "chairman" || removed.length) {
+            throw new ApiError("FORBIDDEN", "При назначении председателя другие роли должны сохраниться");
+          }
+          // У разных кандидатов разные блокировки person. Место председателя одно в каждой среде данных.
+          await exec.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+            `staff:chairman:${person.isTest}`,
+          ]);
+          if (await chairmanOccupied(exec, person.isTest)) {
+            throw new ApiError("VALIDATION_FAILED", "В ОСИ уже есть назначение председателя. Для смены требуется передача полномочий.");
+          }
+        }
+        const retained = new Set<StaffRole>(appointing ? before : []);
+        // При назначении председателя сохраняются также сроки и будущие назначения.
+        for (const row of appointing ? [] : active) {
           if (
             next.includes(row.role) && isAssignmentEffective(row, new Date()) &&
             !retained.has(row.role)

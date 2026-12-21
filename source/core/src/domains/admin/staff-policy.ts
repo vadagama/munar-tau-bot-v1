@@ -14,6 +14,12 @@ export function staffRolesInput(value: unknown): StaffRole[] {
   }
   return [...value as StaffRole[]].sort();
 }
+/** ROL-05. Назначение председателя не даёт права менять остальные назначения. */
+export function canAppointChairman(actor: Actor): boolean {
+  return actor.person.status === "active" && actor.emulation === null &&
+    actor.assignments.some((assignment) => assignment.role === "tech_admin");
+}
+
 export function authorizeRoleChange(
   actor: Actor,
   targetId: string,

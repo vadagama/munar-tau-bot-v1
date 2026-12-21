@@ -91,8 +91,8 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "document.prepare": { privileged: false },
   "document.review": { privileged: false },
   "document.manage": { privileged: false },
-  "staff.read": { privileged:false, roles:["chairman","administrator","deputy"] },
-  "staff.edit": { privileged:true, roles:["chairman","administrator","deputy"] },
+  "staff.read": { privileged:false, roles:["chairman","administrator","deputy","tech_admin"] },
+  "staff.edit": { privileged:true, roles:["chairman","administrator","deputy","tech_admin"] },
   // AI-ассистент (ADR-021): privileged — в эмуляции недоступен целиком (условие 3
   // ADR). Пилот — роли chairman/administrator, у каждого выключен по умолчанию
   // (kill switch в assistant_user_config — проверяет сервис при выдаче токена).

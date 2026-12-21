@@ -4,7 +4,7 @@ import {
   MemoryAuditRepo,
   MemoryDb,
 } from "../../testing/memory.ts";
-import { saveStaffRoles, staffDetail } from "./staff.ts";
+import { saveStaffRoles, staffDetail, staffList } from "./staff.ts";
 import { buildActorForProfile } from "./actor-service.ts";
 import { noticeAllowed } from "../notifications/service.ts";
 import { authorizeRoleChange } from "./staff-policy.ts";
@@ -29,7 +29,7 @@ class StaffTestDb extends MemoryDb {
     return [];
   }
 }
-async function setup() {
+async function setup(managerRole: "chairman" | "tech_admin" = "chairman") {
   const admin = new MemoryAdminRepo(),
     db = new StaffTestDb(),
     audit = new MemoryAuditRepo();
@@ -53,7 +53,7 @@ async function setup() {
     });
     await admin.insertAssignment(db, {
       personId: id,
-      role: id === "chair" ? "chairman" : "executor",
+      role: id === "chair" ? managerRole : "executor",
       financialRights: false,
       registryExportRights: false,
       regulationsRights: false,
@@ -183,4 +183,53 @@ it("повторно проверяет полномочия инициатор�
 it("архивная персона не читает каталог сотрудника по сохранённой роли",async()=>{
  const h=await setup();
  await expect(staffDetail(h.deps,{...h.actor,person:{...h.actor.person,status:"archived"}},"worker")).rejects.toMatchObject({code:"FORBIDDEN"});
+});
+
+it("ROL-05: техадмин назначает председателя, сохраняя остальные назначения и идемпотентность", async () => {
+  const h = await setup("tech_admin");
+  expect(await staffList(h.deps, h.actor)).toMatchObject({ available_roles: ["chairman"], can_edit: true });
+  expect(h.card).toMatchObject({ can_edit: true, can_remove: false, available_roles: ["chairman"] });
+  const scheduled = await h.admin.insertAssignment(h.db, {
+    personId: "worker", role: "deputy", financialRights: false, registryExportRights: false,
+    regulationsRights: false, scopeBuildingIds: [], validFrom: "2100-01-01", validUntil: null,
+    assignedByPersonId: "chair",
+  });
+  const card = await staffDetail(h.deps, h.actor, "worker");
+  const input = { roles: ["executor", "chairman"], reason: "Протокол № 12 от 10.12.2026", expected_version: card.version };
+  for (const roles of [["chairman"], ["chairman", "executor", "finance"], ["finance"], []]) {
+    await expect(saveStaffRoles(h.deps, h.actor, "worker", { ...input, roles }, "denied"))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+  }
+  const saved = await saveStaffRoles(h.deps, h.actor, "worker", input, "appoint");
+  expect(saved.roles).toEqual(["chairman", "executor"]);
+  expect(h.admin.assignments.get(scheduled)).toMatchObject({ status: "active", validFrom: "2100-01-01" });
+  expect(await saveStaffRoles(h.deps, h.actor, "worker", input, "appoint")).toEqual(saved);
+  expect(h.audit.entries).toHaveLength(1);
+  expect(h.audit.entries[0]).toMatchObject({ reason: input.reason, after: { roles: saved.roles } });
+  expect(h.db.outbox).toHaveLength(1);
+  await expect(saveStaffRoles(h.deps, h.actor, "worker", { ...input, roles: ["executor"], expected_version: saved.version }, "revoke"))
+    .rejects.toMatchObject({ code: "FORBIDDEN" });
+});
+
+it("ROL-05: действующий председатель, самоназначение и отсутствие системного права исключают назначение", async () => {
+  const h = await setup("tech_admin");
+  const input = { roles: ["chairman", "executor"], reason: "Протокол", expected_version: h.card.version };
+  await expect(saveStaffRoles(h.deps, h.actor, "chair", input, "self")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const emulated = { ...h.actor, emulation: { sessionId: "emu", realPersonId: "chair", realProfileId: "profile-chair" } };
+  expect((await staffList(h.deps, emulated)).available_roles).not.toContain("chairman");
+  await expect(saveStaffRoles(h.deps, emulated, "worker", input, "emulated")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const original = h.db.query.bind(h.db);
+  h.db.query = async <T>(sql: string, params: readonly unknown[] = []) =>
+    sql.includes("where a.role='chairman'") ? [{} as T] : original<T>(sql, params);
+  expect(await staffList(h.deps, h.actor)).toMatchObject({ chairman_occupied: true });
+  await expect(saveStaffRoles(h.deps, h.actor, "worker", input, "occupied")).rejects.toThrow(/уже есть назначение/);
+  const normal = await setup();
+  expect((await staffList(normal.deps, normal.actor)).available_roles).not.toContain("chairman");
+  await expect(saveStaffRoles(normal.deps, normal.actor, "worker", input, "non-system")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  for (const row of h.admin.assignments.values()) {
+    if (row.role === "tech_admin") row.status = "revoked";
+  }
+  await expect(saveStaffRoles(h.deps, h.actor, "worker", input, "revoked")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(h.audit.entries).toHaveLength(0);
+  expect(h.db.outbox).toHaveLength(0);
 });

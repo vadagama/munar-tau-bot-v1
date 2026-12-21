@@ -60,12 +60,13 @@ const detail = {
   history: [],
   assignments: [],
 };
-function setup() {
+function setup(chairmanAccess?: { occupied: boolean }) {
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === "/v1/staff") {
       return {
         items: [{ ...detail, open_tasks: 2 }],
-        available_roles: [
+        chairman_occupied: chairmanAccess?.occupied,
+        available_roles: chairmanAccess ? ["chairman"] : [
           "administrator",
           "deputy",
           "executor",
@@ -278,4 +279,25 @@ it("ошибка фонового чтения сохраняет открыто
     "Сохранить мой ввод",
   );
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
+});
+
+it.each([false, true])("назначение председателя в кабинете техадмина, место занято: %s", async (occupied) => {
+  setup({ occupied });
+  render(<StaffPage />);
+  fireEvent.click(await findButton("Иван Тестов"));
+  fireEvent.click(await findButton("Изменить роли"));
+  const chair = screen.getByLabelText("Председатель");
+  expect(screen.getByLabelText("Исполнитель")).toBeDisabled();
+  expect(screen.getByLabelText("Исполнитель")).toBeChecked();
+  if (occupied) {
+    expect(chair).toBeDisabled();
+    expect(screen.getByText(/уже есть назначение председателя/)).toBeVisible();
+    return;
+  }
+  fireEvent.click(chair);
+  fireEvent.change(screen.getByLabelText(/Основание назначения/), { target: { value: "Протокол № 12 от 10.12.2026" } });
+  fireEvent.click(button("Сохранить роли", actionRegion("Изменение ролей")));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/staff/worker/roles", expect.objectContaining({
+    body: { roles: ["executor", "chairman"], expected_version: "v1", reason: "Протокол № 12 от 10.12.2026" },
+  })));
 });

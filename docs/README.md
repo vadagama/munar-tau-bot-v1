@@ -49,6 +49,7 @@
 - [ADR-028. Главная кабинета — серверные очереди и аналитика](decisions/028-home-dashboard.md)
 - [ADR-029. Выдача ключа AI-провайдера только Worker](decisions/029-assistant-runtime-auth.md)
 - [ADR-030. Локальная копия Frankfurt для разработки](decisions/030-local-development-stand.md)
+- [ADR-031. Назначение председателя при свободной роли](decisions/031-chairman-appointment.md)
 
 ## Спецификации
 
