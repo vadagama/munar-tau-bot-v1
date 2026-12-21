@@ -13,6 +13,7 @@ export interface StaffCard extends StaffRow {
   version: string;
   can_edit: boolean;
   can_remove?: boolean;
+  available_roles?: StaffRole[];
   effective_roles: StaffRole[];
   workload: { tasks: number; requests: number; schedules: number };
   history: {
@@ -31,6 +32,7 @@ export interface StaffCard extends StaffRow {
   }[];
 }
 export interface StaffList {
+  chairman_occupied?: boolean;
   items: StaffRow[];
   available_roles: StaffRole[];
   can_edit: boolean;

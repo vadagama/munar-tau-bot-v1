@@ -118,6 +118,12 @@ it("прямая ссылка раскрывает пользователей и
   expect(screen.getByRole("menuitem", { name: "Жители" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveAttribute("aria-current", "page");
 });
+it("технический администратор без деловой роли может открыть сотрудников", () => {
+  state.roles = ["tech_admin"];
+  show("/users/staff");
+  expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("menuitem", { name: "Жители" })).toBeNull();
+});
 it("житель видит личные уведомления без служебных разделов", () => {
   state.roles = [];
   show("/notifications/preferences");

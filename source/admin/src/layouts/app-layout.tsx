@@ -129,7 +129,10 @@ export function AppLayout() {
           ? [{ key: "/registry/barriers", label: cabinetSections["/registry/barriers"].label }] : []),
       ] },
     ] : []),
-    ...(!manager && roles.includes("tech_admin") ? [{ key: "/registrations", label: cabinetSections["/registrations"].label }] : []),
+    ...(!manager && roles.includes("tech_admin") ? [
+      { key: "/users/staff", label: cabinetSections["/users/staff"].label },
+      { key: "/registrations", label: cabinetSections["/registrations"].label },
+    ] : []),
     { key: "notifications", label: cabinetSections["notifications"].label, children: [
       ...(manager ? [{ key: "/notifications/failures", label: cabinetSections["/notifications/failures"].label }] : []),
       { key: "/notifications/preferences", label: cabinetSections["/notifications/preferences"].label },
