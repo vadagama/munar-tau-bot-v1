@@ -91,3 +91,35 @@ it("ACC-01: житель регистрирует обращение и подт
   expect(sdk.ready).toHaveBeenCalledTimes(2);
   expect(window.location.hash).toBe("#requests/" + id);
 });
+
+it("отличает обычный запуск из Telegram от запуска по приглашению", async () => {
+  const sdk = { initData: "public-launch", ready: vi.fn(), expand: vi.fn() };
+  vi.stubGlobal("Telegram", { WebApp: sdk });
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubEnv("VITE_SUPABASE_URL", "https://edge.test");
+  vi.resetModules();
+  const link = "https://t.me/munar_tau_user_bot?startapp=invite_" + "a".repeat(32);
+  vi.stubGlobal("fetch", async (input: URL, options: RequestInit) => {
+    if (input.pathname.endsWith("/v1/session")) {
+      const direct = JSON.parse(String(options.body)).init_data === "invitation-launch";
+      return Response.json({ token: "resident-session", route: direct ? "#accept-invite" : "#/",
+        ...(direct ? { invitation_link: link } : {}) });
+    }
+    if (input.pathname.endsWith("/v1/resident/registration")) {
+      return Response.json({ access: false, actions: { submit: true }, terms: { version: "terms-1" } });
+    }
+    throw new Error("Неожиданный запрос: " + input.pathname);
+  });
+  const { ResidentApp } = await import("../../../resident/src/main");
+  const launch = render(<ResidentApp />);
+  expect(await screen.findByRole("button", { name: "Подать анкету" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ввести ссылку-приглашение" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Принять приглашение" })).toBeNull();
+  launch.unmount();
+  history.replaceState(null, "", "/");
+  sdk.initData = "invitation-launch";
+  render(<ResidentApp />);
+  expect(await screen.findByRole("button", { name: "Принять приглашение" })).toBeVisible();
+  expect(screen.queryByLabelText("Ссылка-приглашение из Telegram")).toBeNull();
+  expect(window.location.hash).toBe("#accept-invite");
+});

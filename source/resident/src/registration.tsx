@@ -119,7 +119,7 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   return words.error;
 }
 
-export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, header, profileActions, onLanguage }: {
+export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, invitationLink, header, profileActions, onLanguage }: {
   lang: Lang;
   requests: ReactNode;
   applications: ReactNode;
@@ -127,6 +127,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   profileActions: ReactNode;
   onLanguage: (lang: Lang) => void;
   initialInvite: boolean;
+  invitationLink?: string;
   onDeleted: () => Promise<void>;
   onAccessChange: (profile: { name?: string | null } | null) => void;
 }) {
@@ -134,7 +135,8 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   const [status, setStatus] = useState<RegistrationStatus | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<"sent" | "saved" | null>(null);
-  const [viewInvite, setViewInvite] = useState(() => initialInvite || window.location.hash === "#accept-invite");
+  const [viewInvite, setViewInvite] = useState(() => initialInvite || Boolean(invitationLink) || window.location.hash === "#accept-invite");
+  const [directInvitation, setDirectInvitation] = useState(invitationLink);
   const [route, setRoute] = useState(() => window.location.hash);
   const viewProfile = route === "#profile";
   const [operation, setOperation] = useState<"submit" | "edit" | "delete" | null>(null);
@@ -243,10 +245,12 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
   }
 
   function openInvite() {
+    setDirectInvitation(undefined);
     window.history.pushState({ residentInvite: true }, "", "#accept-invite");
     setViewInvite(true);
   }
-  if (viewInvite) return <>{header}<PremisesInvite lang={lang} onAccepted={() => void refresh()} onClose={() => {
+  if (viewInvite) return <>{header}<PremisesInvite lang={lang} invitationLink={directInvitation} onAccepted={() => void refresh()} onClose={() => {
+    setDirectInvitation(undefined);
     if (window.history.state?.residentInvite) window.history.back();
     else {
       window.history.replaceState(null, "", status?.access ? "#requests" : "#profile");
@@ -315,7 +319,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
     {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
       onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}
-      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>} />}
+      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>} />}
     {showHelp && <ResidentHelp lang={lang} fromProfile={route === "#help/profile"} />}
     {showRegistration && <main>
       {operation && operation !== "delete" && <ResidentBack lang={lang} disabled={busy} onClick={() => window.history.back()} />}
@@ -339,7 +343,7 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
           {status?.actions.submit && status.terms && <Button onClick={() => open("submit")}>{words.submit}</Button>}
           {status?.actions.edit && status.terms && <Button variant="outline" disabled={busy || operation === "delete"} onClick={() => open("edit")}>{words.edit}</Button>}
           {status?.actions.delete && <Button variant="destructive" aria-expanded={operation === "delete"} disabled={busy || operation === "delete"} onClick={() => open("delete")}>{words.remove}</Button>}
-          {!status?.access && <><Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыруды қабылдау" : "Принять приглашение"}</Button>
+          {!status?.access && <><Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>
           <Button variant="outline" onClick={() => { setError(null); void refresh(); }}>{words.refresh}</Button></>}
         </div>
         {operation === "delete" && <form className="registration-panel" onSubmit={submit} aria-busy={busy}>

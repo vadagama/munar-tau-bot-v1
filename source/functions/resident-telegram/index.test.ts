@@ -9,9 +9,9 @@ const bot = "123:resident-fixture";
 const id = "10000000-0000-4000-8000-000000000001";
 const origin = "https://resident.test";
 
-function signedLaunch() {
+function signedLaunch(startParam = "request_" + id) {
   const fields = new URLSearchParams({
-    auth_date: String(Math.floor(Date.now() / 1000)), start_param: "request_" + id,
+    auth_date: String(Math.floor(Date.now() / 1000)), start_param: startParam,
     user: JSON.stringify({ id: 456 }),
   });
   const key = createHmac("sha256", "WebAppData").update(bot).digest();
@@ -101,4 +101,39 @@ Deno.test("Mini App жителя: запуск из уведомления, от
   assertEquals((await call("session", { method: "DELETE", headers })).status, 200);
   assertEquals((await call("resident/requests", { headers })).status, 401);
   assertEquals((await call("session", open)).status, 401);
+});
+
+Deno.test("Mini App жителя передаёт приглашение только из проверенного запуска", async () => {
+  class Sessions extends MemoryDb {
+    override query<T>(sql: string): Promise<T[]> {
+      assert(sql.startsWith("insert into resident_telegram_session"));
+      return Promise.resolve([{ id: "session" }] as T[]);
+    }
+  }
+  const deps = {
+    db: new Sessions(), admin: new MemoryAdminRepo(), assistant: new MemoryAssistantRepo(),
+    audit: new MemoryAuditRepo(), jwtKeys: [], cabinetOrigin: origin, residentBotUsername: "example_resident_bot",
+  };
+  const values: Record<string, string> = {
+    TELEGRAM_BOT_TOKEN: bot, RESIDENT_TELEGRAM_SESSION_SECRET: "f".repeat(64),
+  };
+  const open = (initData: string) => handle(
+    new Request(origin + "/functions/v1/resident-telegram/v1/session", {
+      method: "POST", body: JSON.stringify({ init_data: initData, exchange_nonce: "a".repeat(64) }),
+    }), name => values[name], () => Promise.resolve(deps),
+  );
+  const invitation = "invite_" + "b".repeat(32);
+  const response = await open(signedLaunch(invitation));
+  assertEquals(response.status, 201);
+  const body = await response.json();
+  assertEquals(body.route, "#accept-invite");
+  assertEquals(body.invitation_link, "https://t.me/example_resident_bot?startapp=" + invitation);
+
+  const invalid = await open(signedLaunch("invite_invalid"));
+  const invalidBody = await invalid.json();
+  assertEquals(invalidBody.route, "#/");
+  assertEquals(invalidBody.invitation_link, undefined);
+  const tampered = new URLSearchParams(signedLaunch());
+  tampered.set("start_param", invitation);
+  assertEquals((await open(tampered.toString())).status, 401);
 });

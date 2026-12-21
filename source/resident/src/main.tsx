@@ -195,7 +195,8 @@ function RequestWorkspace({ lang, route, template }: { lang: Lang; route: string
 
 export function ResidentApp() {
   const [lang, setLang] = useState<Lang>(() => localStorage.getItem("resident-lang") === "kk" ? "kk" : "ru");
-  const [miniReady, setMiniReady] = useState(false);
+  const [miniSession, setMiniSession] = useState<Awaited<ReturnType<typeof startTelegramSession>> | null>(null);
+  const miniReady = miniSession !== null;
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [error, setError] = useState(() => getAuthCallbackError() ? "Telegram: вход отменён / кіру тоқтатылды" : "");
   const [invite, setInvite] = useState(false);
@@ -218,7 +219,7 @@ export function ResidentApp() {
     return onSessionExpired(() => {
       setProfile(null);
       setInvite(false);
-      setMiniReady(false);
+      setMiniSession(null);
       setSession(null);
       setError("");
       if (!miniApp) void client?.auth.signOut({ scope: "local" }).catch(() => {
@@ -231,9 +232,9 @@ export function ResidentApp() {
     if (miniApp) {
       telegram?.ready();
       telegram?.expand();
-      void startTelegramSession().then(target => {
-        window.location.hash = target;
-        setMiniReady(true);
+      void startTelegramSession().then(result => {
+        window.location.hash = result.route;
+        setMiniSession(result);
       }).catch(cause => { setError((cause as Error).message); setSession(null); });
       return;
     }
@@ -265,7 +266,7 @@ export function ResidentApp() {
     try {
       if (miniApp) {
         await endTelegramSession();
-        setMiniReady(false);
+        setMiniSession(null);
         setProfile(null);
         setSession(null);
       } else if (hasProfile) await logout();
@@ -283,7 +284,7 @@ export function ResidentApp() {
   </header>;
   return <div className="resident-ui" data-signed-in={hasProfile || undefined}>
     {session || miniReady ? <ResidentRegistration key={session?.user.id ?? "telegram"} lang={lang} onLanguage={setLang} header={header} profileActions={profileActions}
-      initialInvite={Boolean(pendingInvite())} onAccessChange={setProfile} requests={<Requests route={route} lang={lang} />}
+      initialInvite={!miniApp && Boolean(pendingInvite())} invitationLink={miniSession?.invitationLink} onAccessChange={setProfile} requests={<Requests route={route} lang={lang} />}
       applications={<ResidentApplications key={route} initialRoute={route} lang={lang} />}
       onDeleted={async () => { setRemoved(true); if (miniApp) await leave(); else await client?.auth.signOut({ scope: "local" }); }} /> : invite ? <>
       {header}
@@ -308,7 +309,7 @@ export function ResidentApp() {
               {!client && <p role="status">{kk ? "Кіру бапталмаған." : "Вход в этой среде ещё не настроен."}</p>}
               <div className="resident-login-links">
                 <Button variant="ghost" disabled={!client} onClick={() => { setError(""); setInvite(true); }}>
-                  {kk ? "Шақыруды қабылдау" : "Принять приглашение"}
+                  {kk ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}
                 </Button>
                 <Button variant="ghost" lang={kk ? "ru" : "kk"} onClick={() => setLang(kk ? "ru" : "kk")}>
                   <span aria-hidden="true" className="text-base leading-none">{kk ? "🇷🇺" : "🇰🇿"}</span>
