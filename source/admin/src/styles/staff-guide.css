@@ -48,7 +48,7 @@
   dialog { margin: auto; width: min(96vw, 1300px); max-width: 96vw; max-height: 94dvh; overflow: auto; border: 1px solid var(--line); border-radius: 9px; padding: 14px; background: var(--paper); color: inherit; }
   dialog::backdrop { background: #0a1f18bd; }
   dialog .shot-frame { width: min(100%, 104dvh); margin: 0 auto; }
-  dialog.full-size .shot-frame { width: 2016px; }
+  dialog.full-size .shot-frame { width: 1440px; }
   dialog.full-size .photo-scroll { overflow: auto; max-height: 65dvh; overscroll-behavior: contain; }
   dialog p { margin: 12px auto; }
   .photo-tools { margin-bottom: 10px; }
