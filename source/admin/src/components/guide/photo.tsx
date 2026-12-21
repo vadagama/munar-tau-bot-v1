@@ -56,7 +56,7 @@ export function GuidePhoto({ shot, caption, markers, onError }: {
   }, [marker, fullSize]);
 
   const picture = <span className="shot-frame">
-    {image && <img src={image} width="2016" height="1260" alt={caption} />}
+    {image && <img src={image} width="1440" height="900" alt={caption} />}
     {image && marker && <Highlight marker={marker} number={index + 1} />}
   </span>;
   const controls = <div className="shot-steps" role="group" aria-label="Подсказки на снимке">
