@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, ApiClientError } from "./api";
 import { compareBuildingAddresses, label, premiseLabels, roleLabels, sortAddressRows } from "../../core/src/locales/registry";
 import { CONNECTION_ROLES, PREMISES_KINDS } from "../../core/src/domains/registry/validation";
-import { address, path, type Application, type Lang, type Premises } from "./premises-model";
+import { address, buildingAddress, path, type Application, type Lang, type Premises } from "./premises-model";
 
 interface Building { id: string; code: string; name: string | null; construction_phase: number | null }
 interface Options {
@@ -45,9 +45,11 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
       ]);
       if (!isCurrent()) return;
       setOptions({
-        ...available,
-        buildings: sortAddressRows(available.buildings, "construction_phase", "code"),
-        suggestions: sortAddressRows(available.suggestions, "code", "kind", "number"),
+        buildings: sortAddressRows(available.buildings
+          .map(item => ({ ...item, name: buildingAddress(item.name, item.code) }))
+          .filter(item => item.name), "construction_phase", "name"),
+        suggestions: sortAddressRows(available.suggestions
+          .filter(item => buildingAddress(item.building_name, item.code)), "building_name", "kind", "number"),
       });
       setRow(existing);
       if (!preserve && existing) {
@@ -85,10 +87,15 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
   }, [house, kind, editing, picked]);
 
   const building = options?.buildings.find(item => item.id === house);
+  const selected = picked ?? (building && kind && number
+    ? { building_name: building.name, code: building.code, kind, number, role }
+    : null);
+  const canSubmit = editing ? Boolean(row?.can_edit) : selected !== null;
   const phases = [...new Set(options?.buildings.map(item => item.construction_phase))];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !canSubmit) return;
     setError("");
     if (!confirm) { key.current = crypto.randomUUID(); setConfirm(true); return; }
     setBusy(true);
@@ -150,7 +157,7 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
               <ResidentSelect id="premises-house" value={house} required onChange={e => chooseHouse(e.target.value)}>
                 <option value="">{kk ? "Үйді таңдаңыз" : "Выберите дом"}</option>
                 {phases.map(phase => <optgroup key={phase ?? "other"} label={phase === null ? (kk ? "Басқа үйлер" : "Другие дома") : (kk ? `${phase}-кезек` : `Очередь ${phase}`)}>
-                  {options.buildings.filter(b => b.construction_phase === phase).map(b => <option key={b.id} value={b.id}>{b.name ? `${b.code} · ${b.name}` : b.code}</option>)}
+                  {options.buildings.filter(b => b.construction_phase === phase).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </optgroup>)}
               </ResidentSelect></div>
             <div><Label htmlFor="premises-number">{kk ? "Үй-жай нөмірі" : "Номер помещения"}</Label>
@@ -168,12 +175,12 @@ export function PremisesApplication({ lang, id, onClose }: { lang: Lang; id?: st
               </ResidentSelect></div>
           </>}
         </>}
-        {!editing && confirm && <strong>{picked
-          ? `${address(picked, lang)} · ${label(roleLabels, picked.role, lang)}`
-          : `${building?.code} · ${label(premiseLabels, kind, lang)} ${number} · ${label(roleLabels, role, lang)}`}</strong>}
+        {!editing && confirm && selected && <strong>
+          {address(selected, lang)} · {label(roleLabels, selected.role, lang)}
+        </strong>}
       </fieldset>}
       <div className="actions">
-        {options && (!editing || row?.can_edit) && <Button type="submit" disabled={busy || (!editing && !picked && !number)}>
+        {options && (!editing || row?.can_edit) && <Button type="submit" disabled={busy || !canSubmit}>
           {confirm ? (kk ? "Тексеруге жіберу" : "Отправить на проверку") : (kk ? "Сауалнаманы тексеру" : "Проверить анкету")}
         </Button>}
         <Button type="button" variant="outline" disabled={busy} onClick={() => {

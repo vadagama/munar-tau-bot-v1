@@ -38,8 +38,19 @@ export function premisesCards({ premises, applications }: Overview) {
 
 export const path = "/v1/resident/premises";
 
-export function address(item: Premises, lang: Lang) {
-  const building = formatBuildingAddress(item.building_name?.trim() || item.code);
+function displayBuildingAddress(value: string | null) {
+  const address = formatBuildingAddress(value);
+  // Та же форма технического кода, что в представлении building_with_address.
+  return /^(?:дом\s+|үй\s+)?(?:корпус\s+)?\d+[a-z]+\d*$/i.test(address) ? "" : address;
+}
+
+export function buildingAddress(name: string | null, code: string) {
+  return displayBuildingAddress(name) || displayBuildingAddress(code);
+}
+
+export function address(item: Pick<Premises, "building_name" | "code" | "kind" | "number">, lang: Lang) {
+  const building = buildingAddress(item.building_name, item.code) ||
+    (lang === "kk" ? "Мекенжай көрсетілмеген" : "Адрес не указан");
   const kind = label(premiseLabels, item.kind === "parking" ? "parking_slot" : item.kind, lang,
     lang === "kk" ? "үй-жай" : "помещение").toLowerCase();
   return `${building} ${kind} ${item.number}`;
