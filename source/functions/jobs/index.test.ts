@@ -139,9 +139,13 @@ Deno.test("занятый advisory lock завершает jobs без обра�
   assertEquals(queries, 1);
 });
 
-for (const [stage, queryFragment, fast] of [
+for (const [stage, queryFragment, fast, nextQuery] of [
   ["storage", null, false],
-  ["polls", "select id from poll where state='open' and closes_at", false],
+  ["polls", "select id from poll where state='open' and closes_at", false, "left join poll_reconciliation"],
+  ["reports", "select public.capture_report_kpi()", false, "from report_export_job"],
+  ["reportExports", "from report_export_job", false],
+  ["financial", "select p.id from publication p where exists (", false, "from financial_obligation where completed_at is null"],
+  ["schedules", "from job_schedule s join job_template", false, "from job_queue where kind='task.schedule'"],
   ["outbox", "select id,payload from outbox", false],
   ["digests", "where r.key='work_schedule'", false],
   ["gateReactions", "reaction_due_at <= statement_timestamp()", true],
@@ -153,6 +157,9 @@ for (const [stage, queryFragment, fast] of [
     let queued = true;
     const query = <T>(sql: string): Promise<T[]> => {
       calls.push(sql);
+      if (stage === "reportExports" && sql.includes("select public.capture_report_kpi()")) {
+        return Promise.resolve([{ processed: 7 }] as T[]);
+      }
       if (queryFragment && sql.includes(queryFragment)) return Promise.reject(new Error("private database error"));
       if (sql.includes("pg_try_advisory_xact_lock")) return Promise.resolve([{ acquired: true }] as T[]);
       if (queued && sql.startsWith("select * from notification where state='queued'")) {
@@ -167,12 +174,20 @@ for (const [stage, queryFragment, fast] of [
     const response = await handle(new Request("https://example.functions/jobs" +
       (fast ? "?lane=access-applications" : ""), {
       method: "POST", headers: { "x-jobs-secret": "stub-secret" },
-    }), name => stage === "storage" && name === "FILE_STORAGE_BACKEND" ? "r2" : envWithSecret(name), {
+    }), name => {
+      if (stage === "storage" && name === "FILE_STORAGE_BACKEND") return "r2";
+      if (stage === "reports" || stage === "reportExports") {
+        if (name === "SUPABASE_URL") return "https://storage.invalid";
+        if (name === "SUPABASE_SERVICE_ROLE_KEY") return "stub";
+      }
+      return envWithSecret(name);
+    }, {
       db: { query, transaction: fn => fn({ query }), close: () => Promise.resolve() },
       audit: { append: () => Promise.reject(new Error("unused")), list: () => Promise.reject(new Error("unused")) },
     }, (_chatId, text) => { sent.push(text); return Promise.resolve(); });
 
     if (queryFragment) assertEquals(calls.some(sql => sql.includes(queryFragment)), true);
+    if (nextQuery) assertEquals(calls.some(sql => sql.includes(nextQuery)), true, nextQuery);
     if (stage === "storage") {
       assertEquals(calls.some(sql => sql.includes("event_ref->>'publicationAttachmentId' is null")), true);
     }
@@ -183,6 +198,7 @@ for (const [stage, queryFragment, fast] of [
     const body = await response.json();
     assertEquals(body.error.code, "INTERNAL");
     assertEquals(body.error.details.failed_stages, [stage]);
+    if (stage === "reportExports") assertEquals(body.error.details.processed, 7);
     assertEquals(body.error.details.sent, 1);
     assertEquals(JSON.stringify(body).includes("private database error"), false);
   });
