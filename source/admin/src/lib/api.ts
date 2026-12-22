@@ -64,7 +64,10 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     throw new ApiClientError("UNAUTHENTICATED", "Нет активного сеанса", 401);
   }
 
-  return requestJson<T>(appEnv.apiUrl, path, request, token, signOutAndRedirect);
+  const localGuidePhoto = import.meta.env.VITE_LOCAL_GUIDE_PREVIEW === "true" &&
+    path === "/v1/staff-guide" && Boolean(request.query?.photo);
+  const baseUrl = localGuidePhoto ? window.location.origin : appEnv.apiUrl;
+  return requestJson<T>(baseUrl, path, request, token, signOutAndRedirect);
 }
 
 export async function requestJson<T>(

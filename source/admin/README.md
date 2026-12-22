@@ -42,6 +42,11 @@ npm run dev -w admin
 
 Режим среды задаётся в корневом `environment.mode` (`cloud`/`local`, см. [docs/guides/environments.md](../../docs/guides/environments.md)). Для локального стенда (OrbStack + Supabase CLI) укажите `VITE_SUPABASE_URL=http://127.0.0.1:54321`, локальный publishable key из `supabase status -o env` и пустой `VITE_SUPABASE_FUNCTION_REGION`.
 
+На настроенном локальном стенде запустите `ADMIN_LOCAL_GUIDE_PREVIEW=1 npm run dev -w admin`,
+чтобы загружать снимки «Руководства» из рабочей копии. Перед каждым снимком
+Vite проверяет сеанс и право доступа через `GET /v1/staff-guide` в настроенном
+Supabase. Текст руководства по-прежнему загружается через API кабинета.
+
 Запрещено помещать сюда секреты: service-role key, токен бота, OIDC Client Secret.
 Они живут только в секретах среды на сервере (см. `AGENTS.md`, «Границы и безопасность»).
 Сборка проверяется автоматикой на отсутствие секретов (Task 7, VS-0).
