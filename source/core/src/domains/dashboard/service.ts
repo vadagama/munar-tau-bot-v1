@@ -3,7 +3,7 @@ import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import type { Row } from "../registry/validation.ts";
-import { listRegistrations } from "../registrations/service.ts";
+import { registrationReviewQueues } from "../registrations/queries.ts";
 import { dashboardTasks, dashboardIncidents } from "./queues.ts";
 import { dashboardRequests } from "./requests.ts";
 export { dashboardRequests, dashboardAnalytics } from "./requests.ts";
@@ -41,10 +41,15 @@ export async function getDashboard(deps: RegistryDeps, actor: Actor) {
     widgets.push({ id: "action", title: "Требуют вашего действия", total: actionPage.total, items: actionPage.items.map(map), href: "/requests?dashboard_queue=attention" });
   }
   if (can(actor, "registration.review").allow) {
-    const registrations = (await listRegistrations(deps, actor)).filter(r => ["pending_review", "need_clarification", "disputed"].includes(String(r.state)));
-    const map = (r: Row): DashboardItem => ({ id: String(r.id), label: String((r.draft as Row)?.full_name ?? "Анкета"), state: String(r.state), href: `/registrations?registration=${r.id}`, ...location(r, registry) });
-    add("registrations", "Регистрации", registrations.filter(r => !r.premises_id), "/registrations?kind=primary", map);
-    add("bindings", "Привязки помещений", registrations.filter(r => r.premises_id), "/registrations?kind=binding", map);
+    const { primary, bindings } = await registrationReviewQueues(deps, actor);
+    const map = (r: Row): DashboardItem => ({
+      id: String(r.id), label: String(r.full_name ?? "Анкета"), state: String(r.state),
+      href: `/registrations?registration=${r.id}`, ...location(r, registry),
+    });
+    widgets.push(
+      { id: "registrations", title: "Регистрации", total: primary.total, items: primary.items.map(map), href: "/registrations?kind=primary" },
+      { id: "bindings", title: "Привязки помещений", total: bindings.total, items: bindings.items.map(map), href: "/registrations?kind=binding" },
+    );
   }
   if (actor.assignments.length) {
     const tasks = await dashboardTasks(deps, actor);
