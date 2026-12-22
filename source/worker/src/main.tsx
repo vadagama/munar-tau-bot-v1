@@ -1,6 +1,7 @@
+import { lazyPage } from "@munar/client/lazy-page";
 import { WorkerSelect } from "./worker-select";
 import { BackLink } from "./back-link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
   ChevronRight,
@@ -39,8 +40,6 @@ import {
   supabase,
   telegram,
 } from "./api";
-import { RecordList } from "./record-list";
-import { ApplicationDetails, RequestDetails, TaskDetails } from "./cards";
 import {
   dateText,
   endpoints,
@@ -59,6 +58,11 @@ import {
 } from "./model";
 import "@munar/ui/theme.css";
 import "./styles.css";
+
+const ApplicationDetails = lazyPage(() => import("./cards").then(m => m.ApplicationDetails));
+const RequestDetails = lazyPage(() => import("./cards").then(m => m.RequestDetails));
+const TaskDetails = lazyPage(() => import("./cards").then(m => m.TaskDetails));
+const RecordList = lazyPage(() => import("./record-list").then(m => m.RecordList));
 
 const menu = [
   ["home", "Главная", "Басты бет", House],
@@ -438,6 +442,7 @@ function Cabinet(
           </a>
         ))}
       </nav>
+      <Suspense fallback={<LoadingPlaceholder label={t("Загрузка", "Жүктелуде")} />}>
       {section === "home"
         ? (
           <main className="resident-home">
@@ -606,6 +611,7 @@ function Cabinet(
               : <Unavailable lang={lang} />}
           </main>
         )}
+      </Suspense>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { SESSION_ACTIVITY_PATH } from "../../../core/src/auth/session";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
 import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { incidentsMenuVisible, initiativesEnabled, worksMenuVisible } from "../lib/cabinet-features";
 import { Drawer, Layout } from "../interactive-ui";
@@ -168,7 +168,9 @@ export function AppLayout() {
           </Space>
         </Header>
         <Content className="cabinet-content" style={{ width: "100%", padding: "24px 24px 48px" }}>
-          <Outlet key={identity.me.profile.id} />
+          <Suspense fallback={<LoadingPlaceholder />}>
+            <Outlet key={identity.me.profile.id} />
+          </Suspense>
         </Content>
       </Layout>
     </Layout>

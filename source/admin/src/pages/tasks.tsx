@@ -68,7 +68,7 @@ const overdue = (t: Task) =>
   new Date(t.due_at).getTime() < Date.now() &&
   !TASK_DONE_STATES.includes(t.state);
 
-export function TasksPage({ mine = false }: { mine?: boolean } = {}) {
+export function TasksPage({ mine = false }: { mine?: boolean }) {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const { identity, roles } = useCabinetIdentity();
   const [view, setView] = useBoardView("view.tasks");

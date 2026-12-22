@@ -1,19 +1,12 @@
-import { ResidentPublications } from "./publications";
+import { lazyPage } from "@munar/client/lazy-page";
 import { ResidentBack, ResidentLink, ResidentSelect, ResidentStartup } from "./presentation";
-import { ResidentCommunityCard } from "./community";
-import { ResidentAlertCard, ResidentAlerts } from "./alerts";
-import { ResidentPollCard, ResidentPolls } from "./polls";
 import { PremisesInvite } from "./premises-invite";
-import { ResidentHelp } from "./help";
 import { premisesLinks, ResidentHome, ResidentNav } from "./shell";
 import { ResidentNotices, useResidentNotices } from "./notices";
-import { ResidentSettings } from "./settings";
-import { ResidentPremises } from "./premises";
-import { PremisesAccesses } from "./premises-accesses";
 import { premisesAccessRoute } from "./premises-model";
 import { CircleHelp, SlidersHorizontal } from "lucide-react";
-import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label } from "@munar/ui";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label, LoadingPlaceholder } from "@munar/ui";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiClientError, apiFetch, miniApp } from "./api";
 import { usePageRefresh } from "@munar/client/use-page-refresh";
 
@@ -122,6 +115,17 @@ function localizedError(error: unknown, words: typeof copy.ru) {
   }
   return words.error;
 }
+
+const ResidentPublications = lazyPage(() => import("./publications").then(m => m.ResidentPublications));
+const ResidentCommunityCard = lazyPage(() => import("./community").then(m => m.ResidentCommunityCard));
+const ResidentAlertCard = lazyPage(() => import("./alerts").then(m => m.ResidentAlertCard));
+const ResidentAlerts = lazyPage(() => import("./alerts").then(m => m.ResidentAlerts));
+const ResidentPollCard = lazyPage(() => import("./polls").then(m => m.ResidentPollCard));
+const ResidentPolls = lazyPage(() => import("./polls").then(m => m.ResidentPolls));
+const ResidentHelp = lazyPage(() => import("./help").then(m => m.ResidentHelp));
+const ResidentSettings = lazyPage(() => import("./settings").then(m => m.ResidentSettings));
+const ResidentPremises = lazyPage(() => import("./premises").then(m => m.ResidentPremises));
+const PremisesAccesses = lazyPage(() => import("./premises-accesses").then(m => m.PremisesAccesses));
 
 export function ResidentRegistration({ lang, requests, applications, onDeleted, onAccessChange, initialInvite, invitationLink, header, profileActions, onLanguage }: {
   lang: Lang;
@@ -312,24 +316,26 @@ export function ResidentRegistration({ lang, requests, applications, onDeleted, 
     {header}
     {status?.access && <ResidentNav lang={lang} disabled={busy} noticeCount={notices.unread} active={section === "publications" ? "" : section === "community" ? "notices" : section === "help" && route === "#help" ? "" : ["premises", "settings", "registration-form", "help"].includes(section) ? "profile" : section} />}
     {showHome && <ResidentHome lang={lang} name={registration?.full_name} />}
-    {showRequests && requests}
-    {showApplications && applications}
-    {showPremises && <ResidentPremises lang={lang} />}
-    {showNotices && <ResidentNotices lang={lang} feed={notices} />}
-    {showPublications && <ResidentPublications key={route} route={route} lang={lang} />}
-    {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
-    {showAlerts && (alert
-      ? <ResidentAlertCard key={route} target={{ kind: alert[1] === "incident" ? "incident" : "outage", id: alert[2]! }}
-          lang={lang} onBack={() => { window.location.hash = "#alerts"; }} />
-      : <ResidentAlerts lang={lang} />)}
-    {showPolls && (poll
-      ? <ResidentPollCard key={route} id={poll[1]!} lang={lang} onBack={() => { window.location.hash = "#polls"; }} />
-      : <ResidentPolls lang={lang} />)}
-    {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
-    {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
-      onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}
-      acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>} />}
-    {showHelp && <ResidentHelp lang={lang} fromProfile={route === "#help/profile"} />}
+    <Suspense fallback={<LoadingPlaceholder label={lang === "kk" ? "Жүктелуде" : "Загрузка раздела"} />}>
+      {showRequests && requests}
+      {showApplications && applications}
+      {showPremises && <ResidentPremises lang={lang} />}
+      {showNotices && <ResidentNotices lang={lang} feed={notices} />}
+      {showPublications && <ResidentPublications key={route} route={route} lang={lang} />}
+      {showCommunity && <ResidentCommunityCard key={route} route={route} lang={lang} />}
+      {showAlerts && (alert
+        ? <ResidentAlertCard key={route} target={{ kind: alert[1] === "incident" ? "incident" : "outage", id: alert[2]! }}
+            lang={lang} onBack={() => { window.location.hash = "#alerts"; }} />
+        : <ResidentAlerts lang={lang} />)}
+      {showPolls && (poll
+        ? <ResidentPollCard key={route} id={poll[1]!} lang={lang} onBack={() => { window.location.hash = "#polls"; }} />
+        : <ResidentPolls lang={lang} />)}
+      {showSettings && <ResidentSettings lang={lang} onLanguage={onLanguage} />}
+      {showAccesses && <PremisesAccesses key={route} lang={lang} mode={accessMode} reviewId={accessReview}
+        onClose={closeAccessPage} openMode={openAccessPage} openReview={id => openAccessPage(`reviews/${id}`)}
+        acceptInvitation={<Button variant="outline" onClick={openInvite}>{lang === "kk" ? "Шақыру сілтемесін енгізу" : "Ввести ссылку-приглашение"}</Button>} />}
+      {showHelp && <ResidentHelp lang={lang} fromProfile={route === "#help/profile"} />}
+    </Suspense>
     {showRegistration && <main>
       {operation && operation !== "delete" && <ResidentBack lang={lang} disabled={busy} onClick={() => window.history.back()} />}
       <h1 ref={operation && operation !== "delete" ? heading : undefined} tabIndex={operation && operation !== "delete" ? -1 : undefined}>

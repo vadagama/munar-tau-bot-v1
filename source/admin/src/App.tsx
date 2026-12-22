@@ -1,34 +1,9 @@
 import { LoadingPlaceholder } from "./display-ui";
-import { ReportsPage } from "./pages/reports";
-import { InitiativesPage } from "./pages/initiatives";
-import { PollsPage } from "./pages/polls";
-import { EstateMapPage } from "./pages/estate-map/estate-map";
-import { RegistryPhasesPage } from "./pages/registry-phases";
-import { StaffPage } from "./pages/staff";
-import { DocumentsPage } from "./pages/documents";
-import { AppearanceSettingsPage } from "./pages/appearance-settings";
-import { RequestSettingsPage } from "./pages/request-settings";
-import { TaskToolsPage } from "./pages/task-tools";
-import { TemplatesPage } from "./pages/templates";
-import { AssistantSettingsPage } from "./pages/assistant-settings";
-import { IncidentsPage } from "./pages/incidents";
-import { PublicationsPage } from "./pages/publications";
-import { NotificationsPage } from "./pages/notifications";
-import { StaffGuidePage } from "./pages/staff-guide";
-import { TasksPage } from "./pages/tasks";
-import { RequestsPage } from "./pages/requests";
-import { TimeRulesPage } from "./pages/time-rules";
-import { GateSettingsPage } from "./pages/gate-settings";
-import { AccessApplicationSettingsPage } from "./pages/access-application-settings";
-import { AccessApplicationsPage } from "./pages/access-applications";
-import { InvitesPage } from "./pages/invites";
-import { RegistryPage } from "./pages/registry";
-import { RegistrationsPage } from "./pages/registrations";
-import { RegistryImportPage } from "./pages/registry-import";
 import { Refine, Authenticated } from "@refinedev/core";
 import routerProvider from "@refinedev/react-router";
 import { Toaster } from "sonner";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPage } from "@munar/client/lazy-page";
 
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
@@ -36,14 +11,44 @@ import { authProvider } from "./lib/auth-provider";
 import { initiativesEnabled } from "./lib/cabinet-features";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
-import { AuditPage } from "./pages/audit";
-import { HomePage } from "./pages/home";
 import { LoginPage } from "./pages/login";
-import { ThemePreviewPage } from "./pages/theme-preview";
 import { useCabinetIdentity } from "./lib/identity";
 import { isAndroidStaff } from "@munar/client/env";
 
-const WorkerPage = lazy(() => import("./worker/page"));
+const ReportsPage = lazyPage(() => import("./pages/reports").then(m => m.ReportsPage));
+const InitiativesPage = initiativesEnabled
+  ? lazyPage(() => import("./pages/initiatives").then(m => m.InitiativesPage))
+  : null;
+const PollsPage = lazyPage(() => import("./pages/polls").then(m => m.PollsPage));
+const EstateMapPage = lazyPage(() => import("./pages/estate-map/estate-map").then(m => m.EstateMapPage));
+const RegistryPhasesPage = lazyPage(() => import("./pages/registry-phases").then(m => m.RegistryPhasesPage));
+const StaffPage = lazyPage(() => import("./pages/staff").then(m => m.StaffPage));
+const DocumentsPage = lazyPage(() => import("./pages/documents").then(m => m.DocumentsPage));
+const AppearanceSettingsPage = lazyPage(() => import("./pages/appearance-settings").then(m => m.AppearanceSettingsPage));
+const RequestSettingsPage = lazyPage(() => import("./pages/request-settings").then(m => m.RequestSettingsPage));
+const TaskToolsPage = lazyPage(() => import("./pages/task-tools").then(m => m.TaskToolsPage));
+const TemplatesPage = lazyPage(() => import("./pages/templates").then(m => m.TemplatesPage));
+const AssistantSettingsPage = lazyPage(() => import("./pages/assistant-settings").then(m => m.AssistantSettingsPage));
+const IncidentsPage = lazyPage(() => import("./pages/incidents").then(m => m.IncidentsPage));
+const PublicationsPage = lazyPage(() => import("./pages/publications").then(m => m.PublicationsPage));
+const NotificationsPage = lazyPage(() => import("./pages/notifications").then(m => m.NotificationsPage));
+const StaffGuidePage = lazyPage(() => import("./pages/staff-guide").then(m => m.StaffGuidePage));
+const TasksPage = lazyPage(() => import("./pages/tasks").then(m => m.TasksPage));
+const RequestsPage = lazyPage(() => import("./pages/requests").then(m => m.RequestsPage));
+const TimeRulesPage = lazyPage(() => import("./pages/time-rules").then(m => m.TimeRulesPage));
+const GateSettingsPage = lazyPage(() => import("./pages/gate-settings").then(m => m.GateSettingsPage));
+const AccessApplicationSettingsPage = lazyPage(() => import("./pages/access-application-settings").then(m => m.AccessApplicationSettingsPage));
+const AccessApplicationsPage = lazyPage(() => import("./pages/access-applications").then(m => m.AccessApplicationsPage));
+const InvitesPage = lazyPage(() => import("./pages/invites").then(m => m.InvitesPage));
+const RegistryPage = lazyPage(() => import("./pages/registry").then(m => m.RegistryPage));
+const RegistrationsPage = lazyPage(() => import("./pages/registrations").then(m => m.RegistrationsPage));
+const RegistryImportPage = lazyPage(() => import("./pages/registry-import").then(m => m.RegistryImportPage));
+const AuditPage = lazyPage(() => import("./pages/audit").then(m => m.AuditPage));
+const HomePage = lazyPage(() => import("./pages/home").then(m => m.HomePage));
+const ThemePreviewPage = import.meta.env.DEV
+  ? lazyPage(() => import("./pages/theme-preview").then(m => m.ThemePreviewPage))
+  : null;
+const WorkerPage = lazyPage(() => import("./worker/page").then(m => m.default));
 
 function AndroidLanding() {
   const { pathname } = useLocation();
@@ -71,7 +76,7 @@ export default function App() {
               </Authenticated>
             } />
             {/* Превью темы — только в dev-сервере, в прод-сборку не попадает. */}
-            {import.meta.env.DEV && <Route path="/theme-preview" element={<ThemePreviewPage />} />}
+            {ThemePreviewPage && <Route path="/theme-preview" element={<Suspense fallback={<LoadingPlaceholder />}><ThemePreviewPage /></Suspense>} />}
             <Route
               element={
                 <Authenticated
@@ -89,7 +94,7 @@ export default function App() {
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/polls" element={<PollsPage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              {initiativesEnabled && <Route path="/initiatives" element={<InitiativesPage />} />}
+              {InitiativesPage && <Route path="/initiatives" element={<InitiativesPage />} />}
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/notifications" element={<Navigate to="/notifications/preferences" replace />} />
               <Route path="/notifications/preferences" element={<NotificationsPage key="preferences" section="preferences" />} />
