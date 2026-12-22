@@ -262,6 +262,9 @@ export async function sendNotifications(
             ? residentMiniAppMarkup(residentMiniAppBot, originalMarkup, {
               request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
               requestAction: ref.miniAppRequestAction,
+              cardButtonText: actor && (row.audience === "personal" || row.audience === "resident")
+                ? messageButton(templates, actor.profile.language, "notices.resident_card.open", "open")
+                : undefined,
               application: ref.accessApplicationId, incident: ref.incidentId,
               outage: ref.publicationId, poll: ref.pollId, profileButton: ref.miniAppProfileButton,
             })
