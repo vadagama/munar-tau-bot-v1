@@ -141,10 +141,10 @@ it("импорт и экспорт раскрывает настройки и в
   expect(screen.queryByRole("menuitem", { name: "Помещения" })).toBeNull();
 });
 
-it("вне эмуляции не показывает выбор роли и не загружает персон", () => {
+it("вне эмуляции каркас не загружает персон и списки обращений, заданий и аварий", () => {
   show();
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
-  const allowed = ["/v1/requests/search", "/v1/tasks", "/v1/incidents", "/v1/meta/cabinet-appearance"];
+  const allowed = ["/v1/meta/cabinet-appearance"];
   expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => !allowed.includes(path))).toEqual([]);
 });
 it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {

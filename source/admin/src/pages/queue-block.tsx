@@ -2,7 +2,15 @@ import { Badge, Card, List, Typography } from "../display-ui";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 
 import { Link } from "react-router-dom";
-import type { QueueRow } from "../lib/day-queue";
+
+export interface QueueRow {
+  id: string;
+  number?: number;
+  title?: string;
+  state: string;
+  building_name?: string;
+}
+
 // Блок очереди: заголовок со счётчиком, до 4 строк, ссылка «Все …».
 export function QueueBlock({ title, count, to, rows, label, secondary }: {
   title: string;

@@ -1,4 +1,4 @@
-import { Alert, Card, Space, Tag, Typography } from "../display-ui";
+import { Alert, Badge, Card, Space, Tag, Typography } from "../display-ui";
 import { useLayoutEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Col, Drawer, Layout, Popconfirm, Row, Segmented, Table } from "../interactive-ui";
@@ -15,17 +15,26 @@ import { DEFAULT_CABINET_APPEARANCE, type CabinetAppearance } from "../../../cor
 import { PageLayout } from "../components/page-layout";
 import { PageSearch } from "../components/page-controls";
 import { ProcessOverview } from "../components/process-card";
-import { MenuLabel } from "../layouts/app-layout";
-import { QueueBlock } from "./queue-block";
+import { QueueBlock, type QueueRow } from "./queue-block";
 import { BoardView } from "./board";
 import { type CabinetVariant } from "../lib/cabinet-theme";
-import type { QueueRow } from "../lib/day-queue";
 
 const { Header, Sider, Content } = Layout;
 
 // Превью темы кабинета (только DEV, вне Authenticated): одна композиция из
 // реальных компонентов в двух вариантах палитры — для выбора направления.
 // В продакшен не попадает: маршрут гейтится import.meta.env.DEV в App.tsx.
+
+// Бейдж пункта меню: тихий нейтральный счётчик, только когда есть работа.
+function MenuLabel({ label, count }: { label: string; count: number }) {
+  if (count <= 0) return <>{label}</>;
+  return (
+    <Space size={6}>
+      <span>{label}</span>
+      <Badge count={count} overflowCount={99} color={token.colorTextSecondary} />
+    </Space>
+  );
+}
 
 const MENU_ITEMS = [
   { key: "/", label: "Главная" },
