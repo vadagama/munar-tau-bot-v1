@@ -30,3 +30,15 @@ it("обращение с ожидаемым действием открывае
     inline_keyboard: [[{ text: "Открыть", url: `https://t.me/${name}?startapp=request-action_${id}` }]],
   });
 });
+
+it.each([
+  [`/gateapplication ${id}`, { application: id }, "application", "Открыть в приложении"],
+  ["/request З-26-1", { request: id, requestAction: true }, "request-action", "Қолданбада ашу"],
+] as const)("оставляет одну кнопку приложения вместо %s и дополнительных кнопок", (command, targets, kind, text) => {
+  const markup = keyboard(command);
+  markup.inline_keyboard.push([{ text: "Меню", callback_data: "/menu" }]);
+  expect(residentMiniAppMarkup(name, markup, { ...targets, cardButtonText: text })).toEqual({
+    inline_keyboard: [[{ text, url: `https://t.me/${name}?startapp=${kind}_${id}` }]],
+  });
+  expect(residentMiniAppMarkup(name, markup, { cardButtonText: text })).toBe(markup);
+});

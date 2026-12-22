@@ -1,3 +1,4 @@
+import { staffGuidePreview } from "./staff-guide-preview";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
@@ -15,6 +16,9 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const configured = mode === "stand" ? undefined : loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
     ?? process.env.ADMIN_UPSTREAM_URL;
   const upstream = configured?.trim().replace(/\/$/, "");
+  const previewOrigin = command === "serve" && !isPreview && process.env.ADMIN_LOCAL_GUIDE_PREVIEW === "1"
+    ? upstream || process.env.VITE_SUPABASE_URL || loadEnv(mode, process.cwd(), "VITE_").VITE_SUPABASE_URL
+    : undefined;
   const proxy = upstream
     ? {
         "/auth/v1": { target: upstream, changeOrigin: true },
@@ -24,10 +28,15 @@ export default defineConfig(({ mode, command, isPreview }) => {
   return {
     // Кабинет и адаптер Refine должны читать один контекст Router.
     resolve: { dedupe: ["react-router"] },
-    plugins: [react(), tailwind()],
+    plugins: [react(), tailwind(), ...(previewOrigin ? [staffGuidePreview(previewOrigin)] : [])],
     define: {
+      "import.meta.env.VITE_LOCAL_GUIDE_PREVIEW": JSON.stringify(Boolean(previewOrigin)),
       "import.meta.env.VITE_LOCAL_API_PROXY": JSON.stringify(command === "serve" && !isPreview && upstream ? "true" : "false"),
     },
-    ...(proxy !== undefined ? { server: { strictPort: true, proxy }, preview: { proxy } } : {}),
+    server: {
+      fs: { deny: [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**", "**/staff-guide/assets/**"] },
+      ...(proxy ? { strictPort: true, proxy } : {}),
+    },
+    ...(proxy ? { preview: { proxy } } : {}),
   };
 });
