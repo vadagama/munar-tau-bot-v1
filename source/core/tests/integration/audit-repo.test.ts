@@ -116,6 +116,23 @@ describeWithDb("SqlAuditRepo на реальной БД", (getDb) => {
     expect(legacy.entries).toHaveLength(3);
   });
 
+  it("лента сотрудников использует реальный реестр и исключает технические события до пагинации", async () => {
+    const db = getDb();
+    const [person] = await db.query<{id:string}>(
+      "insert into person(full_name,phone_e164) values ('Сотрудник журнала','+77000000111') returning id");
+    await db.query("insert into staff_assignment(person_id,role) values($1,'executor')", [person!.id]);
+    const actors = await repo.listActors(db, chairmanVisibility);
+    expect(actors.map(a => a.id)).toContain(person!.id);
+    expect(actors.map(a => a.id)).not.toContain(SEED.chairmanPersonId);
+    const base = {...entry([SEED.building1]), actorPersonId: person!.id};
+    for (const [action, entityType] of [["poll.open","poll"],["poll.open","access"],["audit.read","audit"],["report.export.ready","report_export"]] as const) {
+      await repo.append(db, {...base, action, entityType});
+    }
+    const page = await repo.list(db, {staffActivity:true,limit:1}, chairmanVisibility);
+    expect(page.entries.map(row => row.action)).toEqual(["poll.open"]);
+    expect(page.nextCursor).toBeNull();
+  });
+
   it("курсорная пагинация: limit → nextCursor → остаток без дублей (AUD-02)", async () => {
     const db = getDb();
     for (let i = 0; i < 3; i++) {

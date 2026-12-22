@@ -21,14 +21,13 @@ related: ["../../engineering.yaml", "../../product.yaml", "../../AGENTS.md"]
   компоненты shadcn/ui (ADR-023 заменил Ant Design из ADR-002).
 - Деплой — статика Cloudflare Pages и облачный Supabase; на демонстрационном
   стенде файлы хранятся в Cloudflare R2 (ADR-025), AI-ассистент развёрнут
-  отдельным Cloudflare Worker (ADR-021). Для локального тестирования
-  (`environment.mode = local`, ADR-029) используется Supabase CLI в Docker
-  OrbStack и localhost; в продукте и CI контейнеров, Kubernetes и GitOps нет.
+  отдельным Cloudflare Worker (ADR-021); контейнерный стек OrbStack используется для локальной разработки (ADR-030).
+  Переключатель контура — `environment.mode` ([ADR-033](../decisions/033-cloud-local-mode-switch.md), [руководство](environments.md)); в продукте и CI контейнеров, Kubernetes и GitOps нет.
   Поля `deployment` в `engineering.yaml` это отражают.
 
 ## 2. Документы
 
-- Архитектурные решения ведутся в `docs/decisions/` (ADR-001…ADR-028), а не в
+- Архитектурные решения ведутся в `docs/decisions/` (ADR-001…ADR-033), а не в
   `docs/adrs/`. Перенос каталога — отдельное согласованное изменение со
   ссылками из AGENTS.md, `docs/README.md` и кода.
 - Спецификации — каталоги `docs/specs/SPEC-NNNN-name/` с документами

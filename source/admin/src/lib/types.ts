@@ -46,6 +46,7 @@ export interface AuditEntryJson {
   id: number;
   at: string;
   actor_person_id: string | null;
+  actor_name?: string | null;
   actor_profile_id: string | null;
   emulation_session_id: string | null;
   emulated_person_id: string | null;
@@ -104,43 +105,6 @@ export interface SessionJson {
 
 export interface SessionsResponse {
   sessions: SessionJson[];
-}
-
-export interface EmulationPersonJson {
-  person: {
-    id: string;
-    full_name: string;
-    phone_e164: string;
-    status: string;
-  };
-  profile: {
-    id: string;
-    telegram_user_id: string;
-    language: string;
-  };
-  assignments: Array<{
-    id: string;
-    role: string;
-    scope_building_ids: string[];
-    status: string;
-  }>;
-}
-
-export interface EmulationPersonsResponse {
-  persons: EmulationPersonJson[];
-}
-
-export interface EmulationSessionJson {
-  id: string;
-  tech_admin_profile_id: string;
-  emulated_profile_id: string;
-  started_at: string;
-  ended_at: string | null;
-  state: "active" | "ended";
-}
-
-export interface EmulationSessionResponse {
-  session: EmulationSessionJson;
 }
 
 // ── AI-ассистент (ADR-021, план S0.4) ──────────────────────────────────────

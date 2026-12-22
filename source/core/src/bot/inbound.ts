@@ -12,12 +12,13 @@ import { loadTemplateStore } from "../templates/store.ts";
 import { TASK_COMMANDS, taskStep } from "./tasks.ts";
 import { queueRequestFile } from "./request-files.ts";
 import { REQUEST_COMMANDS, requestStep } from "./requests.ts";
+import { APPLICATION_COMMANDS, applicationStep, queueApplicationAttachment, STAFF_APPLICATION_COMMANDS, staffApplicationStep } from "./access-applications.ts";
 import { INCIDENT_COMMANDS, incidentStep } from "./incidents.ts";
 import { ApiError } from "../errors/api.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { registrationStep } from "./registration.ts";
 import { notificationStep } from "./notifications.ts";
-import { menuCommand, workerHelp } from "./help.ts";
+import { menuCommand, workerHelp, workerWelcome } from "./help.ts";
 import { notifyTelegram } from "../domains/registrations/notifications.ts";
 import type { BotKind } from "./bots.ts";
 import type { Row } from "../domains/registry/validation.ts";
@@ -49,6 +50,9 @@ async function routeStep(
   updateId: unknown,
 ): Promise<BotReply> {
   if (message.photo || message.document || message.video) {
+    if (bot === "resident" && state.scenario === "access-applications" && !command.startsWith("/")) {
+      return queueApplicationAttachment(deps, telegramId, message);
+    }
     if (state.scenario === "reports") return reportStep(deps,telegramId,deps.bot==="worker"?"/mywork":"/plans");
     if (state.scenario === "initiatives") return queueInitiativePhoto(deps,telegramId,message,updateId);
     if (state.scenario === "polls") return pollStep(deps, telegramId, "");
@@ -61,7 +65,7 @@ async function routeStep(
   // Номера кириллические («З-26-00001»), а payload Telegram допускает только
   // латиницу/цифры/_/-, поэтому ссылки строятся на UUID: req_<uuid> — обращение
   // в боте жителей, wrk_<uuid> — задание в боте сотрудников. Иной бот или
-  // неизвестный payload — обычное поведение /start (справка/меню).
+  // неизвестный payload — обычное приветствие /start.
   const startPayload = command === "/start"
     ? text.trim().split(/\s+/)[1]
     : undefined;
@@ -81,6 +85,9 @@ async function routeStep(
       operationId,
     );
   }
+  if (bot === "resident" && (APPLICATION_COMMANDS.includes(command) || (state.scenario === "access-applications" && !isCommand))) {
+    return applicationStep(deps, telegramId, text);
+  }
   if (startPayload?.startsWith("wrk_") && bot === "worker") {
     return taskStep(
       deps,
@@ -91,21 +98,19 @@ async function routeStep(
     );
   }
   if (bot === "worker") {
+    if (STAFF_APPLICATION_COMMANDS.includes(command)) return staffApplicationStep(deps, telegramId, text);
     if (command === "/notifications") return notificationStep(deps,telegramId,text);
     if (STAFF_REQUEST_COMMANDS.includes(command) ||
       (command === "/start" && (startPayload?.startsWith("sreq_") || startPayload?.startsWith("stsk_"))) ||
       (state.scenario === "staff-requests" && !isCommand)) {
       return staffRequestStep(deps, telegramId, text);
     }
-    if (command === "/cancel") {
-      // Сотрудник отменил сценарий; у жителя то же делает registrationStep.
+    if (command === "/start" || command === "/help" || command === "/cancel") {
       await saveDialog(deps.db, telegramId, bot, {});
-      return workerHelp(await profileLang(deps.db, telegramId), deps.templates);
-    }
-    // Справка и старт доступны из любого сценария — глобальные выходы.
-    if (command === "/help" || command === "/start") {
-      await saveDialog(deps.db,telegramId,bot,{});
-      return workerHelp(await profileLang(deps.db, telegramId), deps.templates);
+      const lang = await profileLang(deps.db, telegramId);
+      return command === "/start"
+        ? workerWelcome(lang, deps.templates)
+        : workerHelp(lang, deps.templates);
     }
     // workerHelp() в fallback: язык профиля, а не всегда русский.
     if (
@@ -243,6 +248,10 @@ export async function processInbound(
           reply,
           `update:${update.update_id}:reply`,
           bot,
+          templates,
+          callbackData && Number.isSafeInteger(message.message_id) && Number(message.message_id) > 0
+            ? { callbackMessageId: Number(message.message_id) }
+            : undefined,
         );
       }
       // Имя в Telegram — display-only метаданные (ADR-001/004); синхронизация

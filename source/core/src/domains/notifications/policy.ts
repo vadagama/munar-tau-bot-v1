@@ -2,6 +2,7 @@ import type { RuleParams } from "../registry/time.ts";
 export type PreferenceMode = "immediate" | "digest" | "off";
 export type EventType =
   | "staff.roles"
+  | "access_application"
   | "personal"
   | "request.required"
   | "request.status"

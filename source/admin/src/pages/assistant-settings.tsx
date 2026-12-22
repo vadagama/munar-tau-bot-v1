@@ -8,6 +8,7 @@ import { Alert, Space, Tag, Typography } from "../display-ui";
 // его паролем и не предлагают сгенерировать пароль (Chrome PM,
 // autocomplete="new-password" на Input.Password вызывал подсказку).
 
+import "./assistant-settings.css";
 import { EyeOff, Eye } from "lucide-react";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
@@ -355,7 +356,6 @@ function AssistantSettingsPage() {
         settingsPlacement="inline"
         mobileSortPlacement="none"
         size="small"
-        pagination={false}
         rowKey="person_id"
         dataSource={users}
         columns={columns}
@@ -366,10 +366,10 @@ function AssistantSettingsPage() {
         Токены по дням (05:00→05:00 Алматы) и месяцам, свежие периоды первыми.
         Свой расход видит каждый сотрудник в панели ассистента; здесь — все сотрудники.
       </Typography.Paragraph>
-      <Space wrap style={{ marginBottom: 12 }}>
+      <div className="assistant-usage-filters">
         <Select
           aria-label="Сотрудник"
-          style={{ minWidth: 260 }}
+          className="assistant-usage-filters__employee"
           placeholder="Выберите сотрудника"
           allowClear
           value={usageProfileId}
@@ -390,7 +390,7 @@ function AssistantSettingsPage() {
             { label: "По месяцам", value: "month" },
           ]}
         />
-      </Space>
+      </div>
       {usageError && <Alert type="error" message={usageError} showIcon style={{ marginBottom: 12 }} />}
       {usageProfileId === undefined ? (
         <Typography.Text type="secondary">Выберите сотрудника, чтобы увидеть его расход.</Typography.Text>
@@ -400,7 +400,6 @@ function AssistantSettingsPage() {
           settingsPlacement="inline"
           mobileSortPlacement="none"
           size="small"
-          pagination={false}
           rowKey="period"
           loading={usageBusy}
           locale={{ emptyText: "Расхода за выбранный период нет" }}

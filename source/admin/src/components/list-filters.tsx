@@ -29,8 +29,8 @@ export function ListFilters({ search, values, onChange, stateLabel, stateOptions
       value={current.related} onChange={related => change({ related })} options={relatedOptions} style={{ width: 240 }} />}
     <Select prefix={<ListFilter aria-hidden />} aria-label={stateLabel} placeholder={stateLabel} allowClear
       value={current.state} onChange={state => change({ state })} options={stateOptions} style={{ width: 230 }} />
-    <FilterDate label={`${dateCaption} с`} aria-label={dateLabels[0]} type="date" value={current.from} onChange={e => change({ from: e.target.value })} />
-    <FilterDate label={`${dateCaption} по`} aria-label={dateLabels[1]} type="date" value={current.to} onChange={e => change({ to: e.target.value })} />
+    <FilterDate label={`${dateCaption} с`} aria-label={dateLabels[0]} value={current.from} onChange={from => change({ from })} />
+    <FilterDate label={`${dateCaption} по`} aria-label={dateLabels[1]} value={current.to} onChange={to => change({ to })} />
   </>;
   if (!mobile) return <Space wrap>{search}{fields}</Space>;
   return <>

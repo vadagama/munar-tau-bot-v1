@@ -102,7 +102,7 @@ describe("Полные сообщения регистрации и задани
     );
     const result = await registrationStep(h.deps, "1", "/status", actor);
     expect(replyText(result)).toBe(
-      "<b>Ваши анкеты</b>\n<b>Ожидает проверки</b>: &lt;Алия&gt;, Дом 1, Квартира 4, Собственник\nВсе действия здесь",
+      "<b>Ваши анкеты</b>\n<b>Ожидает проверки</b>: &lt;Алия&gt;, 1, квартира 4, Собственник\nВсе действия здесь",
     );
     expect(result).toMatchObject({
       buttons: [[{ text: "Уточнить", data: "/edit 1" }], [{ text: "Удалить анкету", data: "/delete" }]],
@@ -116,10 +116,10 @@ describe("Полные сообщения регистрации и задани
     );
     expect(result).toHaveProperty("buttons", [[{ text: "Отменить", data: "/cancel" }]]);
   });
-  it("consent summary escapes profile values and preserves confirmation action", async () => {
+  it("premises summary escapes profile values and preserves confirmation action", async () => {
     const h = harness(
       store(
-        "message.registration.consent",
+        "message.registration.premises_confirm",
         "Проверьте: {full_name}, {phone}, {kind}, {role}\n/cancel",
         { confirm: "Да, всё верно", cancel: "Назад" },
       ),

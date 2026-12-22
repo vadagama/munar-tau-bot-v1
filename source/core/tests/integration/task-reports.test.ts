@@ -17,15 +17,19 @@ const report = {
   limitations: "",
 };
 describeWithDb("VS-4 отчёт и приёмка WRK-16", (getDb) => {
-  it("ROL-02d: председатель-исполнитель не принимает собственный отчёт",async()=>{
+  it("ROL-02d: председатель-исполнитель принимает собственный отчёт",async()=>{
     const {deps,admin,worker,input}=await setupTasks(getDb());
     const t=await createTask(deps,admin,input,"task");
     await getDb().query("update task set state='on_review' where id=$1",[t.id]);
     await getDb().query("insert into task_report(task_id,version,performed_work,performed_at,result,created_by) values($1,1,'Ремонт',now(),'Готово',$2)",[t.id,worker.person.id]);
-    const chair={...worker,assignments:[...worker.assignments,...admin.assignments.map(a=>({...a,role:"chairman" as const}))]};
-    expect((await getTask(deps,chair,t.id)).can_approve).toBe(false);
-    await expect(transitionTask(deps,chair,t.id,{action:"approve",version:t.version,report_version:1,result_checked:true},"self-approve")).rejects.toMatchObject({code:"FORBIDDEN"});
-    expect((await getDb().query("select state from task where id=$1",[t.id]))[0]?.state).toBe("on_review");
+    const operator = { ...worker, assignments: admin.assignments };
+    const chair = { ...worker, assignments: [...worker.assignments, ...admin.assignments.map(a => ({ ...a, role: "chairman" as const }))] };
+    const approval = { action: "approve", version: t.version, report_version: 1, result_checked: true };
+    expect((await getTask(deps, operator, t.id)).can_approve).toBe(false);
+    await expect(transitionTask(deps, operator, t.id, approval, "admin-self-approve")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect((await getTask(deps, chair, t.id)).can_approve).toBe(true);
+    await expect(transitionTask(deps, chair, t.id, { ...approval, result_checked: false }, "unchecked")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    expect((await transitionTask(deps, chair, t.id, approval, "chair-self-approve")).state).toBe("accepted_admin");
   });
   it("объяснение не заменяет решение администратора; отчёт и приёмка версионные", async () => {
     const { deps, admin, worker, input } = await setupTasks(getDb());

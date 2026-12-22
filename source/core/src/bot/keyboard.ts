@@ -23,6 +23,8 @@ export interface InlineButton {
    * «кнопка = команда» — обычную команду так отправлять нельзя.
    */
   copy?: true;
+  /** Открыть Mini App по адресу из data. */
+  webApp?: true;
 }
 
 /**
@@ -35,6 +37,10 @@ export type BotReply =
     text: string;
     /** Ряды inline-кнопок (по 1–3 кнопки в ряду). */
     buttons?: InlineButton[][];
+    /** Кнопка запуска Mini App в личном чате Telegram. */
+    webApp?: { text: string; url: string };
+    /** Подтверждение сохранённой версии ответа можно показать в том же сообщении. */
+    pollAnswer?: { pollId: string; version: number };
   };
 
 /** Текст ответа без клавиатур — для справки и текстовых транспортов. */
@@ -68,7 +74,7 @@ export function inlineMarkup(buttons: InlineButton[][]): unknown {
   return {
     inline_keyboard: buttons.map((row) =>
       row.map((b) =>
-        b.copy
+        b.webApp ? { text: b.text, web_app: { url: b.data } } : b.copy
           ? { text: b.text, copy_text: { text: b.data } }
           : { text: b.text, callback_data: b.data }
       )

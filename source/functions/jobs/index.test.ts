@@ -69,6 +69,28 @@ Deno.test("верный заголовок — 200, пустая очередь"
   assertEquals(body.processed, 0);
 });
 
+Deno.test("ZAY: быстрый вызов проверяет сроки при пустой очереди и обрабатывает только уведомления заявок", async () => {
+  const calls: string[] = [];
+  const query = <T>(sql: string): Promise<T[]> => {
+    calls.push(sql);
+    return Promise.resolve((sql.includes("pg_try_advisory_xact_lock") ? [{ acquired: true }] : []) as T[]);
+  };
+  const response = await handle(new Request("https://example.functions/jobs?lane=access-applications", {
+    method: "POST", headers: { "x-jobs-secret": "stub-secret" },
+  }), envWithSecret, {
+    db: { query, transaction: fn => fn({ query }), close: () => Promise.resolve() },
+    audit: {
+      append: () => Promise.reject(new Error("unused")),
+      list: () => Promise.reject(new Error("unused")),
+    },
+  }, () => Promise.resolve());
+  assertEquals(response.status, 200);
+  assertEquals(calls.some(sql => sql.includes("reaction_due_at <= statement_timestamp()")), true);
+  assertEquals(calls.some(sql => sql.includes("payload->>'type'='access_application'")), true);
+  assertEquals(calls.some(sql => sql.includes("and event_type='access_application'")), true);
+  assertEquals(calls.some(sql => sql.includes("from request_upload_job")), false);
+});
+
 Deno.test("GET /health — 200 без секрета", async () => {
   const response = await handle(
     new Request("https://example.functions/jobs/health"),
@@ -145,6 +167,33 @@ Deno.test("sendMessage уходит с HTML-разметкой и без пре�
     assertEquals(stub.calls.length, 1);
     assertEquals(stub.calls[0]!.parse_mode, "HTML");
     assertEquals(stub.calls[0]!.link_preview_options, { is_disabled: true });
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("подтверждение ответа правит исходное сообщение и при отказе отправляется отдельно", async () => {
+  const stub = stubFetch([
+    { status: 400, body: { ok: false, description: "Bad Request: message to edit not found" } },
+    { status: 200, body: { ok: true } },
+  ]);
+  const markup = { inline_keyboard: [[{ text: "Изменить ответ", callback_data: "/poll id" }]] };
+  try {
+    await telegramSendMessage("token", "123", "Ваш ответ: Суббота", markup, 42);
+    assertEquals(stub.urls.map(url => url.split("/").at(-1)), ["editMessageText", "sendMessage"]);
+    assertEquals(stub.calls[0]!.message_id, 42);
+    assertEquals(stub.calls[1]!.message_id, undefined);
+    assertEquals(stub.calls[1]!.reply_markup, markup);
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("повтор уже применённой правки подтверждения не создаёт сообщение", async () => {
+  const stub = stubFetch([{ status: 400, body: { ok: false, description: "Bad Request: message is not modified" } }]);
+  try {
+    await telegramSendMessage("token", "123", "Ваш ответ: Суббота", { inline_keyboard: [] }, 42);
+    assertEquals(stub.urls.map(url => url.split("/").at(-1)), ["editMessageText"]);
   } finally {
     stub.restore();
   }
@@ -228,7 +277,7 @@ Deno.test("residentMenuSync: действующий профиль — chat-об
       assertEquals(stub.calls[index]!.scope, { type: "chat", chat_id: 123 });
       assertEquals(stub.calls[index]!.language_code, lang);
       const commands = stub.calls[index]!.commands as { command: string }[];
-      assertEquals(commands.length, 13);
+      assertEquals(commands.length, 1);
       assertEquals(
         commands.some((command) => command.command === "register"),
         false,

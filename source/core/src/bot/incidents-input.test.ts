@@ -32,7 +32,7 @@ function harness() {
     if (sql.startsWith("update bot_dialog")) state = JSON.parse(String(p[1]));
     if (
       sql.startsWith("select id from task") ||
-      sql.startsWith("select id from building")
+      sql.startsWith("select id from building_with_address")
     ) return [{ id: "id" }] as T[];
     return [];
   };

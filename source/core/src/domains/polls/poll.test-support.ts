@@ -16,14 +16,15 @@ export function harness(member=true) {
     let rows:unknown[]=[];
     if(sql.startsWith("select public.audience_clock") || sql.startsWith("select pg_advisory"))rows=[];
     else if(sql.startsWith("with opening")){
-      if(!s.openStatementExpired){s.poll={...s.poll,state:"open",version:Number(s.poll!.version)+1};rows=[{...s.poll}];}
+      if(!s.openStatementExpired){s.poll={...s.poll,state:"open",version:Number(s.poll!.version)+1};rows=[{...s.poll,opened_us:String(s.now)}];}
     }
     else if(sql.startsWith("with clock"))rows=[{at:new Date(s.now/1000),us:String(s.now)}];
     else if(sql.includes("from audience_history_meta"))rows=[{starts_at:String(t-2000000),starts_us:String(t-2000000)}];
     else if(sql.includes("from audience_connection_event e"))rows=s.events;
+    else if(sql.startsWith("select p.id from person p"))rows=[{id:personId}];
     else if(sql.startsWith("select request_hash,response"))rows=s.keys.has(String(params[0]))?[s.keys.get(String(params[0]))]:[];
     else if(sql.startsWith("insert into idempotency_key"))s.keys.set(String(params[0]),{request_hash:params[2],response:JSON.parse(String(params[3]))});
-    else if(sql.startsWith("select id from building"))rows=[{id:B1}];
+    else if(sql.startsWith("select id from building_with_address"))rows=[{id:B1}];
     else if(sql.startsWith("select id from poll where state='open'"))rows=s.poll?.state==="open"?[{id:pollId}]:[];
     else if(sql.startsWith("select person_id,option_key,version"))rows=s.answer?[{...s.answer,person_id:personId}]:[];
     else if(sql.startsWith("select person_id from poll_answer"))rows=s.answer?[{person_id:personId}]:[];

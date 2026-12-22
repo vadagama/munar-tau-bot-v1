@@ -1,3 +1,4 @@
+import { publicationButton } from "./publication-button.ts";
 import { ApiError } from "../errors/api.ts";
 import type { Actor } from "../pdp/types.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
@@ -60,7 +61,8 @@ export async function financialStep(deps: RegistryDeps, telegram: string, input:
     state.financial_files = card.documents.map(d => ({ attachment_id: d.attachment_id, signed_attachment_id: d.signed_attachment_id }));
     await save();
     const buttons = card.documents.map((d, i) => [button("file", `/fc ${state.financial_token} ${i} 0`, { title: d.title }), ...(d.signed_attachment_id ? [button("signed", `/fc ${state.financial_token} ${i} 1`)] : [])]);
-    return { text: text("card", { title: card.title, version: card.version, period: period(card), status: card.replaced_at ? text("replaced") : text("current"), body: card.body }) + (card.correction_note ? `\n${text("correction", { note: card.correction_note })}` : "") + (card.needs_fix ? `\n${text("needs_fix")}` : ""), buttons: [...buttons, [button("archive", `/fa ${publicationId}`), button("list", "/financial")]] };
+    if (bot === "resident") buttons.unshift([publicationButton(deps.templates, lang, publicationId)]);
+    return { text: text("card", { title: card.title, version: card.version, period: period(card), status: card.replaced_at ? text("replaced") : text("current"), body: card.body, published_at: fmtDate(card.published_at) }) + (card.correction_note ? `\n${text("correction", { note: card.correction_note })}` : "") + (card.needs_fix ? `\n${text("needs_fix")}` : ""), buttons: [...buttons, [button("archive", `/fa ${publicationId}`), button("list", "/financial")]] };
   }
   if (command === "/fc") {
     if (!id || id !== state.financial_token || !state.financial_version_id) throw new ApiError("CONCURRENT_MODIFICATION");

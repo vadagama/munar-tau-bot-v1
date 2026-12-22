@@ -141,8 +141,7 @@ function userView(row: AssistantStaffConfigRow) {
 /**
  * Данные страницы «Настройки AI-ассистента» (S0.4): singleton маской +
  * сотрудники с per-user конфигами. Список сотрудников — собственный SQL
- * репозитория, не staff.read: техадмин сознательно не имеет полномочий на
- * журнал персонала (проверено в S0.3), но страницу настроек ведёт.
+ * репозитория с настройками доступа и лимитами каждого сотрудника.
  */
 export async function assistantSettingsView(deps: AssistantDeps, actor: Actor) {
   requirePermission(actor, "assistant.settings.read");
@@ -390,8 +389,8 @@ export async function assistantUsageHistory(
 }
 
 /**
- * POST /v1/assistant/runtime-token: расшифрованный токен провайдера — только
- * действующему профилю с assistant.use и включённым конфигом; выдача
+ * После проверки Worker в обработчике API (ADR-029) ключ выдаётся только
+ * для действующего профиля с assistant.use и включённым конфигом. Выдача
  * журналируется. Выключение сотрудника закрывает доступ на следующем запросе.
  */
 export async function issueRuntimeToken(deps: AssistantDeps, actor: Actor) {

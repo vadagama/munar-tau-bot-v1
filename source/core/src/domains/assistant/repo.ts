@@ -125,6 +125,7 @@ export class SqlAssistantRepo implements AssistantRepo {
       left join assistant_user_config c
         on c.profile_id = (select pr.id from profile pr where pr.person_id = p.id and pr.archived_at is null order by pr.id desc limit 1)
       where p.is_test = $1 and p.status = 'active'
+        and exists (select 1 from staff_assignment roster where roster.person_id = p.id)
       order by p.full_name, p.id limit 1000`,
       [isTest],
     );

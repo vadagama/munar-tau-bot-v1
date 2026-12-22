@@ -1,3 +1,4 @@
+import { readTaskActivity } from "./activity.ts";
 import { listTaskAssignees, requireTaskAssignee } from "./assignees.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import { syncTaskTimers } from "./timing.ts";
@@ -8,6 +9,7 @@ import {
   syncCommonWork,
 } from "./common.ts";
 import { TASK_STATE_TEXT } from "../../locales/tasks.ts";
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -21,13 +23,13 @@ import { notifyPerson } from "../registrations/notifications.ts";
 import {
   requireTask,
   canAcceptTaskReport,
+  canAskTaskClarification,
   TASK_SELECT,
+  publicTask,
   taskResource,
   type TaskRow,
 } from "./access.ts";
 import { nextTaskState } from "./fsm.ts";
-import { documentObligationSnapshot } from "../documents/snapshot.ts";
-import { applyTaskDocumentRules, documentRulesInput } from "../documents/rules.ts";
 import {
   type EvidenceRequirement,
   validateEvidenceAcceptance,
@@ -69,7 +71,7 @@ export function evidenceInput(value: unknown): EvidenceRequirement[] {
   return result;
 }
 async function validateAssignee(exec: DbExecutor, row: TaskRow, id: string) {
-  if (!row.building_ids.length) invalid("Укажите область задания");
+  if (!row.request_id && !row.building_ids.length) invalid("Укажите область задания");
   await requireTaskAssignee(exec, id, row.is_test);
 }
 export async function taskLog(
@@ -240,8 +242,6 @@ export async function createTaskInTransaction(
         templateVersion = Number(template.version);
       }
       const required = evidenceInput(definition.required_evidence);
-      const documentRules = documentRulesInput(definition.document_requirements);
-      const documentRequired = input.document_required === true || documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance");
       const assignee = input.assignee_person_id
         ? content(input.assignee_person_id)
         : null;
@@ -249,14 +249,11 @@ export async function createTaskInTransaction(
         invalid("Условия платных услуг подключаются в VS-6");
       }
       for (
-        const name of ["is_required", "access_required", "document_required"]
+        const name of ["is_required", "access_required"]
       ) {
         if (input[name] !== undefined && typeof input[name] !== "boolean") {
           invalid(`Некорректное ${name}`);
         }
-      }
-      if (documentRequired && input.is_required === false) {
-        invalid("Задание с обязательным актом входит в необходимый объём");
       }
       const dependencyId = input.depends_on_task_id
         ? content(input.depends_on_task_id)
@@ -279,8 +276,8 @@ export async function createTaskInTransaction(
         }
       }
       const [saved] = await exec.query<TaskRow>(
-        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version,document_required)
-      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13,$14) returning *`,
+        `insert into task(request_id,title,instruction,due_at,is_test,created_by,required_evidence,is_required,access_required,depends_on_task_id,common_work_id,template_id,template_version)
+      values ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$12,$13) returning *`,
         [
           request?.id ?? null,
           content(definition.title),
@@ -295,7 +292,6 @@ export async function createTaskInTransaction(
           work?.id ?? null,
           templateId,
           templateVersion,
-          documentRequired,
         ],
       );
       let row = {
@@ -315,7 +311,6 @@ export async function createTaskInTransaction(
           state: "awaiting_acceptance",
         };
       }
-      if (documentRules.length) row = await applyTaskDocumentRules(deps, exec, actor, row.id, documentRules, "Документальные требования утверждённой методички");
       await taskLog(
         deps,
         exec,
@@ -336,22 +331,18 @@ export async function getTask(
 ): Promise<Row> {
   return deps.db.transaction(async (exec) => {
     const row = await requireTask(exec, actor, id);
-    let linkedRequest: Row | null = null;
-    if (row.request_id) {
-      try {
-        const request = await requireRequest(exec, actor, row.request_id);
-        if (await isManager(exec, actor, request)) linkedRequest = { id: request.id, number: request.number };
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== "NOT_FOUND") throw error;
-      }
-    }
-    const reports = await exec.query(
-      "select * from task_report where task_id=$1 and ($2::boolean or created_by=$3) order by version",
-      [id,can(actor,"task.manage",taskResource(row)).allow,actor.person.id],
-    );
+    const request = row.request_id
+      ? (await exec.query<RequestRow>("select * from request where id=$1", [row.request_id]))[0]
+      : undefined;
+    const linkedRequest = request && await isManager(exec, actor, request)
+      ? { id: request.id, number: request.number }
+      : null;
+    const canManage = can(actor, "task.manage", taskResource(row)).allow;
+    const { log, reports } = await readTaskActivity(exec, [id], canManage ? undefined : actor.person.id);
     return {
-      ...row,
+      ...publicTask(row),
       linked_request: linkedRequest,
+      can_ask_clarification: !!request && await canAskTaskClarification(exec, actor, row, request),
       methodology: row.template_id
         ? (await exec.query(
           "select v.version,v.created_at,p.full_name as author_name from job_template_version v join person p on p.id=v.created_by where v.template_id=$1 and v.version=$2",
@@ -363,14 +354,15 @@ export async function getTask(
       ) } : {}),
       can_manage: can(actor, "task.manage", taskResource(row)).allow,
       can_execute: can(actor, "task.execute", taskResource(row)).allow,
-      log: await exec.query(
-        "select * from task_log where task_id=$1 order by id",
-        [id],
-      ),
+      log,
       reports,
       can_approve: canAcceptTaskReport(actor,row,reports.at(-1)?.created_by),
       pending_files: await exec.query(
-        "select id,filename,size_bytes,status from attachment where task_id=$1 and uploaded_by=$2 and task_report_id is null order by created_at",
+        `select a.id,a.filename,a.size_bytes,a.status,a.mime from attachment a
+         where a.task_id=$1 and a.uploaded_by=$2 and a.task_report_id is null and a.discarded_at is null
+         and not exists (select 1 from task_log l where l.task_id=$1
+           and l.meta->>'action'='found_problem' and (l.meta->'attachment_ids') ? a.id::text)
+         order by a.created_at,a.id`,
         [id, actor.person.id],
       ),
       visits: await exec.query(
@@ -384,6 +376,7 @@ export async function listTasks(
   deps: RegistryDeps,
   actor: Actor,
   input: Row = {},
+  limit: number | null = 100,
 ): Promise<TaskRow[]> {
   // SQL-область до LIMIT, PDP повторно проверяет каждую возвращённую строку.
   const scope = [
@@ -395,12 +388,15 @@ export async function listTasks(
   ];
   const staff = actor.assignments.length > 0;
   const chairman = actor.assignments.some((a) => a.role === "chairman");
+  const managesTerritory = actor.assignments.some(a => a.role === "administrator" || a.role === "deputy");
   const rows = await deps.db.query<TaskRow>(
     `${TASK_SELECT} where t.is_test=$1 and ($2::uuid is null or t.request_id=$2)
     and (not $7::boolean or t.assignee_person_id=$5)
     and ($3::boolean or r.building_id=any($4::uuid[]) or (cardinality(w.building_ids)>0 and w.building_ids <@ $4::uuid[])
+      or ($8::boolean and r.id is not null and r.building_id is null and r.state <> 'draft'
+        and r.complaint_route is distinct from 'chairman' and r.complaint_subject_person_id is distinct from $5)
       or (t.assignee_person_id=$5 and $6::boolean))
-    order by t.created_at desc,t.id limit 100`,
+    order by t.created_at desc,t.id limit $9`,
     [
       actor.person.isTest,
       input.request_id ?? null,
@@ -409,6 +405,8 @@ export async function listTasks(
       actor.person.id,
       staff,
       input.mine === "1",
+      managesTerritory,
+      limit,
     ],
   );
   const visible = rows.filter((row) => can(actor, "task.read", taskResource(row)).allow);
@@ -426,7 +424,39 @@ export async function listTasks(
       }
     }
   }
-  return visible.map(row => ({ ...row, linked_request: references.get(row.request_id ?? "") ?? null }));
+  return visible.map(row => ({ ...publicTask(row), linked_request: references.get(row.request_id ?? "") ?? null }));
+}
+
+/** Мобильный список использует ту же PDP-область, что и «Мои задания». */
+export async function listWorkerTasks(deps: RegistryDeps, actor: Actor) {
+  const tasks = await listTasks(deps, actor, { mine: "1" }, null);
+  const ids = tasks.map(task => task.id);
+  if (!ids.length) return [];
+  const { log, reports } = await readTaskActivity(deps.db, ids, actor.person.id);
+  const places = await deps.db.query<{
+    id: string; building: string | null; kind: string | null; room: string | null; urgent: boolean;
+  }>(
+    `select t.id,coalesce(nullif(b.name,''),b.code) as building,p.kind,p.number as room,
+       coalesce(r.urgency in ('high','critical'), false) or t.overdue_at is not null as urgent
+     from task t left join request r on r.id=t.request_id
+     left join building_with_address b on b.id=r.building_id
+     left join premises p on p.id=r.premises_id and t.access_required
+     where t.id=any($1::uuid[]) and t.assignee_person_id=$2 and t.is_test=$3`,
+    [ids, actor.person.id, actor.person.isTest],
+  );
+  const placesByTask = new Map(places.map(place => [place.id, place]));
+  return tasks.flatMap(task => {
+    const place = placesByTask.get(task.id);
+    if (!place) return [];
+    return [{
+      ...task,
+      work_place: formatPremisesAddress(place.building, place.kind, place.room, actor.profile.language),
+      urgent: place.urgent,
+      log: log.filter(item => item.task_id === task.id),
+      reports: reports.filter(item => item.task_id === task.id).map(({ version, performed_at, created_at }) =>
+        ({ version, performed_at, created_at })),
+    }];
+  });
 }
 
 async function startConditions(exec: DbExecutor, row: TaskRow) {
@@ -499,7 +529,7 @@ export async function transitionTask(
         );
         const updated = { ...row, version: row.version + 1 };
         await taskLog(deps, exec, actor, updated, action, row.state, reason);
-        return updated;
+        return publicTask(updated);
       }
       if (row.common_work_id && action === "return") {
         const pending = await exec.query(
@@ -532,8 +562,9 @@ export async function transitionTask(
         if (!report) invalid("Отчёт отсутствует");
         checkVersion(Number(report.version), input.report_version);
         if (action === "approve") {
-          if (!canAcceptTaskReport(actor,row,report.created_by)) throw new ApiError("FORBIDDEN", "Собственную работу должен принять другой администратор");
-          const documentVersions = await documentObligationSnapshot(exec, null, [id], row.document_required ? [id] : []);
+          if (!canAcceptTaskReport(actor, row, report.created_by)) {
+            throw new ApiError("FORBIDDEN", "Обратитесь к председателю ОСИ или к уполномоченному сотруднику, который не выполнял задание и не отправлял отчёт");
+          }
           if (input.result_checked !== true) {
             invalid("Подтвердите проверку результата и чек-листа");
           }
@@ -553,7 +584,7 @@ export async function transitionTask(
             normalized,
           );
           reviewMeta = {
-            document_versions: documentVersions,
+            document_versions: [],
             report_id: report.id,
             report_version: report.version,
             evidence_decisions: normalized,
@@ -630,7 +661,6 @@ export async function transitionTask(
           row.template_version === template.version
         ) invalid("Эта версия уже применена");
         const definition = jsonValue<Row>(template.blueprint);
-        const documentRules = documentRulesInput(definition.document_requirements);
         await exec.query(
           "update task set title=$2,instruction=$3,required_evidence=$4::text::jsonb,template_id=$5,template_version=$6 where id=$1",
           [
@@ -642,8 +672,6 @@ export async function transitionTask(
             template.version,
           ],
         );
-        if (documentRules.some(r => r.kind === "act" && r.phase === "before_acceptance")) await exec.query("update task set document_required=true,is_required=true where id=$1", [id]);
-        await applyTaskDocumentRules(deps, exec, actor, id, documentRules, String(reason));
         reviewMeta = {
           previous_template_id: row.template_id ?? null,
           previous_template_version: row.template_version ?? null,
@@ -654,12 +682,10 @@ export async function transitionTask(
         };
       }
       if (["cancel", "replace_canceled"].includes(action)) {
-        if (input.stop_checked !== true) {
-          invalid(
-            "Подтвердите проверку остановки и влияния на зависимые работы",
-          );
-        }
         if (row.is_required && (input.replacement_task_id != null || action === "replace_canceled")) {
+          if (input.stop_checked !== true) {
+            invalid("Подтвердите проверку остановки и влияния на зависимые работы");
+          }
           const replacement = await requireTask(
             exec,
             actor,
@@ -721,13 +747,6 @@ export async function transitionTask(
         } else if (row.is_required) {
           // Отмена не погашает обязательный объём. Зависимости остаются на
           // отменённом задании до явной замены и не разрешают старт работ.
-          const dependents = await exec.query<{ started_at: string | null }>(
-            "select started_at from task where depends_on_task_id=$1",
-            [id],
-          );
-          if (dependents.some(t => !!t.started_at)) {
-            content(input.dependency_review, "разбор начатых зависимых работ");
-          }
           reviewMeta = { was_required: true, replacement_task_id: null, dependency_review: input.dependency_review ?? null };
         } else if (
           (await exec.query(
@@ -770,7 +789,7 @@ export async function transitionTask(
       if (row.common_work_id) {
         await syncCommonWork(deps, exec, actor, row.common_work_id);
       }
-      return updated!;
+      return publicTask(updated!);
     }, async () => {
       await requireTask(exec, actor, id, permission);
     })

@@ -14,6 +14,9 @@ import { reportInstantUs } from "./calendar.ts";
 import { requestCycles,type RequestReportEvent } from "./history.ts";
 import { calendarMinutes,workingMinutes,cycleDurations } from "./durations.ts";
 import type { RuleParams } from "../registry/time.ts";
+import { isGateStaffRole } from "../access-applications/gate-access.ts";
+import { APPLICATION_REPORT_STATES } from "../access-applications/settings-catalog.ts";
+import { queryApplicationReport } from "./applications.ts";
 import { reportManager,reportScope,requestReportAccess,queryRequestReport,queryTaskReport,queryIncidentReport,type ReportKind,type ReportScope } from "./queries.ts";
 const before=(value:unknown,at:string):value is string=>typeof value==="string"&&reportInstantUs(value)<reportInstantUs(at);
 const text=(v:unknown)=>typeof v==="string"?v:null;
@@ -30,16 +33,21 @@ export function reportInput(input:Row){
 function sourceBound(rows:Row[]){if(rows.length>10000)invalid("В отчёте больше 10000 объектов. Выберите отдельные дома");return rows;}
 export async function operationalReport(deps:RegistryDeps,actor:Actor,kind:ReportKind,input:Row,options:ReportReadOptions={}){
  const filters=reportInput(input);
- if(filters.state!==null&&kind!=="payments"&&!(kind==="requests"?STATES:kind==="tasks"?TASK_STATES:INCIDENT_STATES).some(s=>s===filters.state))invalid("Неизвестное состояние отчёта");
+ if(filters.state!==null&&kind!=="payments"&&!(kind==="requests"?STATES:kind==="tasks"?TASK_STATES:kind==="applications"?APPLICATION_REPORT_STATES:INCIDENT_STATES).some(s=>s===filters.state))invalid("Неизвестное состояние отчёта");
  if(!can(actor,`report.${kind}`).allow)throw new ApiError("FORBIDDEN");
  if(options.allRows&&!can(actor,"report.export").allow)throw new ApiError("FORBIDDEN");
  return deps.db.transaction(async exec=>{
   await lockAudience(exec);const scope=await reportScope(exec,actor,kind,input);
   const [clock]=await exec.query<{at:string}>("select clock_timestamp()::text as at");if(!clock)throw new Error("Серверное время недоступно");
   const asOf=options.asOf??clock.at;if(reportInstantUs(asOf)>reportInstantUs(clock.at))invalid("Граница отчёта ещё не наступила");
-  const filterOptions={buildings:scope.buildings,assignees:kind!=="payments"?(!reportManager(actor)?[{id:actor.person.id,name:actor.person.fullName}]:(await listTaskAssignees(exec,scope.is_test,scope.building_ids)).map(p=>({id:p.id,name:p.full_name}))):[]};
+  const filterOptions={buildings:scope.buildings,assignees:kind!=="payments"?(!reportManager(actor)?[{id:actor.person.id,name:actor.person.fullName}]:(await listTaskAssignees(exec,scope.is_test,scope.building_ids))
+   .filter(p=>kind!=="applications"||p.roles.some(role=>isGateStaffRole(role))).map(p=>({id:p.id,name:p.full_name}))):[]};
   const base={kind,as_of:asOf,period:filters.period,scope,filter_options:filterOptions,is_test:actor.person.isTest};
   if(kind==="payments")return {...base,available:false,reason:"VS6_SOURCE_UNAVAILABLE"};
+  if(kind==="applications"){
+   const items=sourceBound(await queryApplicationReport(exec,actor,scope,filters.period,asOf,filters.state));
+   return {...base,available:true,flows:{received:items.length},...page(items,filters,options)};
+  }
   if(kind==="requests"){
    const [meta]=await exec.query<{starts_at:string}>("select starts_at::text from report_history_meta where singleton");if(!meta)throw new Error("История отчётности не инициализирована");
    const source=sourceBound(await queryRequestReport(exec,actor,scope,filters.period.from,asOf)).filter(r=>requestReportAccess(actor,r));
@@ -64,6 +72,7 @@ export async function operationalReport(deps:RegistryDeps,actor:Actor,kind:Repor
      canceled_at:events.filter(e=>e.to_state==="canceled").at(-1)?.at??null,rejected_at:events.filter(e=>e.to_state==="rejected").at(-1)?.at??null});
     const end=closed??asOf;
     items.push({id:r.id,number:r.number,kind:r.kind,category_id:r.category_id,category:r.category??null,state,building_id:r.building_id,registered_at:registered,closed_at:closed,close_method:method,
+     assignee_name:text(r.assignee_name),
      calendar_minutes:calendarMinutes(registered,end),first_response_calendar_minutes:calendarMinutes(registered,response),first_response_working_minutes:work,
      cycles:cycleDurations(history.cycles,asOf),history_complete:history.complete,unassigned:r.unassigned===null?null:r.unassigned===true,unread:r.unread===true,report_pending:r.report_pending===null?null:r.report_pending===true,
      working_by_timer:timers.flatMap((t,i)=>{if(t.state!=="pending")return [];const next=timers.slice(i+1).find(n=>n.timer_id===t.timer_id),until=next&&before(next.at,end)?next.at:end;
@@ -76,7 +85,7 @@ export async function operationalReport(deps:RegistryDeps,actor:Actor,kind:Repor
   const rows=sourceBound(kind==="tasks"?await queryTaskReport(exec,actor,scope,asOf,filters.period.from,filters.period.to):await queryIncidentReport(exec,actor,scope,asOf));
   const items=rows.filter(r=>kind==="tasks"?(can(actor,"task.manage",{taskAccess:{buildingIds:r.building_ids as string[],assigneeId:text(r.assignee_person_id),isTest:r.is_test===true}}).allow||(r.assignee_person_id===actor.person.id&&r.observed_assignee_person_id===actor.person.id&&can(actor,"task.read",{taskAccess:{buildingIds:r.building_ids as string[],assigneeId:text(r.assignee_person_id),isTest:r.is_test===true}}).allow)):can(actor,"incident.read",{incidentAccess:{buildingIds:r.building_ids as string[],responsibleId:String(r.responsible_person_id),published:false,member:false,isTest:r.is_test===true}}).allow)
    .filter(r=>filters.state===null||r.observed_state===filters.state).map(r=>kind==="tasks"?taskItem(r,scope,asOf):incidentItem(r,asOf));
-  if(scope.own_only){const ids=[...new Set(items.flatMap(r=>(r.building_ids as string[])??[]))];filterOptions.buildings=ids.length?await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building where id=any($1::uuid[]) order by code",[ids]):[];}
+  if(scope.own_only){const ids=[...new Set(items.flatMap(r=>(r.building_ids as string[])??[]))];filterOptions.buildings=ids.length?await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building_with_address where id=any($1::uuid[]) order by code",[ids]):[];}
   const inPeriod=(v:unknown)=>typeof v==="string"&&reportInstantUs(v)>=reportInstantUs(filters.period.from)&&reportInstantUs(v)<reportInstantUs(filters.period.to)&&before(v,asOf);
   const open=items.filter(r=>r.state!==null&&!(kind==="tasks"?["accepted_admin","canceled"]:["completed","not_confirmed"]).includes(String(r.state)));
   const loading=new Map<string,{person_id:string;name:string|null;open:number;accepted:number}>();

@@ -1,4 +1,4 @@
-import { Alert, List, Space, Spin, Typography } from "../display-ui";
+import { Alert, List, LoadingPlaceholder, Typography } from "../display-ui";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { useEffect,useRef,useState } from "react";
 
@@ -17,7 +17,7 @@ export function PollResults({poll}:{poll:PollView}){
   usePageRefresh(load, () => !busy);
   useEffect(()=>{void load();return()=>{generation.current++;};},[poll.id]);
   return <DetailSection title="Сводные результаты">
-    <Space wrap>{busy&&!result&&<Spin aria-label="Загрузка результатов"/>}</Space>
+    {busy&&!result&&<LoadingPlaceholder label="Загрузка результатов"/>}
     {error&&<Alert role="alert" type="error" showIcon message={error}/>}
     {result&&<>
       <Typography.Paragraph strong>Ответили: {result.participants_count}</Typography.Paragraph>

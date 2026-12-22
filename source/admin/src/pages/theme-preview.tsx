@@ -1,12 +1,19 @@
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { useLayoutEffect, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
-import { Col, Layout, Menu, Popconfirm, Row, Segmented, Table } from "../interactive-ui";
+import { Col, Drawer, Layout, Popconfirm, Row, Segmented, Table } from "../interactive-ui";
 import { Input, Select, Switch } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 
-import { BrandLogo } from "../components/brand-logo";
+import { Menu as MenuIcon } from "lucide-react";
+import { AppearanceFields } from "../components/cabinet-appearance/appearance-fields";
+import { RequestKind, RequestUrgency } from "../components/cabinet-appearance/request-markers";
+import { CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
+import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
+import { useMobile } from "../lib/use-mobile";
+import { DEFAULT_CABINET_APPEARANCE, type CabinetAppearance } from "../../../core/src/domains/cabinet/appearance";
 import { PageLayout } from "../components/page-layout";
+import { PageSearch } from "../components/page-controls";
 import { ProcessOverview } from "../components/process-card";
 import { MenuLabel } from "../layouts/app-layout";
 import { QueueBlock } from "./queue-block";
@@ -23,10 +30,10 @@ const { Header, Sider, Content } = Layout;
 const MENU_ITEMS = [
   { key: "/", label: "Главная" },
   { key: "/requests", label: <MenuLabel label="Обращения" count={7} /> },
-  { key: "tasks", label: <MenuLabel label="Задания" count={3} />, children: [
-    { key: "/tasks", label: "Все задания" },
+  { key: "/tasks", label: <MenuLabel label="Задания" count={3} /> },
+  { key: "works", label: "Работы", children: [
     { key: "/common-works", label: "Общие работы" },
-    { key: "/job-templates", label: "Шаблоны заданий" },
+    { key: "/job-templates", label: "Шаблоны работ" },
   ] },
   { key: "/incidents", label: <MenuLabel label="Аварии" count={2} /> },
   { key: "/publications", label: "Публикации" },
@@ -45,6 +52,7 @@ const MENU_ITEMS = [
   ] },
   { key: "/audit", label: "Журнал действий" },
   { key: "settings", label: "Настройки", children: [
+    { key: "/settings/appearance", label: "Внешний вид" },
     { key: "/registry-import", label: "Импорт и экспорт" },
     { key: "/settings/requests", label: "Настройки обращений" },
   ] },
@@ -61,16 +69,18 @@ function StatusPill({ label }: { label: string }) {
 }
 
 const ROWS = [
-  { key: "1", number: 1042, topic: "Не работает домофон в подъезде 2", building: "Корпус 1", state: "В работе", due: "24.10, 18:00", owner: "Ахметова Д." },
-  { key: "2", number: 1041, topic: "Протекает кровля над паркингом", building: "Корпус 1", state: "На рассмотрении", due: "25.10, 12:00", owner: "Ержанов С." },
-  { key: "3", number: 1039, topic: "Перегорели лампы во дворе", building: "Корпус 2", state: "Новая", due: "—", owner: "— " },
-  { key: "4", number: 1036, topic: "Шум ремонтных работ ночью", building: "Корпус 2", state: "Ожидает жильца", due: "23.10, 10:00", owner: "Иманбаев А." },
-  { key: "5", number: 1031, topic: "Не открывается шлагбаум", building: "Корпус 1", state: "Закрыта", due: "21.10, 16:30", owner: "Садвакасова М." },
+  { key: "1", kind: "request", urgency: "normal", number: 1042, topic: "Не работает домофон в подъезде 2", building: "Корпус 1", state: "В работе", due: "24.10, 18:00", owner: "Ахметова Д." },
+  { key: "2", kind: "emergency", urgency: "critical", number: 1041, topic: "Протекает кровля над паркингом", building: "Корпус 1", state: "На рассмотрении", due: "25.10, 12:00", owner: "Ержанов С." },
+  { key: "3", kind: "question", urgency: "low", number: 1039, topic: "Перегорели лампы во дворе", building: "Корпус 2", state: "Новая", due: "—", owner: "— " },
+  { key: "4", kind: "complaint", urgency: "high", number: 1036, topic: "Шум ремонтных работ ночью", building: "Корпус 2", state: "Ожидает жильца", due: "23.10, 10:00", owner: "Иманбаев А." },
+  { key: "5", kind: "request", urgency: "normal", number: 1031, topic: "Не открывается шлагбаум", building: "Корпус 1", state: "Закрыта", due: "21.10, 16:30", owner: "Садвакасова М." },
 ];
 
 const COLUMNS = [
   { title: "№", dataIndex: "number", width: 72 },
   { title: "Тема", dataIndex: "topic" },
+  { title: "Вид", dataIndex: "kind", render: (value: string) => <RequestKind value={value} /> },
+  { title: "Срочность", dataIndex: "urgency", render: (value: string) => <RequestUrgency value={value} /> },
   { title: "Здание", dataIndex: "building", width: 120 },
   { title: "Статус", dataIndex: "state", width: 150, render: (label: string) => <StatusPill label={label} /> },
   { title: "Срок", dataIndex: "due", width: 120 },
@@ -106,11 +116,20 @@ const BOARD_ROWS = [
 export function ThemePreviewPage() {
   // Стартовый вариант можно задать параметром ?variant=neutral (для скриншотов);
   // в живой сессии вариант переключается сегментом на экране.
-  const [variant, setVariant] = useState<CabinetVariant>(() =>
-    new URLSearchParams(window.location.search).get("variant") === "neutral" ? "neutral" : "green");
-  // Респонсив-логика как в AppLayout: на узких экранах сайдбар скрывается.
-  const [narrow, setNarrow] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [appearance, setAppearance] = useState<CabinetAppearance>(() => ({
+    ...DEFAULT_CABINET_APPEARANCE,
+    theme: new URLSearchParams(window.location.search).get("variant") === "neutral" ? "neutral" : "green",
+  }));
+  const variant = appearance.theme;
+  const narrow = useMobile();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [active, setActive] = useState("/requests");
+  const editAppearance = active === "/settings/appearance";
+  const sidebar = <CabinetSidebar appearance={appearance} active={active} items={MENU_ITEMS}
+    onNavigate={key => {
+      if (key === "/requests" || key === "/settings/appearance") setActive(key);
+      setMenuOpen(false);
+    }} />;
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -128,7 +147,7 @@ export function ThemePreviewPage() {
         <Segmented
           aria-label="Вариант темы кабинета"
           value={variant}
-          onChange={setVariant}
+          onChange={theme => setAppearance(previous => ({ ...previous, theme }))}
           options={(Object.keys(VARIANT_LABELS) as CabinetVariant[]).map(key => ({
             label: VARIANT_LABELS[key], value: key,
           }))}
@@ -136,43 +155,38 @@ export function ThemePreviewPage() {
       </div>
       <div className="flex flex-1">
         <Layout>
-          <Sider theme="light" width={240} breakpoint="lg" collapsedWidth={0}
-            collapsed={collapsed} onCollapse={setCollapsed} onBreakpoint={setNarrow}
-            style={{ borderInlineEnd: "1px solid var(--sidebar-border)",
-              ...(narrow ? { position: "fixed", zIndex: 1000, height: "100dvh" } : null) }}>
-            <div style={{ padding: "16px 16px 12px" }}>
-              <BrandLogo size={24} caption="Кабинет ОСИ" />
-            </div>
-            <Menu
-              theme="light"
-              mode="inline"
-              defaultSelectedKeys={["/requests"]}
-              defaultOpenKeys={["tasks", "users", "registry", "settings"]}
-              items={MENU_ITEMS}
-              onClick={() => undefined}
-            />
-          </Sider>
+          {narrow ? <Drawer title="Меню кабинета" placement="left" width="min(320px, 100vw)"
+            open={menuOpen} rootClassName="cabinet-menu-drawer" styles={{ body: { padding: 0 } }}
+            onClose={() => setMenuOpen(false)}>{sidebar}</Drawer>
+            : <Sider theme="light" width={240} className="cabinet-sider">{sidebar}</Sider>}
           <Layout style={{ minWidth: 0 }}>
             <Header style={{
               background: "var(--card)", borderBottom: "1px solid var(--sidebar-border)",
               padding: "8px 24px", display: "flex", flexWrap: "wrap",
               justifyContent: "space-between", alignItems: "center", gap: 12,
             }}>
-              <Typography.Text strong style={{ fontSize: 15 }}>Обращения</Typography.Text>
+              <Space size={8}>
+                {narrow && <Button type="text" size="icon" aria-label="Открыть меню" icon={<MenuIcon />} onClick={() => setMenuOpen(true)} />}
+                <Typography.Text strong style={{ fontSize: 15 }}>Локальное превью кабинета</Typography.Text>
+              </Space>
               <Space size={12}>
                 <Typography.Text type="secondary">Айгуль Сапарова · председатель</Typography.Text>
                 <Button size="small">Выйти</Button>
               </Space>
             </Header>
             <Content style={{ width: "100%", padding: "24px 24px 48px" }}>
-              <PageLayout
+              <CabinetSectionContext.Provider value={active}>
+              {editAppearance ? <PageLayout title="Внешний вид">
+                <p className="text-muted-foreground mb-4">Выбор действует в этом превью.</p>
+                <AppearanceFields value={appearance} onChange={setAppearance} />
+              </PageLayout> : <PageLayout
                 title="Обращения"
                 actions={<Space wrap>
                   <Button type="primary">Новое обращение</Button>
                   <Button>Экспорт</Button>
                 </Space>}
                 filters={<Space wrap>
-                  <Input.Search aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" style={{ width: 280 }} />
+                  <PageSearch aria-label="Поиск обращений" placeholder="Номер, описание или инициатор" />
                   <Select aria-label="Фильтр по зданию"
                     defaultValue="all"
                     style={{ width: 180 }}
@@ -207,7 +221,7 @@ export function ThemePreviewPage() {
                   columns={COLUMNS}
                   dataSource={ROWS}
                   rowKey="key"
-                  pagination={{ pageSize: 5, showSizeChanger: false }}
+                  batchSize={5}
                   size="middle"
                 />
                 <Alert
@@ -309,7 +323,8 @@ export function ThemePreviewPage() {
                     </Typography.Text>
                   </Card>
                 </div>
-              </PageLayout>
+              </PageLayout>}
+              </CabinetSectionContext.Provider>
             </Content>
           </Layout>
         </Layout>

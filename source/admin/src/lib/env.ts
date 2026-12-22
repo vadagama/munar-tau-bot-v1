@@ -20,6 +20,8 @@ interface AppEnv {
 const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const rawKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 const rawAssistantWs = import.meta.env.VITE_ASSISTANT_WS_URL as string | undefined;
+export const isAndroidStaff = import.meta.env.VITE_NATIVE_SCHEME === "kz.munartau.staff" &&
+  !!import.meta.env.VITE_ANDROID_RETURN_URL;
 
 const supabaseUrl = rawUrl?.trim() ? rawUrl.trim().replace(/\/$/, "") : null;
 const supabaseKey = rawKey?.trim() ? rawKey.trim() : null;
@@ -32,10 +34,14 @@ const assistantWsUrl = (() => {
   return value.replace(/\/$/, "");
 })();
 
+// При локальной разработке проксируем REST через Vite. Облачный URL Auth
+// сохраняет ключ хранилища supabase-js и уже открытый сеанс браузера.
+const apiOrigin = import.meta.env.VITE_LOCAL_API_PROXY === "true" ? window.location.origin : supabaseUrl;
+
 export const appEnv: AppEnv = {
   supabaseUrl,
   supabaseKey,
-  apiUrl: supabaseUrl !== null ? `${supabaseUrl}/functions/v1/api` : null,
+  apiUrl: supabaseUrl !== null ? `${apiOrigin}/functions/v1/api` : null,
   functionRegion: (import.meta.env.VITE_SUPABASE_FUNCTION_REGION as string | undefined)?.trim() || null,
   assistantWsUrl,
   configured: supabaseUrl !== null && supabaseKey !== null,

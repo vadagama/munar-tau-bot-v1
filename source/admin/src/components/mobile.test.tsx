@@ -1,3 +1,4 @@
+import { mockTableScroll } from "../test/table-scroll";
 import { PageLayout } from "./page-layout";
 import { Button } from "./cabinet-button";
 import { CardDrawer } from "../pages/card-drawer";
@@ -29,11 +30,11 @@ it("на телефоне показывает данные записи и де
   expect(screen.queryByRole("button", {name:"Колонки"})).not.toBeInTheDocument();
 });
 
-it("мобильная сортировка применяется ко всему списку до пагинации", () => {
+it("мобильная сортировка применяется ко всему списку до вывода первой порции", () => {
   mobile();
 
   render(<ConfigurableTable storageKey="columns.mobile-sort" rowKey="id" columns={[{title:"Номер",dataIndex:"name"}]}
-    pagination={{pageSize:1}} dataSource={[{id:"a",name:"ЗД-10"},{id:"b",name:"ЗД-2"}]} />);
+    batchSize={1} dataSource={[{id:"a",name:"ЗД-10"},{id:"b",name:"ЗД-2"}]} />);
   fireEvent.click(screen.getByText("Фильтры и сортировка"));
   fireEvent.mouseDown(screen.getByRole("combobox",{name:"Сортировка списка"}));
   fireEvent.click(screen.getByText("Номер ↑"));
@@ -55,16 +56,20 @@ it("основное действие карточки доступно в ни�
   expect(screen.queryByRole("button",{name:"Развернуть карточку"})).not.toBeInTheDocument();
 });
 
-it("сортировка мобильного реестра возвращает первую управляемую страницу", () => {
+it("мобильный реестр догружает строки и применяет новый порядок ко всей выборке", () => {
   mobile();
 
-  const onPage = vi.fn();
+  const scroll = mockTableScroll();
   render(<ConfigurableTable storageKey="columns.mobile-controlled" rowKey="id" columns={[{title:"Номер",dataIndex:"name"}]}
-    pagination={{current:2,pageSize:1,onChange:onPage}} dataSource={[{id:"a",name:"ЗД-10"},{id:"b",name:"ЗД-2"}]} />);
+    batchSize={1} dataSource={[{id:"a",name:"ЗД-10"},{id:"b",name:"ЗД-2"}]} />);
+  scroll();
+  expect(screen.getByText("ЗД-10")).toBeVisible();
+  expect(screen.getByText("ЗД-2")).toBeVisible();
   fireEvent.click(screen.getByText("Фильтры и сортировка"));
   fireEvent.mouseDown(screen.getByRole("combobox",{name:"Сортировка списка"}));
   fireEvent.click(screen.getByText("Номер ↑"));
-  expect(onPage).toHaveBeenCalledWith(1,1);
+  expect(screen.getByText("ЗД-2")).toBeVisible();
+  expect(screen.queryByText("ЗД-10")).toBeNull();
 });
 
 it("две таблицы страницы используют один мобильный выбор сортировки", () => {

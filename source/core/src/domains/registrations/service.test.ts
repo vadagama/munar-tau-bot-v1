@@ -325,7 +325,9 @@ it("уведомление об уточнении подсказывает за
   });
   const i = h.writes.findIndex((q) => q.startsWith("insert into notification"));
   expect(i).toBeGreaterThanOrEqual(0);
-  expect(String(h.writeParams[i]?.[1])).toContain("/fix");
+  expect(JSON.parse(String(h.writeParams[i]?.[4]))).toMatchObject({
+    inline_keyboard: [[{ callback_data: "/fix" }]],
+  });
 });
 
 it("уведомление о согласовании без уточнения не содержит /fix", async () => {
@@ -384,6 +386,13 @@ it("анкета без помещения: подтверждение созд�
   expect(auditInputs).toHaveLength(1);
   expect(auditInputs[0]?.action).toBe("registration.approve");
   expect(auditInputs[0]?.scopeBuildings).toEqual([]);
+  const notices = h.writeParams.filter((_, index) => h.writes[index]?.startsWith("insert into outbox"));
+  expect(notices).toHaveLength(1);
+  expect(JSON.parse(String(notices[0]?.[0]))).toMatchObject({
+    personId: result.person_id,
+    template: "notices.registration.access_approved",
+    miniAppAddPremises: true,
+  });
 });
 
 it("анкета без помещения: привязка к карточке реестра не требует связи с помещением", async () => {
@@ -420,11 +429,13 @@ it("исправление через прежний API без expected_version
 
 it("исторический total_due_at не блокирует исправление approved", async () => {
   const h = submitHarness();
+  const draft: Row = { ...liteRegistration.draft as Row, terms_version: "original-v1", consent_at: "2026-10-19T10:00:00Z" };
   await reviseRegistration(h.deps, h.deps.db, null, {
-    ...liteRegistration, id: "r", state: "approved", version: 3,
+    ...liteRegistration, id: "r", state: "approved", version: 3, draft,
     total_due_at: "2026-10-01T00:00:00Z",
-  }, { ...liteRegistration.draft as Row, expected_version: 3 });
-  expect(h.writes.some(query => query.startsWith("update registration set confirmed_draft="))).toBe(true);
+  }, { full_name: "Уточнённое имя", phone_e164: draft.phone_e164, language: "ru", expected_version: 3 });
+  const i = h.writes.findIndex(query => query.startsWith("update registration set confirmed_draft="));
+  expect(JSON.parse(String(h.writeParams[i]?.[1]))).toEqual({ ...draft, full_name: "Уточнённое имя" });
   expect(h.writes.some(query => query.startsWith("update person"))).toBe(false);
 });
 
@@ -500,12 +511,16 @@ const STAGE_PARAMS = {
 };
 
 /** Харнесс подачи анкеты: таймеры, регламент и список сотрудников замкнуты. */
-function submitHarness(options: { reviewers?: string[]; existingRegistration?: boolean; existingProfile?: boolean; withdrawnRegistration?: Row } = {}) {
+function submitHarness(options: { reviewers?: string[]; existingRegistration?: boolean; existingProfile?: boolean; withdrawnRegistration?: Row; premises?: Row } = {}) {
   const writes: string[] = [];
   const writeParams: unknown[][] = [];
   const exec: DbExecutor = {
     query: <T>(query: string, params?: readonly unknown[]) => {
       if (query === "select public.audience_clock()") return Promise.resolve([] as T[]);
+      if (query.startsWith("select * from premises"))
+        return Promise.resolve((options.premises ? [options.premises] : []) as T[]);
+      if (query.startsWith("select id,is_test,status from person where id=$1 for update"))
+        return Promise.resolve([{ id: params?.[0], is_test: false, status: "active" }] as T[]);
       if (query.startsWith("select r.* from registration r where r.telegram_user_id="))
         return Promise.resolve((options.withdrawnRegistration ? [options.withdrawnRegistration] : []) as T[]);
       if (query.startsWith("update registration set draft=") && options.withdrawnRegistration) {
@@ -544,7 +559,7 @@ function submitHarness(options: { reviewers?: string[]; existingRegistration?: b
     close: () => Promise.resolve(),
   };
   const audit: AuditRepo = {
-    append: () => Promise.reject(new Error("не должен писать аудит успеха")),
+    append: options.premises ? auditAppendOk : () => Promise.reject(new Error("не должен писать аудит успеха")),
     list: () => Promise.reject(new Error("unused")),
   };
   return { deps: { db, audit }, writes, writeParams };
@@ -595,6 +610,19 @@ it("анкета-минимум создаётся без помещения н�
   expect(h.writeParams[i]![6]).toBe("administrator"); // review_stage
   expect(row.stage_due_at).toBe("2026-10-20T10:00:00.000Z");
   expect(h.writes.some((q) => q.startsWith("insert into outbox"))).toBe(true);
+});
+
+it("REG-01: заявка на привязку помещения подаётся без записи о принятии условий", async () => {
+  const h = submitHarness({ premises: {
+    id: "p", building_id: "building", kind: "apartment", number: "5", status: "active", is_test: false,
+  } });
+  const personal = { full_name: "Житель", phone_e164: "+77770000001", language: "ru" };
+  await submitRegistration(h.deps, { ...actor, assignments: [] }, {
+    ...personal, premises_id: "p", role: "owner",
+  }, "777");
+  const i = h.writes.findIndex(query => query.startsWith("insert into registration"));
+  expect(JSON.parse(String(h.writeParams[i]?.[1]))).toEqual(personal);
+  expect(h.writeParams[i]?.[2]).toBe("p");
 });
 
 it("подача от сотрудника без помещения отклоняется — анкеты сотрудников привязаны", async () => {

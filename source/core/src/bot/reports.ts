@@ -22,7 +22,7 @@ export async function reportStep(deps:RegistryDeps,telegram:string,input:string,
  if(command==="/mywork"){
   const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Almaty",year:"numeric",month:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value])),from=`${p.year}-${p.month}-01`,to=new Date(Date.UTC(Number(p.year),Number(p.month),1)).toISOString().slice(0,10);
   const report=await operationalReport(deps,actor,"tasks",{from,to,assignee_id:actor.person.id,offset,limit:10});
-  if(!("items" in report))throw new ApiError("FORBIDDEN");
+  if(!("snapshot" in report))throw new ApiError("FORBIDDEN");
   const username=deps.workerBotUsername??"munar_tau_worker_bot";if(!/^[A-Za-z0-9_]+$/.test(username))throw new ApiError("INTERNAL");
   const lines=report.items.map(r=>`<a href="https://t.me/${username}?start=wrk_${esc(r.id)}">${esc(r.number)}</a> · ${esc(String(r.title).slice(0,100))}`);
   if(report.has_more)navigation.push(button("next",`/mywork ${offset+10}`));

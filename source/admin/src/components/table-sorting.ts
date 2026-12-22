@@ -38,7 +38,7 @@ function valueOf<T>(column: ColumnType<T>, record: T): string | number | null {
 }
 
 export function withColumnSorting<T>(column: ColumnType<T>): ColumnType<T> {
-  if (column.sorter !== undefined) return column;
+  if (column.rowActions || column.sorter !== undefined) return column;
   const title = typeof column.title === "string" ? column.title.trim() : "";
   if (column.dataIndex === undefined && (!column.render || !title || /^Действия?$/.test(title))) return column;
   return { ...column, sorter: (a: T, b: T, order?: SortOrder) => {

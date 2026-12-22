@@ -68,8 +68,8 @@
   {
     "key": "registration.priglasit_zhiltsa_arendator_prozhivayuschiy_ili_drugoe",
     "source": "registration",
-    "ru": "пригласить жильца: арендатор, проживающий или другое",
-    "kk": "тұрғынды шақыру: жалға алушы, тұрғын немесе басқа"
+    "ru": "пригласить жильца: арендатор, проживающий или родственник",
+    "kk": "тұрғынды шақыру: жалға алушы, тұрғын немесе туыс"
   },
   {
     "key": "registration.ukazhite_nomer_iz_spiska",
@@ -86,8 +86,8 @@
   {
     "key": "registration.ukazhite_rol_arendator_prozhivayuschiy_ili_drugoe",
     "source": "registration",
-    "ru": "Укажите роль: арендатор, проживающий или другое",
-    "kk": "Рөлді көрсетіңіз: жалға алушы, тұрғын немесе басқа"
+    "ru": "Укажите роль: арендатор, проживающий или родственник",
+    "kk": "Рөлді көрсетіңіз: жалға алушы, тұрғын немесе туыс"
   },
   {
     "key": "registration.priglashenie",

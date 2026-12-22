@@ -1,4 +1,4 @@
-import { Alert, Spin, Typography } from "../display-ui";
+import { Alert, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -50,7 +50,7 @@ export function FinancialDutyEditor(props: { duty: Row | null; onCancel: () => v
   return <ActionPanel open title={props.duty ? "Передать финансовую обязанность" : "Новая финансовая обязанность"} form={form} busy={busy || loading} error={error} onCancel={props.onCancel}>
     <Typography.Paragraph>{props.duty ? "Передача меняет ответственных и сохраняет первоначальный срок и исходный регламент." : "Срок рассчитывается по действующему регламенту времени от конца отчётного периода. Условия фиксируются в обязанности."}</Typography.Paragraph>
     {!props.duty && <Typography.Link href="/time-rules" target="_blank" rel="noreferrer">Регламенты времени</Typography.Link>}
-    {loading && <Spin aria-label="Загрузка условий" />}
+    {loading && <LoadingPlaceholder label="Загрузка условий" />}
     {!loading && (!ready || conflict) && <Button onClick={() => void load()}>Сравнить актуальную версию</Button>}
     {!props.duty && ready && !rules.length && <Alert type="info" message="Нет действующих финансовых регламентов с правом управления" />}
     {rule && <FinancialRuleDetails rule={rule} />}

@@ -12,7 +12,7 @@ afterEach(() => {
 it("каталог готовых шаблонов ОСИ подставляет методичку в новый шаблон", async () => {
   vi.mocked(apiFetch).mockImplementation(async (path) => {
     if (path === "/v1/job-templates") return { items: [] };
-    if (path === "/v1/registry/buildings")
+    if (path === "/v1/registry/building-options")
       return { items: [{ id: "b1", name: "Дом 1" }] };
     throw new Error(`Unexpected ${path}`);
  });

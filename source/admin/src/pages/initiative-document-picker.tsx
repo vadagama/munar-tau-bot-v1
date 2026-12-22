@@ -1,4 +1,4 @@
-import { Alert, Space, Spin } from "../display-ui";
+import { Alert, Space, LoadingPlaceholder } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
 import { Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -13,7 +13,7 @@ export function InitiativeDocumentPicker({value,onChange,disabled}:{value?:strin
  async function choose(id:string){const g=++selection.current;setSelected(id);setVersions([]);onChange?.(undefined);setBusy(true);setError(null);try{const doc=await apiFetch<{versions:{id:string;version:number;state:string}[]}>(`/v1/documents/${id}`);if(g===selection.current)setVersions(doc.versions.filter(v=>v.state==="approved"));}catch(e){if(g===selection.current)setError(e instanceof Error?e.message:"Версии недоступны");}finally{if(g===selection.current)setBusy(false);}}
  return <Space direction="vertical" size="small">
   {error&&<Alert role="alert" type="error" message={error} action={<Button onClick={()=>void (selected?choose(selected):load())}>Повторить</Button>}/>}
-  {busy&&<Spin aria-label="Загрузка решений"/>}
+  {busy&&<LoadingPlaceholder label="Загрузка решений"/>}
   <Select aria-label="Документ решения" disabled={disabled||busy} placeholder="Выберите документ решения" value={selected} options={docs.filter(d=>d.kind==="decision_basis").map(d=>({value:d.id,label:d.title}))} onChange={id=>void choose(id)}/>
   {offset<total&&<Button disabled={disabled||busy} onClick={()=>void load(offset)}>Ещё документы</Button>}
   <Select aria-label="Проверенная версия решения" disabled={disabled||busy} placeholder="Выберите проверенную версию" value={value} onChange={onChange}

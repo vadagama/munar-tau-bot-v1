@@ -1,7 +1,10 @@
+import { FolderOpen } from "lucide-react";
+import { mergeRowBatch, readRowWindow } from "../lib/row-window";
 import { Alert, List, Space, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { Tabs } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { usePageRefresh } from "../lib/use-page-refresh";
@@ -18,21 +21,21 @@ const moment = (value: unknown) => value ? new Intl.DateTimeFormat("ru-RU", { da
 export function FinancialPublication(props: { manager: boolean }) {
   const { identity } = useCabinetIdentity();
   const [rows, setRows] = useState<Row[]>([]), [rules, setRules] = useState<Row[]>([]), [card, setCard] = useState<Row | null>(null), [rule, setRule] = useState<Row | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [offset, setOffset] = useState(0), [hasMore, setHasMore] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [nextOffset, setNextOffset] = useState<number | null>(null);
   const generation = useRef(0), cardGeneration = useRef(0);
   const [editingRule, setEditingRule] = useState(false);
   const [dutyAction, setDutyAction] = useState<"create" | "reassign" | null>(null);
   const [placing, setPlacing] = useState(false), [notice, setNotice] = useState<string | null>(null);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Не удалось прочитать финансовые обязанности");
-  async function load() {
+  async function load(offset = 0, count = 1) {
     const g = ++generation.current; setBusy(true);
     try {
-      const [duties, settings] = await Promise.all([apiFetch<{ items: Row[]; has_more: boolean }>(offset ? `/v1/financial-obligations?offset=${offset}` : "/v1/financial-obligations"), apiFetch<{ items: Row[] }>("/v1/financial-rules")]);
-      if (g === generation.current) { setRows(duties.items ?? []); setHasMore(!!duties.has_more); setRules(settings.items ?? []); setError(null); }
+      const [duties, settings] = await Promise.all([readRowWindow(offset, count, offset => apiFetch<{ items: Row[]; has_more: boolean }>(offset ? `/v1/financial-obligations?offset=${offset}` : "/v1/financial-obligations"), page => page.items ?? [], (page, start) => page.has_more ? start + page.items.length : null, () => g === generation.current), apiFetch<{ items: Row[] }>("/v1/financial-rules")]);
+      if (g === generation.current) { setRows(previous => mergeRowBatch(offset ? previous : [], duties.rows)); setNextOffset(duties.next); setRules(settings.items ?? []); setError(null); }
     } catch (e) { if (g === generation.current) fail(e); } finally { if (g === generation.current) setBusy(false); }
   }
-  useEffect(() => { setCard(null); setRule(null); setEditingRule(false); setDutyAction(null); setPlacing(false); setNotice(null); void load(); return () => { generation.current++; cardGeneration.current++; }; }, [identity?.id, offset]);
-  usePageRefresh(load, () => !busy && !card && !rule && !editingRule && !dutyAction);
+  useEffect(() => { setRows([]); setNextOffset(null); setCard(null); setRule(null); setEditingRule(false); setDutyAction(null); setPlacing(false); setNotice(null); void load(); return () => { generation.current++; cardGeneration.current++; }; }, [identity?.id]);
+  usePageRefresh(() => load(0, rows.length), () => !busy && !card && !rule && !editingRule && !dutyAction);
   async function open(row: Row) {
     const g = ++cardGeneration.current; setBusy(true); setError(null);
     try { const next = await apiFetch<Row>(`/v1/financial-obligations/${row.id}`); if (g === cardGeneration.current) { setCard({ ...row, ...next }); setRule(null); } }
@@ -50,12 +53,12 @@ export function FinancialPublication(props: { manager: boolean }) {
     {error && <Alert type="error" showIcon message={error} />}
     {notice && <Alert type="success" showIcon message={notice} closable onClose={() => setNotice(null)} />}
     <Tabs items={[{ key: "duties", label: "Обязанности", children: <>
-      <ConfigurableTable storageKey="columns.financial-obligations" onMobileRowClick={busy ? undefined : row => void open(row)} settingsPlacement="inline" rowKey="id" dataSource={rows} loading={busy && !card} pagination={false} locale={{ emptyText: "Финансовых обязанностей нет" }} scroll={{ x: 700 }} columns={[
+      <ConfigurableTable storageKey="columns.financial-obligations" onMobileRowClick={busy ? undefined : row => void open(row)} settingsPlacement="inline" rowKey="id" dataSource={rows} onLoadMore={nextOffset !== null && !card && !rule && !editingRule && !dutyAction ? () => void load(nextOffset) : undefined} loadMoreFailed={!!error} loading={busy && !card} locale={{ emptyText: "Финансовых обязанностей нет" }} scroll={{ x: 700 }} columns={[
         { title: "Период", render: (_, row) => `${day(row.period_from)} — ${day(row.period_to)}` }, { title: "Первоначальный срок", dataIndex: "due_at", render: moment },
         { title: "Подготовитель", dataIndex: "prepared_name" }, { title: "Состояние", render: (_, row) => row.completed_at ? "Завершена" : "Не завершена" },
-        { title: "Действия", key: "actions", render: (_, row) => <Button disabled={busy} onClick={() => void open(row)}>Открыть обязанность</Button> },
+        { title: "Действия", key: "actions", rowActions: true, render: (_, row) => <RowActionButton label="Открыть обязанность" icon={FolderOpen} disabled={busy} onClick={() => void open(row)} /> },
       ]} />
-      <Space><Button disabled={!offset || busy} onClick={() => setOffset(n => Math.max(0, n - 200))}>Предыдущие обязанности</Button><Button disabled={!hasMore || busy} onClick={() => setOffset(n => n + 200)}>Следующие обязанности</Button></Space>
+
     </> }, { key: "rules", label: "Регламенты отчётов", children: <List dataSource={rules} locale={{ emptyText: "Финансовые регламенты не настроены" }} renderItem={row => <List.Item><Space wrap><Typography.Text>{String(row.name)} · версия {String(row.version)}</Typography.Text><Button onClick={() => openRule(row)}>Открыть регламент</Button></Space></List.Item>} /> }]} />
     <CardDrawer open={!!card || !!rule || editingRule || !!dutyAction} title={rule ? String(rule.name) : editingRule ? "Новый финансовый регламент" : "Финансовая обязанность"} closeDisabled={busy} onClose={() => { cardGeneration.current++; setCard(null); setRule(null); setEditingRule(false); setDutyAction(null); setPlacing(false); }}>
       {rule?.can_manage === true && !editingRule && <Button onClick={() => setEditingRule(true)}>Изменить финансовый регламент</Button>}

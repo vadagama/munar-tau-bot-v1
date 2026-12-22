@@ -1,12 +1,14 @@
+import { formatPremisesAddress } from "../../locales/registry.ts";
 import { recordReportResponse } from "../reports/history.ts";
-import { templateNotice } from "../../templates/notice.ts";
 import type { NoticeText } from "../../templates/notice.ts";
-import { fmtDate } from "../../bot/text.ts";
 import { startConfirmationTimers } from "./timers.ts";
 import { cancelParentTasks } from "../tasks/cancellation.ts";
-import { lockRequestWorks, requestResultSnapshot } from "../tasks/results.ts";
-import { requestStateLoc } from "../../locales/requests.ts";
+import { lockRequestWorks, requestResultSnapshot, selectResultReport } from "../tasks/results.ts";
+import { requestRegisteredNotice, requestStatusNotice } from "./notices.ts";
+import { canAskTaskClarification, requireTask } from "../tasks/access.ts";
+import { readTaskActivity } from "../tasks/activity.ts";
 import type { Actor } from "../../pdp/types.ts";
+import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -162,6 +164,7 @@ export async function inform(
   includeParticipants = false,
   required = true,
   excludePersonId?: string,
+  messageId?: string,
 ): Promise<void> {
   const people = new Set([row.author_person_id]);
   if (includeParticipants) {
@@ -174,7 +177,17 @@ export async function inform(
   // Актор не получает уведомление о собственном действии — после сбора
   // участников, чтобы исключённый участник не попал обратно.
   if (excludePersonId) people.delete(excludePersonId);
-  for (const id of people) await notifyPerson(exec, id, text, `${key}:${id}`, {type:required ? "request.required" : "request.status",requestId:row.id,audience:"resident",important:required,isTest:row.is_test});
+  for (const id of people) {
+    await notifyPerson(exec, id, text, `${key}:${id}`, {
+      type: required ? "request.required" : "request.status",
+      requestId: row.id,
+      messageId,
+      miniAppRequestAction: required && (row.state === "awaiting_confirmation" || row.state === "need_clarification"),
+      audience: "resident",
+      important: required,
+      isTest: row.is_test,
+    });
+  }
 }
 export async function informManagers(
   exec: DbExecutor,
@@ -182,17 +195,25 @@ export async function informManagers(
   text: NoticeText,
   key: string,
   excludePersonId?: string,
+  messageId?: string,
 ): Promise<void> {
   const people = await exec.query<{ person_id: string }>(
     `select distinct a.person_id from staff_assignment a join person n on n.id=a.person_id
  where a.status='active' and n.status='active' and n.is_test=$1 and a.person_id is distinct from $2::uuid
  and a.person_id is distinct from $4::uuid
  and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
- and (a.role='chairman' or ($3<>'chairman' and a.role in ('administrator','deputy')))`,
+ and (a.role in ('chairman','root_admin') or ($3<>'chairman' and a.role in ('administrator','deputy')))`,
     [row.is_test,row.complaint_subject_person_id,row.complaint_route ?? "administrator",excludePersonId ?? null],
   );
   for (const p of people) {
-    await notifyPerson(exec, p.person_id, text, `${key}:${p.person_id}`, {type:"request.staff",requestId:row.id,audience:"staff",isTest:row.is_test,bot:"worker"});
+    await notifyPerson(exec, p.person_id, text, `${key}:${p.person_id}`, {
+      type: "request.staff",
+      requestId: row.id,
+      messageId,
+      audience: "staff",
+      isTest: row.is_test,
+      bot: "worker",
+    });
   }
 }
 async function register(
@@ -336,7 +357,7 @@ export async function createRequest(
           id,
           authorId,
           actor.person.id,
-          content(input.text),
+          content(input.text, "описание"),
           kind,
           // Экстренная ситуация: срочность «Высокая» по умолчанию (25.10.2026);
           // явно переданная клиентом срочность сохраняется.
@@ -379,7 +400,7 @@ export async function createRequest(
       await inform(
         exec,
         next,
-        templateNotice("notices.requests_service_create_request_1", {next_number: next.number, detail_b: fmtDate(next.first_response_due_at)}),
+        requestRegisteredNotice(next),
         `${id}:created`,
         false,
         false,
@@ -391,15 +412,15 @@ export async function createRequest(
       await informManagers(
         exec,
         next,
-        templateNotice("notices.requests_service_create_request_101", {next_number: next.number}),
+        requestStatusNotice(next),
         `${id}:queue`,
       );
       return next;
     };
-    return input.as_draft === true
-      ? operation()
-      : idempotent(exec, actor, "requests", key, input, operation, (response) =>
-        requireRequest(exec, actor, String(response.id)));
+    const preparing = input.as_draft === true;
+    if (preparing && (input.source !== "web" || !key)) return operation();
+    return idempotent(exec, actor, preparing ? "requests.prepare" : "requests", key, input, operation, (response) =>
+      requireRequest(exec, actor, String(response.id)));
   });
 }
 export async function listRequests(
@@ -432,10 +453,11 @@ export async function listRequests(
  where r.is_test=$1 and
  (r.author_person_id=$2 or (not $14::boolean and r.state<>'draft' and (r.complaint_subject_person_id is distinct from $2::uuid) and ($3 or (r.complaint_route<>'chairman' and (r.building_id is null or r.building_id=any($4::uuid[]))))) or
  (r.state<>'draft' and exists(select 1 from request_participant p join connection c on c.person_id=p.person_id and c.premises_id=r.premises_id and c.status='active' where p.request_id=r.id and p.person_id=$2 and p.role='participant' and p.revoked_at is null)))
- and ($5::text is null or r.state=$5) and ($6::text is null or r.number ilike '%'||$6||'%' or r.description ilike '%'||$6||'%' or initiator.full_name ilike '%'||$6||'%' or exists(select 1 from message m where m.request_id=r.id and m.channel='resident' and m.restricted_at is null and m.text ilike '%'||$6||'%'))
+ and ($5::text is null or r.state=$5) and ($6::text is null or r.number ilike '%'||$6||'%' or r.description ilike '%'||$6||'%' or r.location_text ilike '%'||$6||'%' or initiator.full_name ilike '%'||$6||'%' or exists(select 1 from message m where m.request_id=r.id and m.channel='resident' and m.restricted_at is null and m.text ilike '%'||$6||'%'))
  and ($7::uuid is null or r.premises_id=$7) and ($8::timestamptz is null or r.created_at>=$8) and ($9::timestamptz is null or r.created_at<=$9)
  and ($11::uuid is null or r.building_id=$11)
  and ($12::text[] is null or r.state=any($12))
+ and ($15::text is null or r.kind=$15)
  order by case when r.state in ('need_clarification','awaiting_confirmation') then 0 else 1 end,r.created_at desc,r.id desc limit $13 offset $10`,
     [
       actor.person.isTest,
@@ -452,6 +474,7 @@ export async function listRequests(
       filter.states ?? null,
       filter.limit ?? 100,
       personalOnly,
+      filter.kind ?? null,
     ],
   );
   return Promise.all(rows.map((r) => publicRequest(deps.db, actor, r)));
@@ -485,16 +508,18 @@ export async function getRequest(
   return deps.db.transaction(async (exec) => {
     const row = await requireRequest(exec, actor, id);
     const [place] = await exec.query<
-      { label: string | null; active_author: boolean; is_apartment: boolean; author_name: string | null }
+      { building_name: string | null; premises_kind: string | null; premises_number: string | null; active_author: boolean; is_apartment: boolean; author_name: string | null }
     >(
       `select
       (select full_name from person where id=$3) author_name,
-      (select concat_ws(', ',b.name,case p.kind when 'apartment' then 'квартира' when 'commercial' then 'коммерческое помещение' when 'parking_slot' then 'парковочное место' when 'storage' then 'кладовка' end,p.number) from building b left join premises p on p.id=$2 where b.id=$1) label,
+      (select coalesce(nullif(name,''),code) from building_with_address where id=$1) building_name,
+      (select kind from premises where id=$2) premises_kind,
+      (select number from premises where id=$2) premises_number,
       case when $2::uuid is null then exists(select 1 from profile pr join person n on n.id=pr.person_id where pr.person_id=$3 and pr.archived_at is null and n.status='active') else exists(select 1 from connection where person_id=$3 and status='active' and premises_id=$2) end active_author,exists(select 1 from premises where id=$2 and kind='apartment') is_apartment`,
       [row.building_id, row.premises_id, row.author_person_id],
     );
     row.author_name = place?.author_name ?? null;
-    row.place_label = place?.label || row.location_text || "Общая территория";
+    row.place_label = formatPremisesAddress(place?.building_name, place?.premises_kind, place?.premises_number) || row.location_text || "Общая территория";
     row.can_act_as_author = row.author_person_id === actor.person.id &&
       !!place?.active_author;
     row.can_share = row.can_act_as_author && row.premises_id !== null &&
@@ -529,15 +554,31 @@ export async function getRequest(
       [id],
     );
     const logs = await exec.query(
-      `select id,from_state,to_state,actor_person_id,at,case when $2 then reason else null end as reason,case when $2 then meta else '{}'::jsonb end as meta from request_log where request_id=$1 order by at,id`,
+      `select l.id,l.from_state,l.to_state,l.actor_person_id,l.at,case when $2 then p.full_name else null end as actor_name,
+         case when $2 then l.reason else null end as reason,case when $2 then l.meta else '{}'::jsonb end as meta
+         from request_log l left join person p on p.id=l.actor_person_id where l.request_id=$1 order by l.at,l.id`,
       [id, manager],
     );
+    const tasks = manager ? await exec.query<{ id: string; is_test: boolean } & Row>(
+      `select t.id,t.number,t.title,t.instruction,t.template_id,t.state,t.due_at,t.created_at,t.is_test,
+         t.assignee_person_id,a.full_name as assignee_name,p.full_name as creator_name
+       from task t left join person a on a.id=t.assignee_person_id left join person p on p.id=t.created_by
+       where t.request_id=$1 order by t.created_at,t.id`, [id],
+    ) : [];
+    const activityIds = new Set(tasks.filter(task => row.building_id === null ? task.is_test === actor.person.isTest : can(actor, "task.manage", {
+      taskAccess: { buildingIds: row.building_id ? [row.building_id] : [], assigneeId: null, isTest: task.is_test },
+    }).allow).map(task => task.id));
+    const taskActivity = await readTaskActivity(exec, [...activityIds]);
+    const confirmationPayload = confirmation ? { ...jsonValue<Row>(confirmation.payload) } : null;
+    if (!manager && confirmationPayload) delete confirmationPayload.selected_task_report_id;
     return {
       ...await publicRequest(exec, actor, row),
       ...(manager ? {
-        tasks: await exec.query(
-          `select t.id,t.number,t.state,t.due_at,a.full_name as assignee_name from task t left join person a on a.id=t.assignee_person_id where t.request_id=$1 order by t.created_at,t.id`, [id],
-        ),
+        tasks: tasks.map(({ is_test: _isTest, ...task }) => activityIds.has(task.id) ? {
+          ...task,
+          log: taskActivity.log.filter(entry => entry.task_id === task.id),
+          reports: taskActivity.reports.filter(report => report.task_id === task.id),
+        } : task),
         delivery_failures: await exec.query(
         "select n.id,n.last_error,f.state as followup_state from notification n left join notification_followup f on f.notification_id=n.id where n.request_id=$1 and n.state='failed' and n.is_test=$2 order by n.created_at desc limit 50", [id,actor.person.isTest],
       ) } : {}),
@@ -545,7 +586,7 @@ export async function getRequest(
       attachments,
       participants,
       confirmation: confirmation
-        ? { ...confirmation, payload: jsonValue(confirmation.payload) }
+        ? { ...confirmation, payload: confirmationPayload }
         : null,
       rating: rating ?? null,
       log: logs.map((l) => ({ ...l, meta: jsonValue(l.meta) })),
@@ -575,7 +616,7 @@ export async function editRequest(
         "update request set description=$2,premises_id=$3,building_id=$4,location_text=$5,kind=$6,urgency=$7,version=version+1,updated_at=now() where id=$1 returning *",
         [
           id,
-          content(input.text),
+          content(input.text, "описание"),
           loc.premisesId,
           loc.buildingId,
           input.location_text ?? null,
@@ -618,7 +659,7 @@ export async function editRequest(
       assigned = input.assigned_admin_person_id ?? assigned;
       if (assigned) {
         const eligible = await exec.query(
-          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.person_id is distinct from $3::uuid and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and (a.role='chairman' or ($4<>'chairman' and a.role in ('administrator','deputy')))`,
+          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.person_id is distinct from $3::uuid and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and (a.role in ('chairman','root_admin') or ($4<>'chairman' and a.role in ('administrator','deputy')))`,
           [
             assigned,
             row.is_test,
@@ -706,6 +747,40 @@ export async function transitionRequest(
   return deps.db.transaction((exec) => transitionRequestInTransaction(deps, exec, actor, id, input, key));
 }
 
+export async function askTaskClarification(
+  deps: RegistryDeps,
+  actor: Actor,
+  taskId: string,
+  input: Row,
+  key: unknown,
+) {
+  return deps.db.transaction(exec => idempotent(
+    exec,
+    actor,
+    `task:${taskId}:clarification`,
+    key,
+    input,
+    async () => {
+      const initial = await requireTask(exec, actor, taskId, "task.execute");
+      if (!initial.request_id) throw new ApiError("INVALID_TRANSITION");
+      const [request] = await exec.query<RequestRow>("select * from request where id=$1 for update", [initial.request_id]);
+      const task = await requireTask(exec, actor, taskId, "task.execute", true);
+      if (!request || !await canAskTaskClarification(exec, actor, task, request)) {
+        throw new ApiError("FORBIDDEN", "Уточнение по этому заданию недоступно");
+      }
+      const question = content(input.question, "конкретный вопрос");
+      await transitionRequestInTransaction(deps, exec, actor, request.id, {
+        action: "ask_clarification",
+        expected_version: request.version,
+        reason: question,
+        payload: { question, source_task_id: task.id },
+      }, undefined, request);
+      return { requested: true };
+    },
+    () => requireTask(exec, actor, taskId, "task.execute"),
+  ));
+}
+
 /** Составные операции используют уже открытую транзакцию. */
 export async function transitionRequestInTransaction(
   deps: RegistryDeps,
@@ -714,6 +789,7 @@ export async function transitionRequestInTransaction(
   id: string,
   input: Row,
   key?: string,
+  authorizedTaskClarification?: RequestRow,
 ): Promise<Row> {
     const operation = async () => {
       const action = content(input.action, "действие");
@@ -734,7 +810,9 @@ export async function transitionRequestInTransaction(
       if (["submit_result", "confirm_result", "admin_close"].includes(action)) {
         await lockRequestWorks(exec, id);
       }
-      const row = await requireRequest(exec, actor, id, permission, true);
+      const row = action === "ask_clarification" && authorizedTaskClarification?.id === id
+        ? authorizedTaskClarification
+        : await requireRequest(exec, actor, id, permission, true);
       checkVersion(row.version, input.expected_version);
       let state = nextState(row.state, action);
       const p = input.payload && typeof input.payload === "object" &&
@@ -766,6 +844,7 @@ export async function transitionRequestInTransaction(
         !actor.assignments.some((a) => a.role === "chairman")
       ) throw new ApiError("FORBIDDEN");
       if (action === "submit") {
+        content(row.description, "описание");
         await validateLocation(exec, actor, row.author_person_id, row);
         const next = await register(exec, row);
         await log(deps, exec, actor, next, "submitted", row.state);
@@ -773,7 +852,7 @@ export async function transitionRequestInTransaction(
         await inform(
           exec,
           next,
-          templateNotice("notices.requests_service_transition_request_2", {next_number: next.number, detail_b: fmtDate(next.first_response_due_at)}),
+          requestRegisteredNotice(next),
           `${id}:created`,
           false,
           false,
@@ -784,7 +863,7 @@ export async function transitionRequestInTransaction(
         await informManagers(
           exec,
           next,
-          templateNotice("notices.requests_service_transition_request_102", {next_number: next.number}),
+          requestStatusNotice(next),
           `${id}:queue`,
         );
         return next;
@@ -794,21 +873,29 @@ export async function transitionRequestInTransaction(
       }
       const needsWork = row.kind === "request" ||
         row.work_execution_required === true;
-      const workSnapshot = ["submit_result", "confirm_result", "admin_close"].includes(action)
-        ? await requestResultSnapshot(exec, id, needsWork)
-        : { task_report_ids: [], task_results: [], document_versions: [] };
-      if (["confirm_result", "admin_close"].includes(action)) {
+      const checkingResult = ["confirm_result", "admin_close"].includes(action);
+      const submittingResult = action === "submit_result";
+      let savedPayload: Row | undefined;
+      if (checkingResult) {
         const [active] = await exec.query(
           "select payload from request_confirmation where request_id=$1 and version=$2 and superseded_at is null",
           [id, row.confirmation_version],
         );
-        const savedPayload = active ? jsonValue<Row>(active.payload) : undefined;
+        savedPayload = active ? jsonValue<Row>(active.payload) : undefined;
+      }
+      if (submittingResult) {
+        content((p.confirmation_payload as Row | undefined)?.summary, "итоговый ответ жителю");
+        await cancelParentTasks(deps, exec, actor, "request", id, "Отправлен итоговый ответ", "request_result_sent");
+      }
+      const workSnapshot = submittingResult || checkingResult
+        ? await requestResultSnapshot(exec, id, needsWork, submittingResult || savedPayload?.allow_canceled_local_tasks === true)
+        : { task_report_ids: [], task_results: [], document_versions: [] };
+      if (checkingResult) {
         const saved = savedPayload?.task_report_ids;
         if (
           !Array.isArray(saved) ||
           JSON.stringify([...saved].sort()) !==
-            JSON.stringify([...workSnapshot.task_report_ids].sort()) ||
-          canonical(savedPayload?.document_versions ?? []) !== canonical(workSnapshot.document_versions)
+            JSON.stringify([...workSnapshot.task_report_ids].sort())
         ) {
           throw new ApiError(
             "CONCURRENT_MODIFICATION",
@@ -817,9 +904,8 @@ export async function transitionRequestInTransaction(
         }
       }
       let confirmation = row.confirmation_version;
-      if (action === "submit_result") {
-        const payload = p.confirmation_payload as Row | undefined;
-        content(payload?.summary, "итоговый ответ жителю");
+      if (submittingResult) {
+        const payload = p.confirmation_payload as Row;
         if (
           (payload?.document_version_ids as unknown[] | undefined)?.length
         ) invalid("Состав комплекта документов формируется сервером");
@@ -831,6 +917,7 @@ export async function transitionRequestInTransaction(
                 [...(workSnapshot.task_report_ids as string[])].sort(),
               ))
         ) invalid("Состав отчётов не совпадает с принятым объёмом");
+        const selectedReportId = await selectResultReport(exec, actor, row, payload.selected_task_report_id);
         confirmation++;
         const wait = await ruleDeadline(exec, "request_admin_close_wait");
         await exec.query(
@@ -839,9 +926,11 @@ export async function transitionRequestInTransaction(
             id,
             confirmation,
             JSON.stringify({
-              summary: payload!.summary,
+              summary: payload.summary,
+              allow_canceled_local_tasks: true,
               document_version_ids: [],
               ...workSnapshot,
+              ...(selectedReportId ? { selected_task_report_id: selectedReportId } : {}),
             }),
             wait.due.toISOString(),
           ],
@@ -896,7 +985,7 @@ export async function transitionRequestInTransaction(
       if (action === "hold") {
         content(p.responsible_person_id, "ответственного");
         const eligible = await exec.query(
-          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.role in ('chairman','administrator','deputy') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
+          `select 1 from staff_assignment a join person n on n.id=a.person_id where a.person_id=$1 and n.is_test=$2 and n.status='active' and a.status='active' and a.role in ('root_admin','chairman','administrator','deputy') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
           [p.responsible_person_id, row.is_test],
         );
         if (
@@ -925,7 +1014,9 @@ export async function transitionRequestInTransaction(
       if (action === "reject" && row.work_started_at) {
         content(p.stop_resolution, "остановку начатых работ и обязательства");
       }
-      if (action === "reject") content(p.route, "дальнейший маршрут");
+      const rejectRoute = action === "reject" && p.route != null
+        ? content(p.route, "дальнейший маршрут")
+        : null;
       if (action === "uphold_appeal" && !row.appeal_by_chairman) {
         throw new ApiError("INVALID_TRANSITION", "Нет оспаривания автора");
       }
@@ -984,6 +1075,7 @@ export async function transitionRequestInTransaction(
           p.responsible_person_id ?? null,
         ],
       );
+      let statusMessage: { id: string; text: string } | undefined;
       if (
         [
           "ask_clarification",
@@ -1001,7 +1093,7 @@ export async function transitionRequestInTransaction(
           : action === "answer_clarification"
           ? content(p.answer ?? reason, "ответ")
           : action === "reject"
-          ? `${reason}\n${p.route}`
+          ? [reason, rejectRoute].filter(Boolean).join("\n")
           : String(p.plan);
         const previous = p.existing_message_id
           ? await exec.query(
@@ -1019,6 +1111,9 @@ export async function transitionRequestInTransaction(
             [messageId,id,actor.person.id,text,p.source??"web"],
           );
           if(action!=="answer_clarification")await recordReportResponse(exec,id,messageId);
+          if (["ask_clarification", "answer_clarification", "submit_result", "reject"].includes(action)) {
+            statusMessage = { id: messageId, text };
+          }
         }
         if (action !== "answer_clarification") {
           await exec.query(
@@ -1039,20 +1134,24 @@ export async function transitionRequestInTransaction(
         payload: p,
       });
       await event(exec, next!, "request.state_changed");
-      const st = requestStateLoc(state);
+      const notice = requestStatusNotice(next!, statusMessage);
       await inform(
         exec,
         next!,
-        templateNotice("notices.requests_service_transition_request_3", {row_number: row.number, st_ru: st.ru, st_kk: st.kk}),
+        notice,
         `${id}:state:${next!.version}`,
         true,
         ["ask_clarification","submit_result","reject","cancel_request","approve_cancel","reject_cancel"].includes(action),
+        undefined,
+        statusMessage?.id,
       );
       await informManagers(
         exec,
         next!,
-        templateNotice("notices.requests_service_transition_request_103", {row_number: row.number, st_ru: st.ru, st_kk: st.kk}),
+        notice,
         `${id}:managers:${next!.version}`,
+        undefined,
+        statusMessage?.id,
       );
       return publicRequest(exec, actor, next!);
     };

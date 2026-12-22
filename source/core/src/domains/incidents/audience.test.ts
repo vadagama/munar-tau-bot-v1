@@ -27,7 +27,7 @@ it("дубликаты зоны не превращаются в отдельн�
 it("помещения зоны проверяются по объекту и тестовому режиму", async () => {
   const absent: DbExecutor = {
     query: async <T>(sql: string) =>
-      sql.includes("from building") ? [{ id: B1 }] as T[] : [],
+      sql.includes("from building_with_address") ? [{ id: B1 }] as T[] : [],
   };
   await expect(
     validateScope(absent, actor, [{

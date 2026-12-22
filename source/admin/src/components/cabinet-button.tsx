@@ -1,11 +1,11 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useUiSettings } from "./ui-settings";
-import { Button as UiButton } from "@munar/ui";
+import { Button as UiButton, Skeleton } from "@munar/ui";
 
 interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
   type?: "primary" | "default" | "text" | "link" | "dashed";
   htmlType?: ButtonHTMLAttributes<HTMLButtonElement>["type"];
-  size?: "small" | "large";
+  size?: "small" | "large" | "icon";
   block?: boolean;
   danger?: boolean;
   loading?: boolean;
@@ -24,7 +24,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function CabinetButto
     type === "link" ? "link" : type === "text" ? "ghost" : "outline";
   const appearance = {
     variant,
-    size: size === "small" ? "sm" : size === "large" ? "lg" : "default",
+    size: size === "small" ? "sm" : size === "large" ? "lg" : size === "icon" ? "icon-sm" : "default",
     className: [block && "w-full", type === "dashed" && "border-dashed", className].filter(Boolean).join(" "),
   } as const;
   const label = children == null ? null : <span>{children}</span>;
@@ -33,6 +33,6 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function CabinetButto
       aria-label={props["aria-label"]} title={props.title} style={props.style}>{icon}{label}</a></UiButton>;
   }
   return <UiButton {...props} {...appearance} ref={ref} type={htmlType} disabled={inactive} aria-busy={loading || undefined}>
-    {loading ? <span className="cabinet-spinner" aria-hidden="true" /> : icon}{label}
+    {loading ? <Skeleton className="h-2 w-4 shrink-0 bg-border" /> : icon}{label}
   </UiButton>;
 });

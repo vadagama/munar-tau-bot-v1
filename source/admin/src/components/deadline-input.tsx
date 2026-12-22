@@ -1,7 +1,7 @@
 import { Space } from "../display-ui";
-import { DatePicker, Input } from "../forms-ui";
+import { CalendarInput, DatePicker } from "../forms-ui";
 import { Button } from "./cabinet-button";
-import type { DatePickerProps, InputProps } from "../forms-ui";
+import type { CalendarInputProps, DatePickerProps } from "../forms-ui";
 import dayjs, { type Dayjs } from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
@@ -47,10 +47,7 @@ function DeadlinePresets({ onSelect, disabled, timeZone }: {
   );
 }
 
-type DeadlineInputProps = Omit<InputProps, "type" | "value" | "onChange"> & {
-  value?: string;
-  onChange?: (value: string) => void;
-};
+type DeadlineInputProps = Omit<CalendarInputProps, "showTime">;
 
 /** Emits ordinary form changes so validation and dirty tracking also run for presets. */
 export function DeadlineInput({
@@ -58,12 +55,12 @@ export function DeadlineInput({
 }: DeadlineInputProps) {
   return (
     <div>
-      <Input
+      <CalendarInput
         {...props}
-        type="datetime-local"
+        showTime
         value={value ?? ""}
         disabled={disabled}
-        onChange={(event) => onChange?.(event.target.value)}
+        onChange={onChange}
       />
       <DeadlinePresets
         disabled={disabled}

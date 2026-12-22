@@ -120,7 +120,7 @@ function harness(
       }
       if (sql.startsWith("select * from premises where id=$1")) {
         return Promise.resolve([
-          { id: "p1", is_test: false, building_id: "b1" },
+          { id: "p1", is_test: false, building_id: "b1", status: "active" },
         ] as T[]);
       }
       if (
@@ -144,7 +144,7 @@ function harness(
       }
       // /bind: помещения собственника (роль owner в SQL отличает от /status).
       if (
-        sql.startsWith("select c.premises_id,p.kind,p.number,b.code from connection c") &&
+        sql.startsWith("select c.premises_id,p.kind,p.number,b.code,b.name from connection c") &&
         sql.includes("c.role='owner'")
       ) {
         return Promise.resolve((opts.bindPremises ?? []) as T[]);
@@ -227,7 +227,7 @@ function harness(
         return Promise.resolve([{ full_name: "Алия Омарова" }] as T[]);
       }
       if (
-        sql.startsWith("select n.full_name,p.kind,p.number,b.code from connection")
+        sql.startsWith("select n.full_name,p.kind,p.number,b.code,b.name from connection")
       ) {
         return Promise.resolve([
           {
@@ -239,7 +239,7 @@ function harness(
         ] as T[]);
       }
       // Активные связи персоны: список помещений в /status и guard /register.
-      if (sql.startsWith("select c.premises_id,p.kind,p.number,b.code from connection c")) {
+      if (sql.startsWith("select c.premises_id,p.kind,p.number,b.code,b.name from connection c")) {
         return Promise.resolve((opts.personConnections ?? []) as T[]);
       }
       // /objects: помещения пользователя; фильтр статуса связи берётся из SQL.
@@ -278,7 +278,7 @@ function harness(
       // Мастер регистрации: список зданий для шага выбора.
       if (sql.startsWith("select id,code"))
         return Promise.resolve((opts.buildings ?? [
-          { id: "b1", code: "Ж1" },
+          { id: "b1", code: "Ж1", name: "102/1" },
         ]) as T[]);
       // Шаг «номер помещения»: поиск по номеру или uuid из deep-link
       // (params[3] — ввод), а также список для подсказки. ids списка —
@@ -423,7 +423,7 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.status_options).toBeUndefined();
   });
 
-  it("полный проход: новые имя и телефон, сводка и шаг согласия", async () => {
+  it("полный проход: новые имя и телефон, сводка и шаг отправки", async () => {
     const h = harness({
       registrations: [
         {
@@ -442,12 +442,13 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.step).toBe("fix_phone");
     const phoneReply = await registrationStep(h.deps, "100", "8 777 123 45 67");
     expect(h.state.phone_e164).toBe("+77771234567");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(replyText(nameReply)).toContain("Телефон");
-    // Согласие — один язык и кнопка с текстовым эквивалентом «да».
+    // Подтверждение отправки — кнопка с текстовым эквивалентом «да».
     const phoneText = replyText(phoneReply);
     expect(phoneText).toContain("Олег Краснов");
-    expect(phoneText).toContain("Если согласны на обработку");
+    expect(phoneText).not.toContain("Если согласны на обработку");
+    expect(phoneReply).toMatchObject({ buttons: [[{ text: "Отправить на проверку" }, { data: "/cancel" }]] });
     expect(typeof phoneReply === "object" && phoneReply.buttons?.[0]?.[0]?.data).toBe("да");
   });
 
@@ -469,7 +470,7 @@ describe("бот: исправление анкеты (/fix)", () => {
     expect(h.state.step).toBe("fix_phone");
     expect(h.state.full_name).toBe("Oleg Krasnov");
     await registrationStep(h.deps, "100", ".");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(h.state.phone_e164).toBe("+77771234567");
   });
 
@@ -665,7 +666,8 @@ describe("бот: мои помещения (/objects)", () => {
     status,
     kind: "apartment",
     number: "4",
-    code: "107/1",
+    code: "24А1",
+    name: "100/7 к.0",
   });
 
   it("список показывает только подтверждённые помещения и кнопку «Добавить помещение»", async () => {
@@ -680,6 +682,8 @@ describe("бот: мои помещения (/objects)", () => {
     const reply = await registrationStep(h.deps, "100", "/objects");
     const text = replyText(reply);
     expect(text).toContain("Мои помещения:");
+    expect(text).toContain("100/7 корпус 0, квартира 4");
+    expect(text).not.toContain("24А1");
     // Прекращённая и неподтверждённая связи в список жителя не попадают.
     expect(text).not.toContain("Прекращено");
     expect(text).not.toContain("Не подтверждено");
@@ -770,8 +774,8 @@ describe("бот: /register при существующей анкете (guard)
     const text = replyText(await registrationStep(h.deps, "100", "/register"));
     expect(text).not.toContain("Помещения пока не прикреплены");
     expect(text).toContain("Прикрепленные помещения:");
-    expect(text).toContain("- Дом 107/1, Квартира 4");
-    expect(text).toContain("- Дом 107/1, Парковочное место 25");
+    expect(text).toContain("- 107/1, квартира 4");
+    expect(text).toContain("- 107/1, парковочное место 25");
     expect(text).toContain("Повторная регистрация не нужна");
   });
 
@@ -794,7 +798,7 @@ describe("бот: /register при существующей анкете (guard)
     const text = replyText(reply);
     expect(text).toContain("Вы уже зарегистрированы. Повторная регистрация не нужна.");
     expect(text).toContain("Oleg Krasnov");
-    expect(text).toContain("Дом Ж1, Квартира 12");
+    expect(text).toContain("Ж1, квартира 12");
     expect(h.state.step).toBeUndefined();
   });
 
@@ -894,7 +898,7 @@ describe("бот: анкета без помещения (/status, /fix)", () =>
     await registrationStep(h.deps, "100", "Новое имя");
     await registrationStep(h.deps, "100", "+77779876543");
     expect(h.state.registration_id).toBe(REG_ID);
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
     expect(h.state.full_name).toBe("Новое имя");
     expect(h.state.phone_e164).toBe("+77779876543");
     expect(h.queries.some((query) => query.startsWith("insert into registration"))).toBe(false);
@@ -958,10 +962,10 @@ describe("бот: анкета без помещения (/status, /fix)", () =>
     expect(h.state.step).toBe("fix_name");
     expect(h.state).not.toHaveProperty("premises_id");
     expect(h.state).not.toHaveProperty("role");
-    // Повторная подача: дом и роль не нужны — после телефона сразу согласие.
+    // Повторная подача: дом и роль не нужны — после телефона сразу подтверждение отправки.
     await registrationStep(h.deps, "100", ".");
     await registrationStep(h.deps, "100", ".");
-    expect(h.state.step).toBe("consent");
+    expect(h.state.step).toBe("confirm");
   });
 });
 
@@ -1065,7 +1069,7 @@ describe("бот: /status — актуальный статус и истори�
     });
     const text = replyText(await registrationStep(h.deps, "100", "/status"));
     expect(text).toContain("Прикрепленные помещения:");
-    expect(text).toContain("- Дом 107/1, Квартира 4");
+    expect(text).toContain("- 107/1, квартира 4");
     expect(text).not.toContain("Помещения пока не прикреплены");
   });
 });
@@ -1083,8 +1087,8 @@ describe("бот: /add — добавление помещения", () => {
     const reply = await registrationStep(h.deps, "100", "/add");
     const text = replyText(reply);
     expect(text).toContain("связанные с вами");
-    expect(text).toContain("Дом Ж1, Квартира 12 — Собственник");
-    expect(text).toContain("Дом П1, Парковочное место 3 — Собственник");
+    expect(text).toContain("Ж1, квартира 12 — Собственник");
+    expect(text).toContain("П1, парковочное место 3 — Собственник");
     expect(text).not.toContain("Ваше имя");
     expect(text).not.toContain("Телефон");
     expect(h.state.step).toBe("add_select");
@@ -1109,7 +1113,7 @@ describe("бот: /add — добавление помещения", () => {
     expect(replyText(consent)).toContain("Меншік иесі");
   });
 
-  it("выбор номера строки — сводка с помещением и шаг согласия", async () => {
+  it("выбор номера строки — сводка с помещением и шаг отправки", async () => {
     const h = harness({
       profile: true,
       addConnections: connections,
@@ -1121,7 +1125,9 @@ describe("бот: /add — добавление помещения", () => {
     expect(text).toContain("Проверьте");
     expect(text).toContain("Дом П1, Парковочное место 3");
     expect(text).toContain("Собственник");
-    expect(h.state.step).toBe("consent");
+    expect(text).not.toContain("Если согласны на обработку");
+    expect(reply).toMatchObject({ buttons: [[{ text: "Отправить на проверку" }, { data: "/cancel" }]] });
+    expect(h.state.step).toBe("confirm");
     expect(h.state.premises_id).toBe(P2);
     expect(h.state.kind).toBe("parking_slot");
     expect(h.state.role).toBe("owner");
@@ -1169,7 +1175,7 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     await registrationStep(h.deps, "100", "ru");
     expect(h.state.step).toBe("name");
     const reply = await registrationStep(h.deps, "100", input);
-    expect(replyText(reply)).toContain("Здесь можно сообщать о проблемах и получать уведомления ОСИ.");
+    expect(replyText(reply)).toContain("Здесь приходят оповещения и личные уведомления ОСИ.");
     expect(h.state).toEqual({});
   });
 
@@ -1177,7 +1183,7 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     const h = harness();
     const reply = await registrationStep(h.deps, "100", "/start");
     const text = replyText(reply);
-    expect(text).toContain("Здесь можно сообщать о проблемах и получать уведомления ОСИ.");
+    expect(text).toContain("Здесь приходят оповещения и личные уведомления ОСИ.");
     expect(text).not.toContain("/help");
     // Полная справка остаётся на /help: там раздел «Обращения».
     expect(text).not.toContain("Доступы собственника");
@@ -1205,6 +1211,23 @@ describe("бот: короткий /start и шаги анкеты (UX-фикс�
     expect(replyText(role)).not.toContain("Собственник");
     expect(typeof role === "object" && role.buttons?.flat().some(button => button.text.includes("Собственник"))).toBe(true);
   });
+
+  it.each([["100/7", "zero"], ["Дом 100/7 к.1", "one"], ["100/7 корпус 1", "one"]])(
+    "привязка помещения по адресу %s", async (input, id) => {
+      const h = harness({ profile: true, buildings: [
+        { id: "one", code: "23F", name: "100/7 к.1" },
+        { id: "zero", code: "24F1", name: "100/7 к.0" },
+        { id: "unknown", code: "2K", name: "2K" },
+      ] });
+      await registrationStep(h.deps, "100", "/add manual");
+      const hints = replyText(await registrationStep(h.deps, "100", "999"));
+      expect(hints).toContain(">100/7 корпус 0</a>");
+      expect(hints).toContain(">100/7 корпус 1</a>");
+      expect(hints).not.toMatch(/23F|24F1|2K/);
+      await registrationStep(h.deps, "100", input);
+      expect(h.state).toMatchObject({ step: "kind", building_id: id });
+    },
+  );
 
   it("номер дома текстом: неизвестный код показывает подсказку", async () => {
     const h = harness({ profile: true });
@@ -1369,13 +1392,13 @@ it("/add manual: при ошибке — номера помещений ссы�
   expect(h.state.step).toBe("role");
 });
 
-it.each(["/start", "/cancel", "Старт"])("%s: регистрация скрыта только при действующем профиле", async input => {
+it.each(["/start", "/cancel", "Старт"])("%s: приложение доступно с любым состоянием регистрации", async input => {
   for (const profile of [false, true]) {
     const h = harness({ profile });
     const reply = await registrationStep(h.deps, "100", input);
     expect(typeof reply).toBe("object");
     if (typeof reply === "string") throw new Error("Ожидалось меню");
-    expect(reply.buttons?.flat().some(button => button.data === "/register")).toBe(!profile);
+    expect(reply.buttons?.flat().map(button => button.webApp)).toEqual([true]);
   }
 });
 
@@ -1431,14 +1454,14 @@ describe("бот: приглашение и привязка жильца (ADR-0
     const premises = await registrationStep(h.deps, "100", "/bind 1");
     expect(replyText(premises)).toContain("Алия Омарова");
     expect(premises).toMatchObject({
-      buttons: [[{ text: "107/1/4", data: "/bind 1 1" }]],
+      buttons: [[{ text: "107/1, квартира 4", data: "/bind 1 1" }]],
     });
     const role = await registrationStep(h.deps, "100", "/bind 1 1");
     expect(role).toMatchObject({
       buttons: [
         [{ text: "Арендатор", data: "/bind 1 1 tenant" }],
         [{ text: "Проживающий", data: "/bind 1 1 resident" }],
-        [{ text: "Пользователь", data: "/bind 1 1 other" }],
+        [{ text: "Родственник", data: "/bind 1 1 other" }],
       ],
     });
     const done = await registrationStep(h.deps, "100", "/bind 1 1 tenant");
@@ -1498,6 +1521,15 @@ describe("бот: приглашение и привязка жильца (ADR-0
     expect(h.state).toEqual({});
   });
 
+  it("deep-link: уже поданная анкета открывает статус без повторного согласия", async () => {
+    const h = harness({
+      registrations: [{ id: REG_ID, state: "pending_review", premises_id: null, draft }],
+    });
+    const reply = await registrationStep(h.deps, "100", "/start invite_TOK");
+    expect(replyText(reply)).toContain("У вас уже есть анкета");
+    expect(h.state.step).toBeUndefined();
+  });
+
   it("deep-link: новый пользователь — мастер и анкета без помещения", async () => {
     const h = harness({
       inviteToken: {
@@ -1519,6 +1551,29 @@ describe("бот: приглашение и привязка жильца (ADR-0
     expect(replyText(done)).toContain("зарегистрированы в ОСИ");
     expect(h.audit.some((a) => a.action === "registration.invite.accept")).toBe(true);
     expect(h.state).toEqual({});
+  });
+
+  it.each([true, false])("ссылка сотрудника: регистрация и уведомление без привязки (есть профиль: %s)", async (profile) => {
+    const h = harness({
+      profile,
+      inviteToken: { id: "staff-invite", source: "cabinet", status: "active", created_by: "staff",
+        premises_id: null, expires_at: "2099-01-01T00:00:00Z" },
+      inviteCreator: { is_test: false },
+    });
+    let result = await registrationStep(h.deps, "100", "/start invite_TOK");
+    if (!profile) {
+      for (const reply of ["ru", "Новый Жилец", "+77771234567", "да"]) {
+        result = await registrationStep(h.deps, "100", reply);
+      }
+      const index = h.queries.findIndex(sql => sql.startsWith("insert into registration("));
+      expect(h.paramsList[index]).toContain("Приглашение сотрудника");
+    }
+    expect(replyText(result)).toBe("Приглашение принято. Вы зарегистрированы в ОСИ.");
+    const index = h.queries.findIndex(sql => sql.startsWith("insert into outbox("));
+    expect(JSON.parse(String(h.paramsList[index]?.[0]))).toMatchObject({
+      personId: "staff", bot: "worker", template: "notices.cabinet_invite_accepted",
+    });
+    expect(h.queries.some(sql => sql.startsWith("insert into connection("))).toBe(false);
   });
 
   it("deep-link: использованная ссылка — приглашение недействительно", async () => {

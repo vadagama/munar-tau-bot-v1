@@ -19,6 +19,31 @@ it("открытые параметры только читаются; агре�
   expect(screen.queryByText("Индивидуальные ответы")).not.toBeInTheDocument();
   expect(screen.queryByText("person_id")).not.toBeInTheDocument();
 });
+it("отправляет напоминание из карточки открытого опроса",async()=>{
+  const open={...poll,can_results:false};
+  vi.mocked(apiFetch).mockImplementation(async path=>path==="/v1/polls"
+    ?{items:[open],has_more:false}:path.endsWith("/reminders")?{queued:true}:open);
+  render(<PollsPage/>);fireEvent.click(await findButton(poll.question));
+  fireEvent.click(await findButton("Отправить"));
+  await waitFor(()=>expect(apiFetch).toHaveBeenCalledWith("/v1/polls/poll/reminders",{
+    method:"POST",idempotencyKey:expect.any(String),body:{expected_version:4},
+  }));
+});
+it("подтверждение открывает опрос без ввода причины",async()=>{
+  let current:PollView={...poll,state:"draft",can_results:false};
+  vi.mocked(apiFetch).mockImplementation(async(path,options)=>{
+    if(options?.method==="POST"){current={...current,state:"open",version:5};return current;}
+    return path==="/v1/polls"?{items:[current],has_more:false}:current;
+  });
+  render(<PollsPage/>);fireEvent.click(await findButton(poll.question));
+  fireEvent.click(await findButton("Открыть опрос"));
+  expect(screen.queryByLabelText("Причина открытия")).not.toBeInTheDocument();
+  fireEvent.click(getButton("Подтвердить открытие"));
+  await findButton("Отменить опрос");
+  expect(apiFetch).toHaveBeenCalledWith("/v1/polls/poll/transitions",expect.objectContaining({
+    method:"POST",body:{action:"open",expected_version:4,reason:"Открытие опроса"},
+  }));
+});
 it("отмена передаёт причину/версию и после перечитывания скрывает результаты",async()=>{
   let current={...poll};
   vi.mocked(apiFetch).mockImplementation(async(path,options)=>{
@@ -67,14 +92,14 @@ it("истечение срока определяется сервером и �
 it("завершение фонового списка не открывает прежнюю карточку поверх новой формы",async()=>{
   let finish!:(value:unknown)=>void,lists=0;
   vi.mocked(apiFetch).mockImplementation(async path=>{
-    if(path==="/v1/registry/buildings")return {items:[{id:"house",code:"1",name:"Дом 1"}]};
+    if(path==="/v1/registry/building-options")return {items:[{id:"house",code:"1",name:"Дом 1"}]};
     if(path==="/v1/polls"){if(++lists===2)return new Promise(resolve=>{finish=resolve;});return {items:[poll],has_more:false};}
     return path.endsWith("/results")?{participants_count:0,distribution:[],as_of:poll.closes_at,final:false}:poll;
  });
   render(<PollsPage/>);fireEvent.click(await findButton(poll.question));
   await findButton("Отменить опрос");
   fireEvent(window,new Event("cabinet:refresh-page"));
-  fireEvent.click(getButton("Закрыть карточку"));
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть карточку" }));
   fireEvent.click(getButton("Новый опрос"));
   await screen.findByRole("textbox",{name:"Вопрос"});
   await act(async()=>finish({items:[poll],has_more:false}));

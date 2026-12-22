@@ -1,4 +1,5 @@
 import { reportTemplates } from "./reports.ts";
+import { accessApplicationTemplates } from "./access-applications.ts";
 import { initiativeTemplates,initiativeDialogTemplates } from "./initiatives.ts";
 import { pollTemplates, pollDialogTemplates } from "./polls.ts";
 import { botUiTemplates } from "./bot-ui.ts";
@@ -55,6 +56,7 @@ const legacyCatalog: readonly TemplateDef[] = [
   },
 ];
 const messages = [
+  ...accessApplicationTemplates,
   ...reportTemplates,
   ...initiativeDialogTemplates,
   ...pollDialogTemplates,
@@ -72,7 +74,7 @@ export const TEMPLATE_CATALOG: readonly TemplateDef[] = [
   ...messages,
   ...legacyCatalog.filter((def) => !replacements.has(def.key)).map((def) => ({
     ...def,
-    deprecated: def.section !== "notices" || consumed.has(def.key),
+    deprecated: def.deprecated || def.section !== "notices" || consumed.has(def.key),
   })),
 ];
 const byKey = new Map(TEMPLATE_CATALOG.map((def) => [def.key, def]));

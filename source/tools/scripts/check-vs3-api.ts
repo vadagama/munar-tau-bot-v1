@@ -4,8 +4,6 @@ import { type ApiDeps, handleWithDeps } from "../../functions/api/index.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import { SqlEmulationRepo } from "../../core/src/domains/emulation/repo.ts";
-import { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { createTestJwtKeyPair } from "../../core/src/testing/sign-jwt.ts";
 import { buildJwtKeys } from "../../core/src/auth/jwt.ts";
 import { consumeRateLimit } from "../../core/src/domains/requests/rate-limit.ts";
@@ -67,8 +65,6 @@ try {
     db,
     admin: new SqlAdminRepo(),
     audit: new SqlAuditRepo(),
-    emulation: new SqlEmulationRepo(),
-    scenarios: new ScenarioRegistry(),
     jwtKeys: await buildJwtKeys(signer.jwksJson()),
     cabinetOrigin: undefined,
     rateLimit: (id) => consumeRateLimit(db, id),

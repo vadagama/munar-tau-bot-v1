@@ -9,6 +9,7 @@
 
 ## Руководства
 
+- [Локальный тестовый стенд](guides/local-stand.md) — копирование Frankfurt в OrbStack, три localhost-кабинета, закрытые S3-бакеты, Telegram и перенос изменений.
 - **Руководство сотрудника** доступно после входа в кабинет ОСИ через последний пункт меню «Руководство».
 - [Как работает ОСИ: процессы в схемах](guides/process-guide.md) — обзор процессов простыми словами и в схемах.
 - [Матрица прав](guides/access-matrix.md) — модель доступа: роль, область домов, связь с помещением, аудитория данных.
@@ -48,7 +49,11 @@
 - [ADR-026. Сеанс жителя в Telegram Mini App](decisions/026-resident-mini-app-session.md)
 - [ADR-027. Кабинет сотрудника и сеанс Telegram Mini App](decisions/027-worker-mini-app-session.md)
 - [ADR-028. Главная кабинета — серверные очереди и аналитика](decisions/028-home-dashboard.md)
-- [ADR-029. Переключатель облачного и локального режимов](decisions/029-cloud-local-mode-switch.md)
+- [ADR-029. Выдача ключа AI-провайдера только Worker](decisions/029-assistant-runtime-auth.md)
+- [ADR-030. Локальная копия Frankfurt для разработки](decisions/030-local-development-stand.md)
+- [ADR-031. Назначение председателя при свободной роли](decisions/031-chairman-appointment.md)
+- [ADR-032. Прикладная роль Root Admin](decisions/032-root-admin-system-role.md)
+- [ADR-033. Переключатель облачного и локального режимов](decisions/033-cloud-local-mode-switch.md)
 
 ## Спецификации
 
@@ -62,6 +67,7 @@
 
 ### Функции и модули
 
+- [SPEC-0019. Роль Root Admin и системные назначения](specs/SPEC-0019-root-admin/requirements.md) · [порядок подтверждения и применения](specs/SPEC-0019-root-admin/design.md)
 - [SPEC. Обращения сотрудников в Telegram-боте](specs/SPEC-0010-staff-bot-requests/requirements.md)
 - [SPEC. registration-lite](specs/SPEC-0008-registration-lite/requirements.md)
 - [SPEC. request-flow](specs/SPEC-0009-request-flow/requirements.md)

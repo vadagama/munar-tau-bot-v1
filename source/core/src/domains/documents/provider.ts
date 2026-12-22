@@ -22,7 +22,7 @@ export interface CheckedDocumentVersion {
 export async function checkedDocumentVersions(exec: DbExecutor, actor: Actor, ids: string[], buildingIds: string[]): Promise<CheckedDocumentVersion[]> {
   if (!ids.length || ids.length > 31 || new Set(ids).size !== ids.length) invalid("Выберите неповторяющиеся версии документов (до 31)");
   const documents = await exec.query<DocumentRow>(
-    "select d.* from document d where d.id in (select document_id from document_version where id=any($1::uuid[])) order by d.id for update", [ids]);
+    "select d.* from document d where d.deleted_at is null and d.id in (select document_id from document_version where id=any($1::uuid[])) order by d.id for update", [ids]);
   const resources = await documentResources(exec, actor, documents);
   if (documents.some((_, index) => !can(actor, "document.read", resources[index]).allow)) throw new ApiError("NOT_FOUND");
   const versions = await exec.query<CheckedDocumentVersion & { complete: boolean }>(
@@ -34,7 +34,7 @@ export async function checkedDocumentVersions(exec: DbExecutor, actor: Actor, id
      (a.status='complete' and a.owner_type='document' and a.owner_id=d.id and
        (v.signed_attachment_id is null or (signed.status='complete' and signed.owner_type='document' and signed.owner_id=d.id))) as complete
      from document_version v join document d on d.id=v.document_id join attachment a on a.id=v.attachment_id
-     left join attachment signed on signed.id=v.signed_attachment_id where v.id=any($1::uuid[]) order by v.id`, [ids]);
+     left join attachment signed on signed.id=v.signed_attachment_id where d.deleted_at is null and v.id=any($1::uuid[]) order by v.id`, [ids]);
   if (versions.length !== ids.length) invalid("Не найден полный комплект версий документов");
   return versions.map(({ complete, ...version }) => {
     version.building_ids = jsonValue<string[]>(version.building_ids);

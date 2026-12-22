@@ -58,6 +58,7 @@ function withRole(role: ActorAssignment["role"], scopeBuildingIds: string[] | un
 describe("реестр действий", () => {
   it("все действия VS-1–VS-8 зарегистрированы", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([
+      "access_application.configure", "access_application.use",
       "admin.assignment.create",
       "admin.assignment.list",
       "admin.assignment.update",
@@ -70,17 +71,10 @@ describe("реестр действий", () => {
       "assistant.use",
       "audit.read",
       "document.manage",
-      "document.obligations",
       "document.prepare",
       "document.read",
       "document.review",
       "document.use",
-      "emulation.person.create",
-      "emulation.person.list",
-      "emulation.person.role.revoke",
-      "emulation.session.end",
-      "emulation.session.start",
-      "emulation.simulate",
       "incident.link", "incident.manage", "incident.read", "incident.use",
       "initiative.attach", "initiative.comment", "initiative.create", "initiative.manage", "initiative.moderate", "initiative.read", "initiative.support", "initiative.use",
       "meta.dictionary",
@@ -100,11 +94,13 @@ describe("реестр действий", () => {
       "registry.rules.read",
       "registry.telegram.recovery",
       "registry.write",
-      "report.configure", "report.export", "report.incidents", "report.payments", "report.requests", "report.tasks",
+      "report.applications", "report.configure", "report.export", "report.incidents", "report.payments", "report.requests", "report.tasks",
       "request.author", "request.category.edit", "request.comment", "request.internal", "request.manage", "request.read", "request.use",
+      "settings.cabinet_appearance.edit",
+      "settings.cabinet_appearance.read",
       "settings.templates.edit",
       "settings.templates.read",
-      "staff.edit", "staff.read",
+      "staff.demo_tech_admin.grant", "staff.edit", "staff.read", "staff.system_roles", "staff_guide.read",
       "task.execute", "task.manage", "task.read", "task.use",
     ]);
   });
@@ -121,7 +117,6 @@ describe("AUTH-01: вход не выдаёт роль", () => {
   it("журнал и управление недоступны без назначения", () => {
     expect(can(nobody, "audit.read")).toMatchObject({ allow: false });
     expect(can(nobody, "admin.assignment.create")).toMatchObject({ allow: false });
-    expect(can(nobody, "emulation.person.create")).toMatchObject({ allow: false });
   });
 });
 
@@ -227,9 +222,7 @@ describe("техадмин и исполнитель", () => {
   const tech = actorFrom([withRole("tech_admin", undefined)]);
   const executor = actorFrom([withRole("executor", ["b1"])]);
 
-  it("техадмин управляет эмуляцией и видит журнал (технические события)", () => {
-    expect(can(tech, "emulation.person.create")).toEqual({ allow: true });
-    expect(can(tech, "emulation.session.start")).toEqual({ allow: true });
+  it("техадмин видит журнал (технические события)", () => {
     expect(can(tech, "audit.read")).toEqual({ allow: true });
   });
 
@@ -267,7 +260,6 @@ describe("эмуляция (HLD 10.8)", () => {
   });
 
   it("эмуляция не запускает эмуляцию и не управляет сеансами", () => {
-    expect(can(emulatedTech, "emulation.session.start")).toMatchObject({ allow: false });
     expect(can(emulatedTech, "admin.session.revoke", { profileId: "pr1" })).toMatchObject({ allow: false });
   });
 });

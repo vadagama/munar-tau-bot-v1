@@ -17,7 +17,7 @@ interface Capture {
   sql: string;
 }
 
-function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUpdate?: number } = {}) {
+function harness(opts: { profile?: boolean; language?: "kk"; failUsernameSync?: boolean; failedUpdate?: number } = {}) {
   const delivered = new Set<string>(opts.failedUpdate===undefined?[]:[`resident:${opts.failedUpdate}`]);
   let retried=false;
   const notifications: Capture[] = [];
@@ -38,7 +38,7 @@ function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUp
       if (sql.startsWith("select state from bot_dialog")) {
         return Promise.resolve([{ state: dialogState }] as T[]);
       }
-      if (sql.startsWith("select id,code,construction_phase from building")) return Promise.resolve([{id:"00000000-0000-4000-8000-000000000001",code:"102/1",construction_phase:1}] as T[]);
+      if (sql.startsWith("select id,code,construction_phase,")) return Promise.resolve([{id:"00000000-0000-4000-8000-000000000001",code:"102/1",construction_phase:1}] as T[]);
       if (sql.startsWith("insert into notification")) {
         notifications.push({ sql, params });
         return Promise.resolve([] as T[]);
@@ -52,6 +52,9 @@ function harness(opts: { profile?: boolean; failUsernameSync?: boolean; failedUp
         if (opts.failUsernameSync) return Promise.reject(new Error("sync down"));
         usernameSyncs.push({ sql, params });
         return Promise.resolve([] as T[]);
+      }
+      if (opts.language && sql.startsWith("select language from profile")) {
+        return Promise.resolve([{ language: opts.language }] as T[]);
       }
       if (opts.profile) {
         // Минимальная цепочка actorForTelegram: связь профиль→персона,
@@ -408,18 +411,48 @@ describe("processInbound: глубокие ссылки /start (срез C)", ()
     expect(text).not.toContain("бот сотрудников");
   });
 
-  it("payload другого бота не уводит из справки: req_ у сотрудника — workerHelp", async () => {
+  it("payload другого бота открывает приветствие сотрудника", async () => {
     const h = harness({ profile: true });
     expect(
       await processInbound(h.deps, textUpdate(22, `/start req_${uuid}`), "worker"),
     ).toBe(true);
     expect(replyOf(h)).toContain("бот сотрудников");
+    expect(replyOf(h)).not.toContain("/staffrequests");
   });
 
   it("/start без payload сохраняет прежнее поведение (меню/справка)", async () => {
     const h = harness();
     expect(await processInbound(h.deps, textUpdate(23, "/start"), "resident")).toBe(true);
     expect(replyOf(h)).toContain("ОСИ ЖК «Мунар Тау»");
+  });
+});
+
+
+describe("processInbound: приветствие сотрудника", () => {
+  it.each([
+    [undefined, "Сюда приходят служебные уведомления", "Открыть приложение"],
+    ["kk" as const, "қызметтік хабарламалар келеді", "Қолданбаны ашу"],
+  ])("показывает локализованный /start (%s) с одной кнопкой Mini App", async (language, welcome, label) => {
+    const h = harness({ language });
+    Object.assign(h.dialogState, { scenario: "tasks", step: "report" });
+
+    await processInbound(h.deps, textUpdate(30, "/start"), "worker");
+
+    expect(h.dialogSaves).toHaveLength(1);
+    expect(h.notifications).toHaveLength(1);
+    expect(replyOf(h)).toContain(welcome);
+    expect(replyOf(h)).not.toContain("/staffrequests");
+    const [, , , bot, markup] = h.notifications[0]!.params!;
+    expect(bot).toBe("worker");
+    expect(JSON.parse(String(markup))).toEqual({
+      inline_keyboard: [[{ text: label, web_app: { url: "https://osi-worker.pages.dev/" } }]],
+    });
+  });
+
+  it("отдельная команда /help по-прежнему показывает справку", async () => {
+    const h = harness();
+    await processInbound(h.deps, helpUpdate(31), "worker");
+    expect(replyOf(h)).toContain("/staffrequests");
   });
 });
 
@@ -446,16 +479,12 @@ it("диагностическая error-запись повторяется о�
  const h=harness({failedUpdate:700});expect(await processInbound(h.deps,helpUpdate(700))).toBe(true);expect(h.notifications).toHaveLength(1);expect(await processInbound(h.deps,helpUpdate(700))).toBe(false);expect(h.notifications).toHaveLength(1);
 });
 
-it.each(["/start", "/cancel"])("%s: транспорт сохраняет меню с учётом регистрации", async input => {
+it.each(["/start", "/cancel"])("%s: транспорт отправляет одну кнопку приложения для обоих профилей", async input => {
   for (const profile of [false, true]) {
     const h = harness({ profile });
     expect(await processInbound(h.deps, textUpdate(90, input), "resident")).toBe(true);
-    const markup = JSON.parse(String(h.notifications[0]!.params![4])) as {
-      inline_keyboard: { callback_data: string }[][];
-    };
-    const commands = markup.inline_keyboard.flat().map(button => button.callback_data);
-    expect(commands.includes("/register")).toBe(!profile);
-    expect(commands).toContain("/requests");
-    expect(commands).not.toContain("/plans");
+    expect(JSON.parse(String(h.notifications[0]!.params![4]))).toEqual({
+      inline_keyboard: [[{ text: "Открыть приложение", web_app: { url: "https://osi-resident.pages.dev" } }]],
+    });
   }
 });

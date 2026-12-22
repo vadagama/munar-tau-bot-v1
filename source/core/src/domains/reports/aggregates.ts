@@ -5,6 +5,7 @@
 // lockAudience не вызывается: аудитории-истории эти запросы не читают и данных
 // не меняют (как dashboardAnalytics). Контракты — компактные серии/таблицы.
 
+import { formatBuildingAddress } from "../../locales/registry.ts";
 import { CURRENT_OVERDUE } from "../requests/staff-queries.ts";
 import { invalid,type Row } from "../registry/validation.ts";
 import type { RegistryDeps } from "../registry/service.ts";
@@ -145,7 +146,7 @@ export async function overdueByBuilding(deps:RegistryDeps,actor:Actor,input:Row)
   select r.building_id,b.name as building_name,b.code as building_code,
    (r.state not in ('closed','canceled','rejected')) as open,
    (${overdueAt("$5::timestamptz")}) as overdue
-  from request r left join building b on b.id=r.building_id
+  from request r left join building_with_address b on b.id=r.building_id
   where r.is_test=$1 and r.state<>'draft'
    and r.complaint_subject_person_id is distinct from $2::uuid
    and ($3 or (r.complaint_route<>'chairman' and (r.building_id=any($4::uuid[]) or ($7 and r.building_id is null))))
@@ -159,6 +160,6 @@ export async function overdueByBuilding(deps:RegistryDeps,actor:Actor,input:Row)
   order by overdue desc,open desc,label asc nulls last,building_id asc nulls last limit ${OVERDUE_LIMIT+1}`,
  [scope.is_test,actor.person.id,chairman,scope.building_ids,asOf,scope.selected_building_ids,scope.include_addressless,dates?instant(dates.from):null,dates?instant(nextDay(dates.to)):null]);
  return {kind:"overdue_by_building",as_of:asOf,period:dates?{...dates,timezone:REPORT_ZONE}:null,
-  rows:source.slice(0,OVERDUE_LIMIT).map(r=>({building_id:text(r.building_id),label:text(r.label),open:number(r.open),overdue:number(r.overdue)})),
+  rows:source.slice(0,OVERDUE_LIMIT).map(r=>({building_id:text(r.building_id),label:r.label == null ? null : formatBuildingAddress(r.label),open:number(r.open),overdue:number(r.overdue)})),
   total:number(source[0]?.total_overdue),truncated:source.length>OVERDUE_LIMIT,is_test:actor.person.isTest};
 }

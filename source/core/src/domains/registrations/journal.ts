@@ -40,8 +40,8 @@ export async function registrationJournal(
     `select r.id,r.person_id,r.telegram_user_id,r.premises_id,r.role,r.source,r.state,
       r.version,r.superseded_by,r.created_at,r.updated_at,r.decided_at,r.decided_reason,r.withdrawn_at,
       r.draft->>'full_name' as full_name,r.draft->>'phone_e164' as phone_e164,
-      p.kind,p.number,b.code as building_code
-    from registration r left join premises p on p.id=r.premises_id left join building b on b.id=p.building_id
+      p.kind,p.number,b.code as building_code,b.name as building_name
+    from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
     where (r.person_id=$1 or r.telegram_user_id=$2::bigint) and r.is_test=$3
       and ($4::uuid[] is null or r.premises_id is null or p.building_id=any($4::uuid[]))
     order by r.created_at asc,r.id asc`,

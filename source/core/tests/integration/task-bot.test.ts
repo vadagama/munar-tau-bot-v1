@@ -4,7 +4,6 @@ import { setupTasks } from "./tasks-helpers.ts";
 import { createTask } from "../../src/domains/tasks/service.ts";
 import { taskStep } from "../../src/bot/tasks.ts";
 import { requestStep } from "../../src/bot/requests.ts";
-import { botScenarios } from "../../src/bot/scenarios.ts";
 import { SEED } from "./helpers.ts";
 describeWithDb("VS-4 бот исполнителя", (getDb) => {
   it("общий сценарий ведёт отчёт и не отправляет тестовые уведомления в Telegram", async () => {
@@ -29,7 +28,6 @@ describeWithDb("VS-4 бот исполнителя", (getDb) => {
         [t.id],
       ))[0]?.reason,
     ).toBe("Опасная течь");
-    expect(botScenarios(deps).listIds()).toContain("tasks");
     expect(await step(`/reporttask ${t.number}`)).toContain("объём");
     await step("Заменён кран");
     await step("2026-10-17 12:00");

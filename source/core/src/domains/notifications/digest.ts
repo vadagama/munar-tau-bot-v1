@@ -12,6 +12,7 @@ import { noticeAllowed, preference, recipientActor } from "./service.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { fmtDay } from "../../bot/text.ts";
+import { enqueuePublicationFiles } from "./publication-files.ts";
 export interface DigestItem {
   id: string;
   text: string;
@@ -21,6 +22,7 @@ export interface DigestItem {
   /** Бот, которым сводка доставляется по умолчанию (ADR-009). */
   bot?: string;
   event_ref?: import("./service.ts").NoticeOptions;
+  dedup_key?: string;
 }
 export async function digestText(
   exec: DbExecutor,
@@ -108,6 +110,13 @@ export async function sweepDigests(
             bot,
           ],
         );
+        for (const item of items) {
+          const ref = jsonValue<import("./service.ts").NoticeOptions>(item.event_ref ?? {});
+          if (!ref.publicationId || await preference(exec, actor.person.id, item.event_type) === "off") continue;
+          const deliveryRef = { ...ref, audience: "publication" as const, buildingIds: item.building_ids, isTest: item.is_test };
+          if (!await noticeAllowed(exec, actor, deliveryRef)) continue;
+          await enqueuePublicationFiles(exec, actor.profile.id, item.dedup_key ?? item.id, item.event_type, deliveryRef, 2);
+        }
         count++;
       }
       await exec.query(

@@ -142,7 +142,7 @@ it("анкета-минимум: без помещения в таблице и 
   expect(screen.queryByText("Помещение не указано")).toBeNull();
   fireEvent.click(screen.getByRole("radio", { name: "Таблица" }));
   expect(await screen.findByText("Пётр Петров")).toBeInTheDocument();
-  expect(screen.getAllByText("Подтвердить").length).toBeGreaterThanOrEqual(1);
+  expect(screen.getAllByRole("button", { name: "Подтвердить" }).length).toBeGreaterThanOrEqual(1);
 });
 
 it("анкета-минимум: подтверждение открывает доступ без упоминания привязки", async () => {
@@ -210,7 +210,7 @@ it("журнал: клик по имени заявителя открывает
   expect(await screen.findByText("История статусов")).toBeInTheDocument();
   // Обе анкеты видны: основная и привязка — привязка не отдельная регистрация в списке.
   expect(screen.getByText("Основная анкета")).toBeInTheDocument();
-  expect(screen.getByText(/Привязка · Д1, 4/)).toBeInTheDocument();
+  expect(screen.getByText(/Привязка · Д1, помещение 4/)).toBeInTheDocument();
   // История смен статусов: подача → подтверждение, с причиной и актором.
   expect(screen.getByText("Подача анкеты")).toBeInTheDocument();
   expect(screen.getAllByText("Подтверждена").length).toBe(2);

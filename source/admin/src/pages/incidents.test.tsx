@@ -15,7 +15,7 @@ import { findButton } from "../test/buttons";
 vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock(
   "../lib/identity",
-  () => ({ useCabinetIdentity: () => ({ roles: ["administrator"] }) }),
+  () => ({ useCabinetIdentity: () => ({ identity: { id: "dispatcher" }, roles: ["administrator"] }) }),
 );
 beforeEach(() => {
   localStorage.clear();
@@ -80,6 +80,44 @@ it("сбой списка виден пользователю; повтор не
       !options?.method || options.method === "GET"
     ),
   ).toBe(true);
+});
+it("на доске и в таблице инцидентов можно назначить и принять непринятый сигнал", async () => {
+  let signal = { id: "signal", description: "Запах дыма", responsible_person_id: null as string | null, version: 2, accepted_at: null as string | null };
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === "/v1/emergency-signals") return { items: [signal, { id: "accepted", description: "Принятый сигнал", accepted_at: "2026-12-07" }] };
+    if (path === "/v1/incidents/context") return { persons: [{ id: "dispatcher", full_name: "Дежурный" }] };
+    if (path === "/v1/emergency-signals/signal/assign") {
+      signal = { ...signal, responsible_person_id: "dispatcher", version: 3 };
+      return signal;
+    }
+    if (path === "/v1/emergency-signals/signal/accept") {
+      signal = { ...signal, accepted_at: "2026-12-07" };
+      return signal;
+    }
+    return { items: [] };
+  });
+  render(<MemoryRouter><IncidentsPage /></MemoryRouter>);
+  const queueName = "Непринятые срочные сигналы";
+  const queue = within(await screen.findByRole("region", { name: queueName }));
+  expect(screen.queryByRole("tab", { name: "Срочные сигналы" })).not.toBeInTheDocument();
+  expect(queue.getByText("Запах дыма")).toBeVisible();
+  expect(queue.queryByText("Принятый сигнал")).not.toBeInTheDocument();
+  expect(queue.queryByRole("button", { name: "Принять ответственность" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Доска" }));
+  fireEvent.click(queue.getByRole("button", { name: "Назначить ответственного" }));
+  fireEvent.mouseDown(await screen.findByLabelText("Новый ответственный"));
+  fireEvent.click(await screen.findByText("Дежурный"));
+  fireEvent.change(screen.getByLabelText("Причина"), { target: { value: "Дежурный на смене" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/emergency-signals/signal/assign", expect.objectContaining({
+    method: "POST", body: expect.objectContaining({ expected_version: 2, responsible_person_id: "dispatcher", reason: "Дежурный на смене" }),
+  })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(queue.getByRole("button", { name: "Принять ответственность" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: queueName })).not.toBeInTheDocument());
+  expect(apiFetch).toHaveBeenCalledWith("/v1/emergency-signals/signal/accept", expect.objectContaining({
+    method: "POST", body: { expected_version: 3 },
+  }));
 });
 it(
   "отключение с истекшим планом остаётся без подтверждения восстановления",

@@ -21,7 +21,7 @@ export async function serverClock(exec:DbExecutor) {
 export async function pollRow(exec:DbExecutor,id:string,lock=false):Promise<PollRow> {
   const [row]=await exec.query<PollRow>(`select p.*,(extract(epoch from p.closes_at)*1000000)::bigint as closes_us,
     coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'label',coalesce(b.name,'Здание '||b.code)) order by b.code)
-      from building b where b.id=any(p.building_ids)),'[]'::jsonb) as buildings from poll p where p.id=$1${lock?" for update":""}`,[id]);
+      from building_with_address b where b.id=any(p.building_ids)),'[]'::jsonb) as buildings from poll p where p.id=$1${lock?" for update":""}`,[id]);
   if(!row) throw new ApiError("NOT_FOUND");
   row.options=jsonValue<PollOption[]>(row.options);
   return row;

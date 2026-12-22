@@ -31,13 +31,21 @@ describe("VS-4 PDP задания", () => {
   });
 });
 
-it("ROL-02d: собственный отчёт нельзя принять даже после смены назначения",()=>{
- const row={state:"on_review",building_ids:[B1],is_test:true,assignee_person_id:"worker"} as TaskRow;
- const chairman=makeTestActor("chairman",[],{isTest:true,personId:"worker"});
- expect(canAcceptTaskReport(chairman,row,"worker")).toBe(false);
- expect(canAcceptTaskReport(chairman,{...row,assignee_person_id:"other"},"worker")).toBe(false);
- expect(canAcceptTaskReport(makeTestActor("administrator",[B1],{isTest:true,personId:"admin"}),row,"worker")).toBe(true);
- expect(canAcceptTaskReport(makeTestActor("executor",[B1],{isTest:true,personId:"other"}),row,"worker")).toBe(false);
+it.each([
+  ["chairman", true],
+  ["administrator", false],
+  ["deputy", false],
+  ["executor", false],
+] as const)("ROL-02d: %s, доступ к приёмке своей работы — %s", (role, allowed) => {
+  const row = { state: "on_review", building_ids: [B1], is_test: true, assignee_person_id: "worker" } as TaskRow;
+  const actor = makeTestActor(role, [B1], { isTest: true, personId: "worker" });
+  expect(canAcceptTaskReport(actor, row, "worker")).toBe(allowed);
+  expect(canAcceptTaskReport(actor, row, "other")).toBe(allowed);
+  expect(canAcceptTaskReport(actor, { ...row, assignee_person_id: "other" }, "worker")).toBe(allowed);
+  expect(canAcceptTaskReport(actor, { ...row, is_test: false }, "worker")).toBe(false);
+  expect(canAcceptTaskReport(actor, { ...row, state: "in_progress" }, "worker")).toBe(false);
+  expect(canAcceptTaskReport(actor, row, undefined)).toBe(false);
+  expect(canAcceptTaskReport(actor, { ...row, assignee_person_id: "other" }, "other")).toBe(role !== "executor");
 });
 
 it.each(STAFF_ROLES)("%s: любой назначенный сотрудник выполняет задание другого дома", (role) => {

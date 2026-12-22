@@ -28,35 +28,12 @@ describe("меню команд бота жителей", () => {
     }
   });
 
-  it("полное меню — 14 пунктов в порядке скриншота (25.10.2026)", () => {
-    expect(RESIDENT_MENU_UNREGISTERED.ru.map((item) => item.command)).toEqual([
-      "start",
-      "register",
-      "requests",
-      "newrequest",
-      "objects",
-      "add",
-      "invite",
-      "bind",
-      "accesses",
-      "status",
-      "fix",
-      "delete",
-      "notifications",
-      "help",
-    ]);
-  });
-
-  it("меню зарегистрированного — то же без /register (REG-01/02)", () => {
-    expect(RESIDENT_MENU_REGISTERED.ru.map((item) => item.command)).toEqual(
-      RESIDENT_MENU_UNREGISTERED.ru
-        .map((item) => item.command)
-        .filter((command) => command !== "register"),
-    );
-    expect(RESIDENT_MENU_REGISTERED.ru).toHaveLength(13);
-    expect(
-      RESIDENT_MENU_REGISTERED.ru.some((item) => item.command === "register"),
-    ).toBe(false);
+  it("в обеих локалях и при любом статусе регистрации видна только /start", () => {
+    for (const menu of [RESIDENT_MENU_REGISTERED, RESIDENT_MENU_UNREGISTERED]) {
+      for (const items of [menu.ru, menu.kk]) {
+        expect(items.map(item => item.command)).toEqual(["start"]);
+      }
+    }
   });
 });
 

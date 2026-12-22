@@ -7,6 +7,7 @@ import type { DbExecutor } from "../../db/client.ts";
 import type { AssignmentRow } from "../../pdp/actor.ts";
 import type { StaffRole } from "../../pdp/types.ts";
 import type { AccessSessionRecord } from "../../auth/session.ts";
+import { VERIFIED_TELEGRAM_IDENTITY } from "../../auth/telegram-identity.ts";
 import {
   type AccessSessionListItem,
   type AccessSessionListFilter,
@@ -181,16 +182,14 @@ export class SqlAdminRepo implements AdminRepo {
     return (await exec.query("select id from profile where person_id=$1 and archived_at is null", [personId])).length > 0;
   }
 
-  /** Только provider_id из закрытой auth.identities; metadata пользователя не используется. */
+  /** Числовой claim Telegram из закрытой auth.identities для первичной привязки. */
   public async linkProfileFromVerifiedIdentity(exec:DbExecutor,supabaseUserId:string):Promise<ProfileRecord|null> {
     const rows=await exec.query<ProfileRow>(`
-      with linked as (
-        update profile p set supabase_user_id=$1
-        from auth.identities i
-        where i.user_id=$1 and i.provider='custom:telegram'
-          and i.provider_id=p.telegram_user_id::text
+      with verified_identity as (${VERIFIED_TELEGRAM_IDENTITY}), linked as (
+        update profile p set supabase_user_id=i.user_id
+        from verified_identity i
+        where i.telegram_id=p.telegram_user_id
           and p.archived_at is null and p.supabase_user_id is null
-          and not exists(select 1 from auth.identities other where other.user_id=i.user_id and other.id<>i.id)
         returning p.*
       ), logged as (
         insert into audit_log(actor_person_id,actor_profile_id,action,entity_type,entity_id,after)
@@ -390,10 +389,22 @@ export class SqlAdminRepo implements AdminRepo {
     now: Date,
   ): Promise<AccessSessionRecord> {
     const inserted = await exec.query<SessionRow>(
-      `insert into access_session (id, profile_id, started_at, last_activity_at, last_activity_kind)
+      `with started as (insert into access_session (id, profile_id, started_at, last_activity_at, last_activity_kind)
        values ($1, $2, $3, $3, 'start')
        on conflict (id) do nothing
-       returning ${SESSION_COLUMNS}`,
+       returning ${SESSION_COLUMNS}), login_event as (
+         insert into audit_log(at, actor_person_id, actor_profile_id, action, entity_type, entity_id, scope_buildings, meta)
+         select s.started_at, p.person_id, p.id, 'auth.login', 'access_session', s.id,
+           coalesce(jsonb_agg(distinct scope.building_id) filter (where scope.building_id is not null), '[]'::jsonb),
+           '{"staff_at_event":true}'::jsonb
+         from started s join profile p on p.id=s.profile_id join person n on n.id=p.person_id
+         join staff_assignment sa on sa.person_id=n.id and sa.status='active'
+         left join staff_scope scope on scope.assignment_id=sa.id
+         where not n.is_test and not p.is_test and n.status='active'
+           and (sa.valid_from is null or sa.valid_from<=s.started_at)
+           and (sa.valid_until is null or sa.valid_until>s.started_at)
+         group by s.id,s.started_at,p.id,p.person_id
+       ) select * from started`,
       [sessionId, profileId, now.toISOString()],
     );
     const row = inserted[0];
@@ -410,7 +421,7 @@ export class SqlAdminRepo implements AdminRepo {
     now: Date,
   ): Promise<void> {
     await exec.query(
-      "update access_session set last_activity_at = $2, last_activity_kind = $3 where id = $1 and revoked_at is null",
+      "update access_session set last_activity_at = $2, last_activity_kind = $3 where id = $1 and revoked_at is null and last_activity_at < $2",
       [sessionId, now.toISOString(), kind],
     );
   }

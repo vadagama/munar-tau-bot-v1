@@ -1,7 +1,9 @@
+import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import { listStaffRequests } from "../../core/src/domains/requests/staff-queries.ts";
 import { staffTimeline, markStaffRead, type TimelineSection } from "../../core/src/domains/requests/staff-timeline.ts";
 import type { Route, RouteContext } from "./handlers.ts";
 import { requireRequest } from "../../core/src/domains/requests/access.ts";
+import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import {
   content,
@@ -16,6 +18,7 @@ import {
   addMessage,
   rateRequest,
   restrictMessage,
+  restoreMessage,
   shareRequest,
 } from "../../core/src/domains/requests/messages.ts";
 import {
@@ -58,14 +61,28 @@ function route(
 export const REQUEST_ROUTES: Route[] = [
   route("GET", "/v1/resident/requests", async (ctx) => {
     const cursor = ctx.url.searchParams.get("cursor");
-    const rows = await listRequests(deps(ctx), ctx.actor, { cursor }, true);
+    const query = ctx.url.searchParams;
+    const archive = query.get("archive");
+    const state = query.get("state");
+    if (state && !STATES.some(value => value === state)) throw new ApiError("VALIDATION_FAILED");
+    const sectionStates = archive === "true" ? CLOSED_STATES
+      : archive === "false" ? STATES.filter(value => !CLOSED_STATES.includes(value)) : undefined;
+    if (state && sectionStates && !sectionStates.includes(state)) return { body: { items: [], next_cursor: null } };
+    const states = state ? [state] : sectionStates;
+    const kind = query.get("kind");
+    if (kind && !["request", "question", "complaint", "emergency"].includes(kind)) throw new ApiError("VALIDATION_FAILED");
+    const search = query.get("search")?.trim().slice(0, 150) || null;
+    const rows = await listRequests(deps(ctx), { ...ctx.actor, assignments: [] }, { cursor, states, kind, search }, true);
     return { body: {
-      items: rows.map(({ id, number, description, state, created_at }) => ({
-        id, number, description, state, created_at,
+      items: rows.map(({ id, number, description, state, created_at, kind, location_text }) => ({
+        id, number, description, state, created_at, kind, location_text,
       })),
       next_cursor: rows.length === 100 ? btoa(String((cursor ? Number(atob(cursor)) : 0) + 100)) : null,
     } };
   }),
+  route("GET", "/v1/resident/requests/:id", async (ctx) => ({
+    body: await getRequest(deps(ctx), { ...ctx.actor, assignments: [] }, ctx.params.id!),
+  })),
   route("POST", "/v1/requests/staff/search", async ctx => ({body: await listStaffRequests(ctx.deps.db,ctx.actor,ctx.body)})),
   route("GET", "/v1/requests/:id/timeline/:section", async ctx => ({body: await staffTimeline(ctx.deps.db,ctx.actor,ctx.params.id!,ctx.params.section as TimelineSection,Number(ctx.url.searchParams.get("page")??0))})),
   route("POST", "/v1/requests/:id/read", async ctx => {
@@ -75,11 +92,11 @@ export const REQUEST_ROUTES: Route[] = [
   route("GET", "/v1/requests/context", async (ctx) => ({
     body: {
       premises: await ctx.deps.db.query(
-        `select p.id,p.number,p.kind,p.building_id,b.name building_name from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.is_test=$2 and p.status='active' order by b.name,p.number`,
+        `select p.id,p.number,p.kind,p.building_id,b.name building_name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active' and p.is_test=$2 and p.status='active' order by b.name,p.number`,
         [ctx.actor.person.id, ctx.actor.person.isTest],
-      ),
+      ).then(rows => sortAddressRows(rows, "building_name", "number")),
       staff: await ctx.deps.db.query(
-        `select distinct n.id,n.full_name from person n join staff_assignment a on a.person_id=n.id where n.is_test=$1 and n.status='active' and a.status='active' and (exists(select 1 from connection c where c.person_id=$2 and c.status='active') or $3::boolean) and a.role in ('chairman','administrator','deputy','executor','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
+        `select distinct n.id,n.full_name from person n join staff_assignment a on a.person_id=n.id where n.is_test=$1 and n.status='active' and a.status='active' and (exists(select 1 from connection c where c.person_id=$2 and c.status='active') or $3::boolean) and a.role in ('root_admin','chairman','administrator','deputy','executor','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())`,
         [
           ctx.actor.person.isTest,
           ctx.actor.person.id,
@@ -89,8 +106,8 @@ export const REQUEST_ROUTES: Route[] = [
         ],
       ),
       buildings: await ctx.deps.db.query(
-        "select id,name,code from building order by code",
-      ),
+        "select id,name,code from building_with_address order by code",
+      ).then(rows => sortAddressRows(rows, "code")),
     },
   })),
   route("GET", "/v1/requests/:id/share-candidates", async (ctx) => {
@@ -217,6 +234,18 @@ export const REQUEST_ROUTES: Route[] = [
         ctx.params.id!,
         ctx.params.message!,
         ctx.body,
+      ),
+    }),
+  ),
+  route(
+    "POST",
+    "/v1/requests/:id/messages/:message/restore",
+    async (ctx) => ({
+      body: await restoreMessage(
+        deps(ctx),
+        ctx.actor,
+        ctx.params.id!,
+        ctx.params.message!,
       ),
     }),
   ),

@@ -20,6 +20,7 @@ export function ActionPanel(props: {
   onOk?: () => void;
   okText?: string;
   okIcon?: ReactNode;
+  okDanger?: boolean;
   hasUnsavedChanges?: () => boolean;
   form?: FormInstance;
   children: ReactNode;
@@ -72,12 +73,12 @@ export function ActionPanel(props: {
       <Card title={props.title} styles={{ title: { whiteSpace: "normal", overflowWrap: "anywhere" }, header: { paddingBlock: token.paddingXS, background: token.colorPrimaryBg, borderBottomColor: token.colorPrimaryBorder } }} style={{ marginBottom: token.margin, borderColor: token.colorPrimaryBorder, borderInlineStartWidth: token.lineWidthBold * 2 }}
         extra={<Button disabled={props.busy} onClick={cancel}>Отмена</Button>}>
         {props.description && <Typography.Paragraph role="note">{props.description}</Typography.Paragraph>}
-        {props.error && <Alert role="alert" type="error" showIcon message={props.error} style={{ marginBottom: 16 }} />}
+        {props.error && <Alert role="alert" type="error" showIcon message={props.error} />}
         <DiscardChangesDialog open={discard} busy={props.busy} onContinue={() => setDiscard(false)}
           onDiscard={() => { if (!latest.current.busy) { setDiscard(false); props.onCancel(); } }} />
         {props.children}
         {props.onOk && <Space style={{ position: "sticky", bottom: 0, paddingBlock: token.paddingSM, background: token.colorBgContainer, width: "100%" }}>
-          <Button type="primary" icon={props.okIcon} loading={props.busy} onClick={props.onOk}>{props.okText ?? "Сохранить"}</Button>
+          <Button type="primary" danger={props.okDanger} icon={props.okIcon} loading={props.busy} onClick={props.onOk}>{props.okText ?? "Сохранить"}</Button>
         </Space>}
       </Card>
     </div>

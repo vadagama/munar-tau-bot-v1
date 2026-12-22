@@ -132,7 +132,7 @@ export async function manageRegistration(
           const targetRoles = roles.map((a) => String(a.role) as StaffRole);
           if (
             targetRoles.some((role) =>
-              ["chairman", "tech_admin"].includes(role)
+              ["chairman", "tech_admin", "root_admin"].includes(role)
             )
           ) {
             throw new ApiError(
@@ -232,6 +232,7 @@ export async function withdrawUnconfirmedRegistration(
   telegramId: string,
   id: string,
   expectedVersion: number,
+  source: "telegram" | "resident_app" = "telegram",
 ): Promise<void> {
   await deps.db.transaction(async (exec) => {
     await lockAudience(exec);
@@ -278,7 +279,7 @@ export async function withdrawUnconfirmedRegistration(
       after: { state: "withdrawn" },
       reason: null,
       scopeBuildings: [],
-      meta: { source: "telegram", ownership_verified: true },
+      meta: { source, ownership_verified: true },
     });
   });
 }

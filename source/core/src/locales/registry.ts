@@ -22,7 +22,7 @@ export const roleLabels: Record<string, Loc> = {
   owner: { ru: "Собственник", kk: "Меншік иесі" },
   tenant: { ru: "Арендатор", kk: "Жалға алушы" },
   resident: { ru: "Проживающий", kk: "Тұрғын" },
-  other: { ru: "Пользователь", kk: "Пайдаланушы" },
+  other: { ru: "Родственник", kk: "Туыс" },
 };
 export const stateLabels: Record<string, Loc> = {
   pending_review: { ru: "Ожидает проверки", kk: "Тексеруді күтуде" },
@@ -45,4 +45,41 @@ export function label(
 ): string {
   const value = map[String(key)];
   return value ? value[lang] : fallback ?? String(key ?? "");
+}
+
+export function formatBuildingAddress(name: unknown): string {
+  const address = String(name ?? "").trim();
+  return address.replace(/(^|,\s*)(\d+(?:\/\d+)+)\s*(?:к\.|корпус)\s*(\d+)(?=\s*(?:,|$))/iu, "$1$2 корпус $3");
+}
+
+const buildingAddressOrder = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+
+export function compareBuildingAddresses(left: string, right: string): number {
+  return buildingAddressOrder.compare(left, right);
+}
+
+/** REG-11: сравниваем части адреса по очереди, сохраняя исходные номера и идентификаторы. */
+export function sortAddressRows<T>(rows: readonly T[], ...fields: (keyof T)[]): T[] {
+  return [...rows].sort((a, b) => {
+    for (const field of fields) {
+      const left = a[field];
+      const right = b[field];
+      if (left === right || (left == null && right == null)) continue;
+      if (left == null || right == null) return left == null ? 1 : -1;
+      const order = compareBuildingAddresses(String(left), String(right));
+      if (order) return order;
+    }
+    return 0;
+  });
+}
+
+export function formatPremisesAddress(
+  building: unknown, kind: unknown, number: unknown, lang: keyof Loc = "ru",
+): string {
+  const address = formatBuildingAddress(building);
+  const roomNumber = String(number ?? "").trim();
+  if (!roomNumber) return address;
+  const kindLabel = label(premiseLabels, kind === "parking" ? "parking_slot" : kind, lang, lang === "kk" ? "үй-жай" : "помещение");
+  const room = `${address ? kindLabel.toLowerCase() : kindLabel} ${roomNumber}`;
+  return address ? `${address}, ${room}` : room;
 }

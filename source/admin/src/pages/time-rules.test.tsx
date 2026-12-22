@@ -6,6 +6,22 @@ import {ruleContract} from "../../../core/src/domains/timing/contracts";
 import {getButton} from "../test/buttons";
 vi.mock("../lib/api",()=>({apiFetch:vi.fn()}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.clearAllMocks();});
+it("ZAY-04: регламент охраны сохраняет минуты реакции и упреждение", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [{
+    key: "gate_response", version: null, params: null, kind: "operational", contract: ruleContract("gate_response"),
+  }] });
+  render(<TimeRulesPage />);
+  const row = (await screen.findByText("Реакция охраны на открытие шлагбаума")).closest("tr")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Новая версия" }));
+  fireEvent.change(screen.getByLabelText("Срок реакции, минут"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Начать отсчёт за, минут до приезда"), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("Причина изменения"), { target: { value: "Первый регламент охраны" } });
+  fireEvent.click(getButton("Сохранить версию"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/time-rules/gate_response", {
+    method: "POST",
+    body: { params: { hours: 2 / 60, clock: "calendar", advance_minutes: 5 }, reason: "Первый регламент охраны" },
+  }));
+});
 it("FIN-04: ненастроенные сроки финансовых отчётов имеют понятные названия",async()=>{
  vi.mocked(apiFetch).mockResolvedValue({items:["financial_monthly_publication","financial_annual_publication"].map(key=>({id:null,key,version:null,params:null,contract:ruleContract(key)}))});
  render(<TimeRulesPage/>);
@@ -52,7 +68,7 @@ it("TIM: переход к общему графику сохраняет чер
  // каждый шаг дергает getComputedStyle jsdom по ~1000 правилам CSS-in-JS —
  // на CI это выходило за 15-секундный лимит (см. AGENTS.md «Проверки интерфейса в jsdom»).
  const ruleRow = screen.getByText("Общий срок спора").closest("tr")!;
- fireEvent.click(getButton("Новая версия",within(ruleRow)));
+ fireEvent.click(within(ruleRow).getByRole("button",{name:"Новая версия"}));
  fireEvent.change(screen.getByLabelText("Причина изменения"),{target:{value:"Черновик причины"}});
  fireEvent.click(getButton("Открыть общий график"));
  await waitFor(() => expect(screen.getByRole("dialog",{name:"Рабочий график"})).toBeVisible());
@@ -63,3 +79,59 @@ it("TIM: переход к общему графику сохраняет чер
  expect(screen.getByLabelText("Причина изменения")).toHaveValue("Черновик причины");
  expect(vi.mocked(apiFetch).mock.calls.some(([,o]) => o?.method === "POST")).toBe(false);
 },15000);
+
+it("ZAY-03: сроки обработки видны в календарных часах и сохраняются с календарным отсчётом", async () => {
+  const rules = [
+    ["permanent_vehicle_processing", "Постоянный доступ в ЖК", 24],
+    ["parking_access_processing", "Постоянный доступ на паркинг", 24],
+    ["entrance_pass_issue", "Постоянный доступ в подъезд", 24],
+    ["cleaning_processing", "Клининг", 8],
+  ] as const;
+  vi.mocked(apiFetch).mockResolvedValue({ items: rules.map(([key, , hours]) => ({
+    key, version: 1, params: { hours, clock: "calendar" }, kind: "operational", contract: ruleContract(key),
+  })) });
+  render(<TimeRulesPage />);
+
+  for (const [, label, hours] of rules) {
+    const row = await screen.findByRole("row", { name: new RegExp(label) });
+    expect(within(row).getByText(`${hours} календарных ч`)).toBeInTheDocument();
+  }
+  const cleaning = screen.getByRole("row", { name: /Клининг/ });
+  fireEvent.click(within(cleaning).getByRole("button", { name: "Новая версия" }));
+  expect(screen.getByLabelText("Срок обработки, календарных часов")).toHaveValue("8");
+  fireEvent.change(screen.getByLabelText("Причина изменения"), { target: { value: "Уточнение срока" } });
+  fireEvent.click(getButton("Сохранить версию"));
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/registry/time-rules/cleaning_processing", {
+    method: "POST", body: { params: { hours: 8, clock: "calendar" }, reason: "Уточнение срока" },
+  }));
+});
+
+it("показывает русские названия аварийных регламентов и читабельную длительность", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [
+    { key: "emergency_primary", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "emergency_reserve", version: 1, params: { hours: 1 / 6, clock: "calendar" } },
+    { key: "incident_update_escalation", version: 1, params: { hours: 2, clock: "calendar" } },
+  ] });
+  render(<TimeRulesPage />);
+
+  expect(await screen.findByRole("button", { name: "Принятие аварийного сигнала основным дежурным" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Принятие аварийного сигнала резервным дежурным" })).toBeInTheDocument();
+  const escalation = screen.getByRole("row", { name: /Уведомление председателя о просроченном обновлении по аварии/ });
+  expect(within(escalation).getByText("2 календарных ч")).toBeInTheDocument();
+  expect(screen.getAllByText("10 мин календарного времени")).toHaveLength(2);
+});
+
+it("TIM-05: карточка показывает дни и пример по действующей версии графика", async () => {
+  vi.mocked(apiFetch).mockResolvedValue({ items: [{
+    id: "schedule", key: "work_schedule", version: 2, created_at: "2026-10-17T10:00:00Z",
+    params: { start: 9, end: 17, days: [0, 1, 3], timezone: "Asia/Almaty" },
+  }] });
+  render(<TimeRulesPage />);
+  fireEvent.click(await screen.findByText("Рабочий график"));
+  const dialog = within(await screen.findByRole("dialog"));
+  const summary = dialog.getByRole("region", { name: "Действующий график" });
+  expect(summary).toHaveTextContent("09:00 — 17:00");
+  expect(summary).toHaveTextContent("Пн, Ср, Вс");
+  expect(dialog.getByText(/один час пройдёт сегодня/)).toHaveTextContent(/16:00.*10:00/);
+  expect(dialog.getByText("История изменений").closest("details")).not.toHaveAttribute("open");
+});

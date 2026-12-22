@@ -28,7 +28,7 @@ export async function reportProblem(
         ) || new Set(ids).size !== ids.length
       ) invalid("Приложите фотографии найденной проблемы");
       const files = await exec.query(
-        "select id from attachment where task_id=$1 and id=any($2::uuid[]) and uploaded_by=$3 and status='complete' and mime like 'image/%' for share",
+        "select id from attachment where task_id=$1 and id=any($2::uuid[]) and uploaded_by=$3 and status='complete' and discarded_at is null and mime like 'image/%' for share",
         [id, ids, actor.person.id],
       );
       if (files.length !== ids.length) {

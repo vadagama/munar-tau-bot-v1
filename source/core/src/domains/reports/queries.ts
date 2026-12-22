@@ -4,7 +4,8 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Row } from "../registry/validation.ts";
 import { initiativeUuid } from "../initiatives/input.ts";
-export type ReportKind="requests"|"tasks"|"incidents"|"payments";
+import { listStaffApplicationBuildings } from "../access-applications/gate-queries.ts";
+export type ReportKind="requests"|"tasks"|"incidents"|"payments"|"applications";
 export interface ReportScope {building_ids:string[];selected_building_ids:string[]|null;include_addressless:boolean;own_only:boolean;assignee_id:string|null;is_test:boolean;buildings:{id:string;label:string}[]}
 export function reportManager(actor:Actor){return actor.assignments.some(a=>["chairman","administrator","deputy"].includes(a.role));}
 export function requestReportAccess(actor:Actor,row:Row){return can(actor,"request.manage",{requestAccess:{authorId:"",buildingId:row.building_id as string|null,state:String(row.state),isTest:row.is_test===true,participant:false,activeAuthor:false,complaintSubjectId:row.complaint_subject_person_id as string|null,chairmanOnly:row.complaint_route==="chairman"}}).allow;}
@@ -13,18 +14,22 @@ export async function reportScope(exec:DbExecutor,actor:Actor,kind:ReportKind,in
  const selected=input.building_ids===undefined?null:input.building_ids;
  if(selected!==null&&(!Array.isArray(selected)||!selected.length||selected.length>100))throw new ApiError("VALIDATION_FAILED","Выберите от 1 до 100 домов");
  const ids=selected===null?null:[...new Set((selected as unknown[]).map(id=>initiativeUuid(id,"дом")))];
- const buildings=await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building order by code");
+ const buildings=kind==="applications"
+  ? (await listStaffApplicationBuildings(exec,actor)).map(b=>({id:b.id,label:b.name??`Дом ${b.code}`}))
+  : await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building_with_address order by code");
  const chairman=actor.assignments.some(a=>a.role==="chairman"),roles=kind==="payments"?["administrator","deputy","finance"]:kind==="incidents"?["administrator","deputy","duty"]:["administrator","deputy"];
- const allowed=buildings.map(b=>b.id).filter(id=>chairman||actor.assignments.some(a=>roles.includes(a.role)&&(a.scopeBuildingIds??[]).includes(id)));
+ const allowed=buildings.map(b=>b.id).filter(id=>kind==="applications"||chairman||actor.assignments.some(a=>
+  roles.includes(a.role)&&(a.scopeBuildingIds??[]).includes(id)));
  if(ids&&(!ids.every(id=>buildings.some(b=>b.id===id))||(kind!=="tasks"&&!ids.every(id=>allowed.includes(id)))))throw new ApiError("FORBIDDEN");
  const assignee=input.assignee_id===undefined?null:initiativeUuid(input.assignee_id,"исполнитель");
  if(assignee&&assignee!==actor.person.id&&!reportManager(actor))throw new ApiError("FORBIDDEN");
- return {building_ids:allowed,selected_building_ids:ids,include_addressless:ids===null&&reportManager(actor),own_only:kind==="tasks"&&!reportManager(actor),assignee_id:assignee,is_test:actor.person.isTest,buildings:buildings.filter(b=>allowed.includes(b.id))};
+ return {building_ids:allowed,selected_building_ids:ids,include_addressless:ids===null&&(kind==="applications"||reportManager(actor)),own_only:(kind==="tasks"||kind==="applications")&&!reportManager(actor),assignee_id:assignee,is_test:actor.person.isTest,buildings:buildings.filter(b=>allowed.includes(b.id))};
 }
 export async function queryRequestReport(exec:DbExecutor,actor:Actor,scope:ReportScope,from:string,asOf:string){
  const chairman=actor.assignments.some(a=>a.role==="chairman");
  return exec.query<Row>(`/* report.requests */ select r.id,r.number,r.kind,r.category_id,(select c.${actor.profile.language==="kk"?"name_kk":"name_ru"} from request_category c where c.id=r.category_id) as category,r.state,r.is_test,r.building_id,r.complaint_subject_person_id,r.complaint_route,
   r.urgency,r.updated_at::text,r.created_at::text,r.first_response_at::text,r.open_at::text,r.closed_at::text,r.close_method,r.confirmation_version,
+  queue.assignee_name,
   coalesce((select jsonb_agg(jsonb_build_object('id',e.id::text,'at',e.at::text,'kind',e.kind,'from_state',e.from_state,'to_state',e.to_state,'action',e.action,'confirmation_version',e.confirmation_version,'close_method',e.close_method) order by e.at,e.id)
    from report_request_event e where e.request_id=r.id and e.at<$5::timestamptz),'[]'::jsonb) as events,
   coalesce((select jsonb_agg(jsonb_build_object('id',timer_event.id::text,'timer_id',timer_event.timer_id,'stage',timer_event.stage,'rule_version_id',timer_event.rule_version_id,'params',timer_event.params,'state',timer_event.state,'due_at',timer_event.due_at::text,'at',timer_event.at::text,'baseline',timer_event.baseline) order by timer_event.at,timer_event.id)
@@ -35,29 +40,30 @@ export async function queryRequestReport(exec:DbExecutor,actor:Actor,scope:Repor
   case when queue.unknown=0 then queue.review>0 end as report_pending
   from request r left join lateral(
    select count(*) filter(where state is null) as unknown,count(*) filter(where state<>'canceled') as unfinished,count(*) filter(where state='on_review') as review,
-    count(*) filter(where state not in ('accepted_admin','canceled') and deadline<$5::timestamptz) as overdue from (
+    count(*) filter(where state not in ('accepted_admin','canceled') and deadline<$5::timestamptz) as overdue,
+    bool_or(observed_tasks.assignee_id=$9::uuid) as matches_assignee,
+    string_agg(distinct assignee.full_name, ', ' order by assignee.full_name) as assignee_name
+   from (
     select coalesce(l.to_state,case when t.updated_at<$5::timestamptz then t.state end) as state,
+     case when l.meta->'report' ? 'assignee_person_id' then (l.meta->'report'->>'assignee_person_id')::uuid
+      when l.meta ? 'assignee_person_id' then (l.meta->>'assignee_person_id')::uuid
+      when f.meta ? 'previous_assignee_id' then (f.meta->>'previous_assignee_id')::uuid
+      when t.updated_at<$5::timestamptz then t.assignee_person_id end as assignee_id,
      case when coalesce(l.to_state,t.state)='awaiting_acceptance' then
        case when l.meta ? 'report' then (l.meta->'report'->>'acceptance_due_at')::timestamptz when t.updated_at<$5::timestamptz then t.acceptance_due_at end
       when coalesce(l.to_state,t.state)='rework' then
        case when l.meta ? 'report' then (l.meta->'report'->>'rework_due_at')::timestamptz when t.updated_at<$5::timestamptz then t.rework_due_at end
       else t.due_at end as deadline
     from task t left join lateral(select l.* from task_log l where l.task_id=t.id and l.at<$5::timestamptz order by l.at desc,l.id desc limit 1) l on true
+    left join lateral(select f.meta from task_log f where f.task_id=t.id and f.at>=$5::timestamptz and f.meta ? 'previous_assignee_id' order by f.at,f.id limit 1) f on true
     where t.request_id=r.id and t.created_at<$5::timestamptz
-   ) observed_tasks
+   ) observed_tasks left join person assignee on assignee.id=observed_tasks.assignee_id and assignee.is_test=r.is_test
   ) queue on true where r.is_test=$1 and r.state<>'draft' and r.created_at<$5::timestamptz and (r.open_at is null or r.open_at<$5::timestamptz)
   and r.complaint_subject_person_id is distinct from $2::uuid and ($3 or (r.complaint_route<>'chairman' and (r.building_id=any($4::uuid[]) or ($7 and r.building_id is null))))
   and ($6::uuid[] is null or r.building_id=any($6::uuid[]))
   and (r.open_at>=$8::timestamptz or r.closed_at>=$8::timestamptz or r.state not in ('closed','canceled','rejected')
    or exists(select 1 from report_request_event e where e.request_id=r.id and e.at>=$8::timestamptz and e.kind='state'))
-  and ($9::uuid is null or exists(select 1 from task t
-   left join lateral(select l.meta from task_log l where l.task_id=t.id and l.at<$5::timestamptz order by l.at desc,l.id desc limit 1) assignment_snapshot on true
-   left join lateral(select l.meta from task_log l where l.task_id=t.id and l.at>=$5::timestamptz and l.meta ? 'previous_assignee_id' order by l.at,l.id limit 1) f on true
-   where t.request_id=r.id and t.created_at<$5::timestamptz and
-   (case when assignment_snapshot.meta->'report' ? 'assignee_person_id' then (assignment_snapshot.meta->'report'->>'assignee_person_id')::uuid
-    when assignment_snapshot.meta ? 'assignee_person_id' then (assignment_snapshot.meta->>'assignee_person_id')::uuid
-    when f.meta ? 'previous_assignee_id' then (f.meta->>'previous_assignee_id')::uuid
-    when t.updated_at<$5::timestamptz then t.assignee_person_id end)=$9))
+  and ($9::uuid is null or queue.matches_assignee)
   order by r.created_at,r.id limit 10001`,[scope.is_test,actor.person.id,chairman,scope.building_ids,asOf,scope.selected_building_ids,scope.include_addressless,from,scope.assignee_id]);
 }
 export async function queryTaskReport(exec:DbExecutor,actor:Actor,scope:ReportScope,asOf:string,from:string,to:string){

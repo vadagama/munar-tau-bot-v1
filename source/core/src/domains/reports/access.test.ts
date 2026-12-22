@@ -19,8 +19,10 @@ it("без VS-6 финансовый источник явно недоступ�
 
 it("реальные строки и счётчики используют одну PDP-выборку, скрытое содержание не попадает в DTO",async()=>{
  const good={id:"good",number:"З-1",kind:"request",category_id:null,state:"new",is_test:false,building_id:B1,complaint_subject_person_id:null,complaint_route:"administrator",created_at:"2026-10-02T00:00:00Z",updated_at:"2026-10-02T00:00:00Z",open_at:"2026-10-02T00:00:00Z",closed_at:null,close_method:null,confirmation_version:0,rating:null,events:[{id:"1",at:"2026-10-02T00:00:00Z",kind:"state",from_state:null,to_state:"new",action:"created",confirmation_version:0}],timers:[],unassigned:true,unread:false,report_pending:false,description:"SECRET",phone:"+7000000000"};
- const h=fixture([good,{...good,id:"foreign",building_id:B2},{...good,id:"private",complaint_route:"chairman"},{...good,id:"test",is_test:true}]);
+ const h=fixture([{...good,assignee_name:"Дежурный, Техник"},{...good,id:"foreign",building_id:B2,assignee_name:"Чужой исполнитель"},{...good,id:"private",complaint_route:"chairman"},{...good,id:"test",is_test:true}]);
  const result=await operationalReport(h.deps,makeTestActor("administrator",[B1]),"requests",{from:"2026-10-01",to:"2026-11-01"});expect(result).toMatchObject({available:true,flows:{received:1},snapshot:{open:1},total:1});expect(JSON.stringify(result)).not.toMatch(/SECRET|7000000000|foreign|private/);
+ expect(result).toMatchObject({items:[{assignee_name:"Дежурный, Техник"}]});
+ expect(JSON.stringify(result)).not.toContain("Чужой исполнитель");
  const query=h.queries.find(q=>q.sql.includes("report.requests"))!;expect(query.sql.indexOf("complaint_subject_person_id is distinct")).toBeLessThan(query.sql.indexOf("limit 10001"));expect(query.p[3]).toEqual([B1]);
 });
 

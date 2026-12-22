@@ -1,10 +1,14 @@
 # Разработка приложений ОСИ
 
-Оба клиента собираются на компьютере разработчика. В режиме `cloud` Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt; в режиме `local` — в локальном Supabase CLI (Docker OrbStack). Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
+Для разработки и приёмки новой фичи или исправления выполните `npm run stand` из `source/`. Команда обновляет локальную копию Frankfurt в OrbStack и запускает три кабинета. Адреса, права на чтение источника, запуск Telegram и путь релиза приведены в [руководстве стенда](docs/guides/local-stand.md).
 
 ## Режим среды
 
 Режим проекта задаёт одна строка корневого `environment.mode`: `cloud` (Supabase Cloud + Cloudflare) или `local` (Supabase CLI в Docker OrbStack + localhost). Агенты читают файл до первой команды; порядок переключения и локальный запуск — в [docs/guides/environments.md](docs/guides/environments.md). В режиме `local` нативные сборки `source/native/build.py` не выполняются: им нужен HTTPS-origin.
+
+## Клиенты с облачным бэкендом
+
+Оба клиента собираются на компьютере разработчика. В режиме `cloud` Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt; в режиме `local` — в локальном Supabase CLI (Docker OrbStack). Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
 
 ## Веб
 
@@ -28,7 +32,7 @@ npm run dev --prefix source -w resident
 
 ## macOS и Android
 
-Нужны Node.js 22+, Python 3, Go 1.26+, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio.
+Нужны Node.js 22+, Python 3, Go не ниже 1.26.12, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio. Для воспроизведения сборок на Go 1.26.12 задайте `GOTOOLCHAIN=go1.26.12` перед командами сборки.
 
 ```sh
 python3 source/native/build.py resident macos
@@ -44,6 +48,7 @@ adb install -r source/native/bin/staff.apk
 
 Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
 
+Проверяйте версию компилятора в самом Go-бинарнике командой `go version -m <файл>`, затем запускайте `govulncheck -mode=binary <файл>`. В macOS бинарник находится в `Contents/MacOS/` пакета `.app`. Для Android извлеките `lib/arm64-v8a/libwails.so` из APK. Для iOS проверьте исполняемый файл в `.xcarchive/Products/Applications/<приложение>.app/`. Если формат или метаданные файла не поддерживаются сканером, отдельно зафиксируйте результат проверки исходников или промежуточной сборки для той же платформы.
 В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
 Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
 Список с адресами, историей и статистикой загружается из `GET /v1/tasks/mine/workspace`.
@@ -102,9 +107,17 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 
 На демонстрационной среде сначала примените миграцию и опубликуйте `resident-telegram` с настройками из `source/supabase/config.toml`. Соберите workspace `resident` с публичными параметрами нужного Supabase и опубликуйте его на Pages. Добавьте origin кабинета жителя в `CABINET_ORIGIN` для обычного OIDC API и в разрешённые адреса возврата Supabase Auth. В BotFather настройте Main Mini App бота жителя на этот HTTPS-адрес, затем назначьте ссылку в кнопке меню.
 
-Проверьте запуск из меню, переход с подписанной целью, недоступность пересланной карточки второму профилю, выход и повторное открытие. Только после этого на той же среде задайте `RESIDENT_TELEGRAM_LINKS_ENABLED=true` и имя бота в `TELEGRAM_BOT_USERNAME` без `@`. Новые поддерживаемые уведомления будут открывать карточки внутри Telegram. Уточнения и результаты обращений поддерживают действие из карточки. Кнопка **Открыть приложение** в уведомлении **Решение по анкете** открывает профиль текущего пользователя. Уточнения анкеты, раздел доступов и события визита пока используют чатовые переходы. Для возврата новых уведомлений к чатовым кнопкам выключите флаг. [Настройка запуска Mini App в Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app)
+Проверьте запуск из меню, переход с подписанной целью, недоступность пересланной карточки второму профилю, выход и повторное открытие. Только после этого на той же среде задайте `RESIDENT_TELEGRAM_LINKS_ENABLED=true` и имя бота в `TELEGRAM_BOT_USERNAME` без `@`. Новые поддерживаемые уведомления будут открывать карточки внутри Telegram. Уточнения и результаты обращений поддерживают действие из карточки. Кнопка **Открыть приложение** в уведомлении **Решение по анкете** открывает профиль текущего пользователя. Уточнение анкеты, раздел доступов и события визита используют чатовые переходы. Для возврата новых уведомлений к чатовым кнопкам выключите флаг. [Настройка запуска Mini App в Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app)
 
 ## Проверки
+
+В CI сборки кабинетов проверяются в задаче Node и передаются как артефакт
+`pages-static`. При отправке в `main` сборка получает публичные переменные
+`VITE_*` из GitHub Actions Variables. При проверке PR параметры целевой
+среды не передаются. Supabase и Cloudflare Pages публикуются отдельными
+задачами. Секреты каждого провайдера доступны только шагам публикации
+этого провайдера. Cloudflare повторно проверяет полученный артефакт и
+загружает статику без повторной сборки.
 
 - Установка: `npm ci --prefix source`
 - Линт: `npm run lint` (из `source/`)
@@ -113,8 +126,10 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Сборка: `npm run build` (из `source/`)
 - Storybook: `npm run storybook` и `npm run build-storybook` (из `source/`)
 - Сборка кабинета: `npm run build -w admin`
-- Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
+- Функции Deno из `source/`: `export DENO_NO_PACKAGE_JSON=1`, `deno install --frozen --lockfile-only`, затем `deno task check`, `deno task lint`, `deno task test`
+- Аудит зависимостей из `source/`: `npm audit`, `DENO_NO_PACKAGE_JSON=1 deno audit --frozen-lockfile`. В `deno.lock` фиксируется дерево Edge Functions. При обновлении ExcelJS сверяйте `archiver`, `unzipper`, `uuid` и `glob` в обоих lock-файлах и проверяйте чтение и запись XLSX.
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
+- Тест сканера запускается из `source/` командой `sh tools/scripts/check-build-secrets.test.sh`. При совпадении сканер завершается с кодом 1, при ошибке чтения с кодом 2. В журнал попадает только общий статус без совпавших строк и имён файлов.
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
 - Playwright: не установлен (см. `docs/guides/agent-policy.md`); браузерные сценарии — jsdom
 

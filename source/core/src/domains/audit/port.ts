@@ -10,6 +10,7 @@ export interface AuditEntry {
   at: string;
   /** Реальный актор; null — действие системы. */
   actorPersonId: string | null;
+  actorName?: string | null;
   actorProfileId: string | null;
   /** Эмуляция (AUD-01): сеанс и эмулируемая персона. */
   emulationSessionId: string | null;
@@ -69,6 +70,7 @@ export interface AuditVisibility {
 }
 
 export interface AuditListFilter {
+  staffActivity?: boolean;
   entityType?: string;
   entityId?: string;
   actorPersonId?: string;
@@ -87,4 +89,8 @@ export interface AuditPage {
 export interface AuditRepo {
   append(exec: DbExecutor, input: AuditEntryInput): Promise<AuditEntry>;
   list(exec: DbExecutor, filter: AuditListFilter, visibility: AuditVisibility): Promise<AuditPage>;
+}
+
+export interface AuditReadRepo extends AuditRepo {
+  listActors(exec: DbExecutor, visibility: AuditVisibility): Promise<{ id: string; full_name: string }[]>;
 }

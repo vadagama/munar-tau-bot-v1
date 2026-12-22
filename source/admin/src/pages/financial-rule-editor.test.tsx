@@ -9,7 +9,7 @@ it("сохраняет исходный код основания и верси�
   const saved = vi.fn();
   vi.mocked(apiFetch).mockImplementation(async (path, request) => {
     if (request?.method) throw new Error("Версия изменилась. Обновите карточку");
-    return path.includes("buildings") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
+    return path.endsWith("/building-options") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
  });
   render(<FinancialRuleEditor rule={row} onCancel={vi.fn()} onSaved={saved} />);
   const region = screen.getByRole("region", { name: "Изменить финансовый регламент" });
@@ -34,7 +34,7 @@ it("не разрешает сохранить регламент, пока сп
 it("повтор после потери ответа сохраняет ключ того же намерения", async () => {
   vi.mocked(apiFetch).mockImplementation(async (path, request) => {
     if (request?.method) throw new TypeError("Ответ потерян");
-    return path.includes("buildings") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
+    return path.endsWith("/building-options") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
  });
   render(<FinancialRuleEditor rule={row} onCancel={vi.fn()} onSaved={vi.fn()} />);
   await screen.findByText("Дом 1");
@@ -52,7 +52,7 @@ it("при 409 сохраняет ввод и требует сравнить а
   vi.mocked(apiFetch).mockImplementation(async (path, request) => {
     if (request?.method) { if (++writes === 1) throw Object.assign(new Error("Конфликт"), { status: 409 }); return {}; }
     if (path === "/v1/financial-rules") return { items: [{ ...row, version: 8, can_manage: true, definition: { ...row.definition, form_description: "Новая внешняя форма" } }] };
-    return path.includes("buildings") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
+    return path.endsWith("/building-options") ? { items: [{ id: "house", code: "Дом 1" }] } : { items: ["preparer", "reviewer", "publisher"].map(id => ({ id, full_name: id, roles: ["administrator"] })) };
  });
   render(<FinancialRuleEditor rule={row} onCancel={vi.fn()} onSaved={saved} />);
   await screen.findByText("Дом 1");

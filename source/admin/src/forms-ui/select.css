@@ -14,8 +14,9 @@
   gap: .4rem;
   min-height: 2.25rem;
   padding: .25rem 2rem .25rem .75rem;
-  border: 1px solid var(--input);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-md);
+  box-shadow: var(--control-shadow);
   background: var(--card);
   color: var(--foreground);
   cursor: pointer;
@@ -45,6 +46,12 @@
 .field-select-selection-search { display: inline-block; min-width: .5rem; position: relative; }
 .field-select-selection-search-mirror { position: absolute; visibility: hidden; white-space: pre; }
 .field-select-selection-item-remove { cursor: pointer; }
+.field-select :is(.field-select-prefix, .field-select-arrow, .field-select-clear, .field-select-selection-item-remove) > svg {
+  display: block;
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
+}
+.field-select-prefix { flex-shrink: 0; color: var(--muted-foreground); }
 .field-select-arrow, .field-select-clear {
   position: absolute; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center;
 }

@@ -2,6 +2,7 @@ import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
+import { canChairReviewStaffDocument } from "../../pdp/documents.ts";
 import { SqlAdminRepo } from "../admin/repo.ts";
 import { buildActorForProfile } from "../admin/actor-service.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -9,7 +10,7 @@ import { invalid, type Row } from "../registry/validation.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { documentInput, versionInput } from "./input.ts";
-import { documentResource, documentResources, internalDocumentReader, requireDocument } from "./access.ts";
+import { documentResource, documentResources, documentVersionReadable, internalDocumentReader, requireDocument, requireDocumentAccess } from "./access.ts";
 import { documentTransition } from "./fsm.ts";
 import type { DocumentRow, DocumentVersionRow } from "./types.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
@@ -36,7 +37,8 @@ export async function actorForPerson(exec: DbExecutor, personId: string, isTest:
 }
 
 export async function createDocument(deps: RegistryDeps, actor: Actor, input: Row, key: unknown) {
-  const data = documentInput(input), reason = content(input.reason, "причину");
+  const data = documentInput({ parties: "ОСИ", prepared_by: actor.person.id, reviewer_id: actor.person.id, ...input });
+  const reason = content(input.reason ?? "Создание документа", "причину");
   return deps.db.transaction(exec => idempotent(exec, actor, "document.create", key, input, async () => {
     let sourceScope: string[] | null = null;
     if (data.task_id) sourceScope = (await requireTask(exec, actor, data.task_id)).building_ids;
@@ -48,13 +50,38 @@ export async function createDocument(deps: RegistryDeps, actor: Actor, input: Ro
       if (data.building_ids.length && JSON.stringify([...data.building_ids].sort()) !== JSON.stringify([...sourceScope].sort())) invalid("Дома документа должны соответствовать исходному объекту");
       data.building_ids = sourceScope;
     }
-    if ((await exec.query("select id from building where id=any($1::uuid[])", [data.building_ids])).length !== data.building_ids.length) invalid("Дом документа недоступен");
+    if ((await exec.query("select id from building_with_address where id=any($1::uuid[])", [data.building_ids])).length !== data.building_ids.length) invalid("Дом документа недоступен");
     const [row] = await exec.query<DocumentRow>(
       `insert into document(title,kind,audience,document_number,document_date,parties,request_id,task_id,prepared_by,reviewer_id,created_by,is_test)
        values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
       [data.title, data.kind, data.audience, data.document_number, data.document_date, data.parties, data.request_id, data.task_id, data.prepared_by, data.reviewer_id, actor.person.id, actor.person.isTest]);
     for (const id of data.building_ids) await exec.query("insert into document_scope(document_id,building_id) values($1,$2)", [row!.id, id]);
     await requireDocument(exec, actor, row!.id, "document.prepare");
+    if (input.reviewer_id === undefined) {
+      const profiles = await exec.query<{ id: string }>(
+        `select distinct on (p.person_id) p.id,p.person_id from profile p
+         join person u on u.id=p.person_id join staff_assignment a on a.person_id=u.id
+         where p.archived_at is null and p.is_test=$1 and u.is_test=$1 and u.status='active'
+         and a.status='active' and a.role in ('root_admin','chairman','administrator','deputy','doc_reviewer')
+         and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())
+         order by p.person_id,p.id`, [row!.is_test]);
+      const repo = new SqlAdminRepo();
+      let reviewerId: string | undefined;
+      for (const profile of profiles) {
+        const record = await repo.getProfile(exec, profile.id);
+        if (!record) continue;
+        const candidate = await buildActorForProfile(repo, exec, record, new Date());
+        const resource = await documentResource(exec, candidate, { ...row!, reviewer_id: candidate.person.id });
+        if (can(candidate, "document.review", resource).allow) {
+          reviewerId = candidate.person.id;
+          if (reviewerId !== data.prepared_by) break;
+        }
+      }
+      if (!reviewerId) invalid("Нет действующего сотрудника с правом проверки этого документа");
+      data.reviewer_id = reviewerId;
+      row!.reviewer_id = reviewerId;
+      await exec.query("update document set reviewer_id=$2 where id=$1", [row!.id, reviewerId]);
+    }
     for (const [personId, action] of [[data.prepared_by, "document.prepare"], [data.reviewer_id, "document.review"]] as const) {
       const candidate = await actorForPerson(exec, personId, row!.is_test);
       if (!can(candidate, action, await documentResource(exec, candidate, row!)).allow) invalid("Подготовитель или проверяющий не имеет полномочий на этот документ");
@@ -88,7 +115,7 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
   const reason = content(input.reason, "причину"), preparing = action === "submit";
   if (!Number.isSafeInteger(number) || number < 1) invalid("Некорректная версия документа");
   return deps.db.transaction(exec => idempotent(exec, actor, `document.${action}:${id}:${number}`, key, input, async () => {
-    const row = await requireDocument(exec, actor, id, preparing ? "document.prepare" : "document.review", true);
+    const { row, resource } = await requireDocumentAccess(exec, actor, id, preparing ? "document.prepare" : "document.review", true);
     checkVersion(row.version, input.expected_version);
     const [version] = await exec.query<DocumentVersionRow>("select * from document_version where document_id=$1 and version=$2 for update", [id, number]);
     if (!version) throw new ApiError("NOT_FOUND");
@@ -96,13 +123,14 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
       const [report] = await exec.query<{ id: string }>("select id from task_report where task_id=$1 order by version desc limit 1", [row.task_id]);
       if (!report || report.id !== version.task_report_id) invalid("Создайте новую версию документа по актуальному отчёту задания");
     }
-    if (!preparing && version.prepared_by === actor.person.id) throw new ApiError("FORBIDDEN", "Нельзя проверять собственный документ");
+    if (!preparing && version.prepared_by === actor.person.id && !canChairReviewStaffDocument(actor, resource)) {
+      throw new ApiError("FORBIDDEN", "Нельзя проверять собственный документ");
+    }
     const state = documentTransition(version.state, action);
     const [updated] = await exec.query<DocumentVersionRow>(
       "update document_version set state=$2,reviewed_by=case when $3 then reviewed_by else $4 end,reviewed_at=case when $3 then reviewed_at else now() end,review_comment=$5 where id=$1 returning *",
       [version.id, state, preparing, actor.person.id, reason]);
     await log(deps, exec, actor, row, action, reason, version.id);
-    if (action === "needs_fix") await exec.query("update document_obligation set completed_at=null,reminded_at=null,escalated_at=null,version=version+1 where document_version_id=$1", [version.id]);
     const labels: Record<string, [string, string]> = {
       on_review: ["На проверке", "Тексеруде"], approved: ["Проверен", "Тексерілді"],
       returned: ["Возвращён", "Қайтарылды"], needs_fix: ["Требует исправления", "Түзету қажет"],
@@ -133,12 +161,17 @@ export async function getDocument(deps: RegistryDeps, actor: Actor, id: string) 
   const row = await requireDocument(deps.db, actor, id);
   const resource = await documentResource(deps.db, actor, row);
   const internal = internalDocumentReader(actor, resource);
-  const versions = await deps.db.query<DocumentVersionRow>("select * from document_version where document_id=$1 and ($2 or was_published or ($3 and state='approved') or id=any($4::uuid[])) order by version desc", [id, internal, resource.documentAccess!.assignedTask && !resource.documentAccess!.financial, resource.documentAccess!.financialVersionIds ?? []]);
+  const versions = await deps.db.query<DocumentVersionRow & { author_name: string; created_at: Date | string }>(
+    `select v.*, author.full_name as author_name
+     from document_version v join person author on author.id=v.prepared_by
+     where v.document_id=$1 and ($2 or v.was_published or ($3 and v.state='approved') or v.id=any($4::uuid[]))
+     order by v.version desc`, [id, internal, resource.documentAccess!.assignedTask && !resource.documentAccess!.financial, resource.documentAccess!.financialVersionIds ?? []]);
   const scope = await deps.db.query<{ building_id: string }>("select building_id from document_scope where document_id=$1 order by building_id", [id]);
   const history = internal ? await deps.db.query("select action,document_version_id,reason,at from document_log where document_id=$1 order by id", [id]) : [];
   const visible = internal ? row : { id: row.id, title: row.title, kind: row.kind, audience: row.audience, version: row.version,
     document_date: row.document_date, document_number: row.document_number, parties: row.parties, published_version_id: row.published_version_id };
-  return { ...visible, versions: internal ? versions : versions.map(v => ({ id: v.id, version: v.version, state: v.state, attachment_id: v.attachment_id, signed_attachment_id: v.signed_attachment_id })),
+  return { ...visible, versions: internal ? versions : versions.map(v => ({ id: v.id, version: v.version, state: v.state, created_at: v.created_at,
+    ...(actor.assignments.length > 0 && { author_name: v.author_name }), attachment_id: v.attachment_id, signed_attachment_id: v.signed_attachment_id })),
     history, building_ids: scope.map(s => s.building_id),
     can_prepare: can(actor, "document.prepare", resource).allow, can_review: can(actor, "document.review", resource).allow,
     can_manage: can(actor, "document.manage", resource).allow };
@@ -146,8 +179,33 @@ export async function getDocument(deps: RegistryDeps, actor: Actor, id: string) 
 export async function listDocuments(deps: RegistryDeps, actor: Actor, offset = 0, limit = 50) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid("Некорректная страница");
   // Пагинация после PDP: количество и границы страниц не раскрывают скрытые документы.
-  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 order by created_at desc,id", [actor.person.isTest]);
+  const rows = await deps.db.query<DocumentRow>("select * from document where is_test=$1 and deleted_at is null order by created_at desc,id", [actor.person.isTest]);
   const resources = await documentResources(deps.db, actor, rows);
-  const allowed = rows.filter((_, i) => can(actor, "document.read", resources[i]).allow);
-  return { items: allowed.slice(offset, offset + limit).map(r => ({ id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+  const allowed = rows.flatMap((row, i) => can(actor, "document.read", resources[i]).allow
+    ? [{ ...row, resource: resources[i]!, can_delete: can(actor, "document.manage", resources[i]).allow }] : []);
+  const page = allowed.slice(offset, offset + limit);
+  const resourceById = new Map(page.map(row => [row.id, row.resource]));
+  const latestFile = new Map<string, string>();
+  if (page.length) {
+    const versions = await deps.db.query<Pick<DocumentVersionRow, "id" | "document_id" | "state" | "was_published" | "attachment_id">>(
+      "select id,document_id,state,was_published,attachment_id from document_version where document_id=any($1::uuid[]) order by document_id,version desc",
+      [page.map(row => row.id)]);
+    for (const version of versions) {
+      const resource = resourceById.get(version.document_id);
+      if (resource && !latestFile.has(version.document_id) && documentVersionReadable(actor, resource, version)) {
+        latestFile.set(version.document_id, version.attachment_id);
+      }
+    }
+  }
+  return { items: page.map(r => ({ attachment_id: latestFile.get(r.id) ?? null, can_delete: r.can_delete, id: r.id, title: r.title, kind: r.kind, audience: r.audience, version: r.version, document_date: r.document_date, published_version_id: r.published_version_id })), total: allowed.length };
+}
+
+export async function deleteDocument(deps: RegistryDeps, actor: Actor, id: string, input: Row, key: unknown) {
+  return deps.db.transaction(exec => idempotent(exec, actor, `document.delete:${id}`, key, input, async () => {
+    const row = await requireDocument(exec, actor, id, "document.manage", true);
+    checkVersion(row.version, input.expected_version);
+    await exec.query("update document set deleted_at=now() where id=$1", [id]);
+    await log(deps, exec, actor, row, "deleted", "Удаление документа");
+    return { id };
+  }));
 }

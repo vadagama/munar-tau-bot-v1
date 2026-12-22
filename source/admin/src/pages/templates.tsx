@@ -1,9 +1,10 @@
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { ListFilter } from "lucide-react";
 import { ArrowUpNarrowWide } from "lucide-react";
-import { PageSearch } from "../components/page-controls";
+import { PageSearch, TableSettings } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
+import { useTableColumns, type ConfigurableColumn } from "../components/table-columns";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import "./templates.css";
 import { useEffect, useRef, useState } from "react";
@@ -303,6 +304,27 @@ export function TemplatesPage() {
       previewRequest.current++;
     };
   }, [selected, ru, kk, buttonsRu, buttonsKk, example]);
+  const templateColumns: ConfigurableColumn<Template>[] = [
+    {
+      key: "title",
+      title: "Шаг / вариант сообщения",
+      render: (_, row) => <Button type="link" className="template-title" onClick={() => void open(row)}>{row.title}</Button>,
+    },
+    {
+      key: "status",
+      title: "Статус",
+      render: (_, row) => <Tag color={row.overridden ? "blue" : undefined}>
+        {row.overridden ? "Настроен" : "По умолчанию"}
+      </Tag>,
+    },
+    {
+      key: "date",
+      title: "Изменена",
+      dataIndex: ["active", "created_at"],
+      render: (_, row) => row.active ? formatDateTime(row.active.created_at) : "—",
+    },
+  ];
+  const catalog = useTableColumns("columns.template-catalog", templateColumns);
   if (!allowed) {
     return <Alert type="warning" message="Нет доступа к шаблонам" />;
   }
@@ -311,7 +333,7 @@ export function TemplatesPage() {
     `${i.scenario ?? ""} ${
       i.command ?? ""
     } ${i.title} ${i.key} ${i.description}`.toLowerCase().includes(
-      search.toLowerCase(),
+      search.trim().toLowerCase(),
     )
   );
   if (mobile && mobileSort) {
@@ -322,6 +344,30 @@ export function TemplatesPage() {
       return value(a).localeCompare(value(b), "ru", { numeric: true }) * (direction === "desc" ? -1 : 1);
     });
   }
+
+  const renderTemplates = (rows: Template[]) => (
+    <ConfigurableTable onMobileRowClick={row => void open(row)} mobileSortPlacement="none"
+      size="small"
+      mobileRender={(row) => (
+        <div className="template-mobile-row">
+          <Button type="link" className="template-mobile-title" onClick={() => void open(row)}>
+            {row.title}
+          </Button>
+          <div className="template-mobile-meta">
+            <Tag color={row.overridden ? "blue" : undefined}>
+              {row.overridden ? "Настроен" : "По умолчанию"}
+            </Tag>
+            {row.active && <Typography.Text type="secondary">
+              Изменён {formatDateTime(row.active.created_at)}
+            </Typography.Text>}
+          </div>
+        </div>
+      )}
+      rowKey="key"
+      dataSource={rows}
+      columns={catalog.columns}
+    />
+  );
 
   return (
     <PageLayout title="Шаблоны сообщений"
@@ -351,92 +397,36 @@ export function TemplatesPage() {
             {value:"date:desc",label:"Сначала недавно изменённые"},{value:"date:asc",label:"Сначала давно изменённые"},
           ]} />}
       </Space>}>
-
-
+      <TableSettings placement="page">{catalog.settings}</TableSettings>
       {error && !selected && <Alert type="error" message={error} showIcon />}
 
-      <Collapse
-        className="template-sections"
-        defaultActiveKey={Object.keys(sections)}
-        items={Object.entries(sections).filter(([id]) =>
-          filtered.some((i) => i.section === id)
-        ).map(([id, label]) => ({
-          key: id,
-          label: `${label} (${
-            filtered.filter((i) => i.section === id).length
-          })`,
-          children: (
-            <Collapse
-              className="template-scenarios"
-              ghost={mobile}
-              defaultActiveKey={[
-                filtered.find((i) => i.section === id)?.scenario ?? "Сообщения",
-              ]}
-              items={[
-                ...new Set(
-                  filtered.filter((i) => i.section === id).map((i) =>
-                    i.scenario ?? "Сообщения"
-                  ),
-                ),
-              ].map((scenario) => ({
-                key: scenario,
-                label: scenario,
-                children: (
-                  <ConfigurableTable storageKey={`columns.templates.${id}.${scenario}`} onMobileRowClick={row => void open(row)} settingsPlacement="inline" mobileSortPlacement="none"
-                    size="small"
-                    mobileRender={(row) => (
-                      <div className="template-mobile-row">
-                        <Button type="link" className="template-mobile-title" onClick={() => void open(row)}>
-                          {row.title}
-                        </Button>
-                        <div className="template-mobile-meta">
-                          <Tag color={row.overridden ? "blue" : undefined}>
-                            {row.overridden ? "Настроен" : "По умолчанию"}
-                          </Tag>
-                          {row.active && <Typography.Text type="secondary">
-                            Изменён {formatDateTime(row.active.created_at)}
-                          </Typography.Text>}
-                        </div>
-                      </div>
-                    )}
-                    pagination={false}
-                    rowKey="key"
-                    dataSource={filtered.filter((i) =>
-                      i.section === id &&
-                      (i.scenario ?? "Сообщения") === scenario
-                    )}
-                    columns={[{
-                      title: "Шаг / вариант сообщения",
-                      render: (_, row) => (
-                        <Button
-                          type="link"
-                          onClick={() => void open(row)}
-                        >
-                          {row.title}
-                        </Button>
-                      ),
-                    }, {
-                      title: "Статус",
-                      render: (_, row) => (
-                        <Tag color={row.overridden ? "blue" : undefined}>
-                          {row.overridden ? "Настроен" : "По умолчанию"}
-                        </Tag>
-                      ),
-                    }, {
-                      title: "Изменена",
-                      dataIndex: ["active", "created_at"],
-                      render: (_, row) =>
-                        row.active
-                          ? formatDateTime(row.active.created_at)
-                          : "—",
-                    }]}
-                  />
-                ),
-              }))}
-            />
-          ),
-        }))}
-      />
+      {search.trim() ? filtered.length > 0 && renderTemplates(filtered) : (
+        <Collapse
+          key={section ?? "all"}
+          className="template-sections"
+          defaultActiveKey={section}
+          items={Object.entries(sections).flatMap(([id, label]) => {
+            const rows = filtered.filter(row => row.section === id);
+            if (!rows.length) return [];
+            const scenarios = new Map<string, Template[]>();
+            for (const row of rows) {
+              const name = row.scenario ?? "Сообщения";
+              const group = scenarios.get(name);
+              if (group) group.push(row);
+              else scenarios.set(name, [row]);
+            }
+            return [{
+              key: id,
+              label: <>{label}<span className="template-count">{rows.length}</span></>,
+              children: <Collapse className="template-scenarios" items={Array.from(scenarios, ([name, group]) => ({
+                key: name,
+                label: <>{name}<span className="template-count">{group.length}</span></>,
+                children: renderTemplates(group),
+              }))} />,
+            }];
+          })}
+        />
+      )}
       {!filtered.length && !busy && (
         <Typography.Text>Шаблоны не найдены</Typography.Text>
       )}
@@ -450,7 +440,7 @@ export function TemplatesPage() {
             setSelected(null);
           }
         }}
-        closable={!busy}
+        closeDisabled={busy}
         maskClosable={!busy}
       >
         {selected && (
@@ -552,7 +542,6 @@ export function TemplatesPage() {
                   ? (
                     <ConfigurableTable storageKey="columns.template-variables" settingsPlacement="inline" mobileSortPlacement="inline"
                       size="small"
-                      pagination={false}
                       rowKey="name"
                       dataSource={selected.variables}
                       columns={[

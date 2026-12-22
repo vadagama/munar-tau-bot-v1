@@ -7,6 +7,7 @@ import { t as templateText, type TemplateStore } from "../templates/store.ts";
  * Команды в тексте — обычный текст: Telegram сам делает их кликабельными.
  */
 import { type Lang } from "./text.ts";
+import type { BotReply } from "./keyboard.ts";
 
 /** Полная справка бота жителей: разделы команд, экстренная строка. */
 export function registrationHelp(
@@ -19,6 +20,17 @@ export function registrationHelp(
 /** Полная справка бота сотрудников: задания исполнителя (WRK). */
 export function workerHelp(lang: Lang = "ru", store?: TemplateStore): string {
   return templateText(store, lang, "help.worker_help");
+}
+
+export function workerWelcome(lang: Lang, store?: TemplateStore): BotReply {
+  const key = "help.worker_welcome";
+  return {
+    text: templateText(store, lang, key),
+    webApp: {
+      text: messageButton(store, lang, key, "open_app"),
+      url: "https://osi-worker.pages.dev/",
+    },
+  };
 }
 
 /** Короткое приветствие для /start: суть бота и две точки входа. */
@@ -198,6 +210,7 @@ const MENU_COMMANDS: Record<string, string> = Object.fromEntries(
 function menuAliases(store?: TemplateStore): [string, string][] {
   const aliases: [string, string][] = [...Object.entries(MENU_COMMANDS), ["Старт", "/start"], ["Бастау", "/start"]];
   for (const lang of ["ru","kk"] as const) {
+    aliases.push([messageButton(store,lang,"bot.controls","applications"),"/applications"]);
     aliases.push([messageButton(store,lang,"bot.controls","start"),"/start"]);
     aliases.push([messageButton(store,lang,"staff.controls","entry"),"/staffrequests"]);
     aliases.push([messageButton(store,lang,"staff.controls","settings"),"/notifications"]);

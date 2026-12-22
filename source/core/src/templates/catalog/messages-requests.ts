@@ -277,20 +277,21 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "name": "premises",
         "description": "Список доступных помещений",
         "example":
-          "1. Дом 1, Квартира 4\n2. Дом 1, Парковочное место 25",
+          "1. 100/12 корпус 1, квартира 4\n2. 100/12 корпус 1, парковочное место 25",
       },
     ],
     "buttons": [
       {
         "id": "place",
-        "ru": "{building} {number}",
-        "kk": "{building} {number}",
+        "ru": "{building}, {kind} {number}",
+        "kk": "{building}, {kind} {number}",
         "variables": [
           {
             "name": "building",
             "description": "Здание",
-            "example": "Дом 1",
+            "example": "100/12 корпус 1",
           },
+          { "name": "kind", "description": "Тип помещения", "example": "квартира" },
           {
             "name": "number",
             "description": "Номер помещения",
@@ -305,28 +306,32 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "title": "Несколько помещений",
         "ru": {
           "premises":
-            "1. Дом 1, Квартира 4\n2. Дом 1, Парковочное место 25",
+            "1. 100/12 корпус 1, квартира 4\n2. 100/12 корпус 1, парковочное место 25",
         },
         "kk": {
-          "premises": "1. Дом 1, Пәтер 4\n2. Дом 1, Тұрақ орны 25",
+          "premises": "1. 100/12 корпус 1, пәтер 4\n2. 100/12 корпус 1, тұрақ орны 25",
         },
         "buttons": [
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "4",
               },
+              "vars_ru": { "kind": "квартира" },
+              "vars_kk": { "kind": "пәтер" },
             },
           ],
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "25",
               },
+              "vars_ru": { "kind": "парковочное место" },
+              "vars_kk": { "kind": "тұрақ орны" },
             },
           ],
         ],
@@ -335,19 +340,21 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "id": "one",
         "title": "Одно помещение",
         "ru": {
-          "premises": "1. Дом 1, Квартира 4",
+          "premises": "1. 100/12 корпус 1, квартира 4",
         },
         "kk": {
-          "premises": "1. Дом 1, Пәтер 4",
+          "premises": "1. 100/12 корпус 1, пәтер 4",
         },
         "buttons": [
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "4",
               },
+              "vars_ru": { "kind": "квартира" },
+              "vars_kk": { "kind": "пәтер" },
             },
           ],
         ],
@@ -632,9 +639,9 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
       "help.visits_nomer_vizity_say_nomer_tekst_soobschenie",
     ],
     "ru":
-      "Обращение <b>{number}</b> успешно зарегистрировано {registered}.\nВ ближайшее время ваше обращение будет рассмотрено администратором.\nPS/ Экстренные службы бот не заменяет: при непосредственной угрозе жизни звоните 112.",
+      "{number}: {description}\nСтатус: Новое обращение\nЗарегистрировано {registered}. В ближайшее время ваше обращение будет рассмотрено администратором.\nPS/ Экстренные службы бот не заменяет: при непосредственной угрозе жизни звоните 112.",
     "kk":
-      "Өтініш <b>{number}</b> сәтті тіркелді {registered}.\nЖақын арада өтінішіңіз әкімші тарапынан қаралады.\nPS/ Төтенше қызметтерді бот алмастырмайды: өмірге тікелей қауіп төнгенде 112 нөміріне қоңырау шалыңыз.",
+      "{number}: {description}\nКүйі: Жаңа өтініш\n{registered} тіркелді. Жақын арада өтінішіңіз әкімші тарапынан қаралады.\nPS/ Төтенше қызметтерді бот алмастырмайды: өмірге тікелей қауіп төнгенде 112 нөміріне қоңырау шалыңыз.",
     "variables": [
       {
         "name": "number",
@@ -646,6 +653,11 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "description": "Дата и время регистрации",
         "example": "20.10.2026 08:44",
       },
+      {
+        "name": "description",
+        "description": "Исходный текст обращения",
+        "example": "Не работает освещение",
+      },
     ],
     "buttons": [],
     "examples": [
@@ -655,10 +667,12 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "ru": {
           "number": "З-26-00001",
           "registered": "20.10.2026 08:44",
+          "description": "Не работает освещение",
         },
         "kk": {
           "number": "З-26-00001",
           "registered": "20.10.2026 08:44",
+          "description": "Жарық жұмыс істемейді",
         },
       },
     ],

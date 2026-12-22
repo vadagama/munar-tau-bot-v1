@@ -18,7 +18,7 @@ it.each(["ru", "kk"] as const)(
         { id, code: "103/1", construction_phase: 2 },
         { id, code: "102/10", construction_phase: 1 },
         { id, code: "102/2", construction_phase: 1 },
-        { id, code: "<Дом & 1>", construction_phase: null },
+        { id, code: "tech", name: "<Дом & 1>", construction_phase: null },
       ],
       lang,
       token,
@@ -67,7 +67,7 @@ it.each(["ru", "kk"] as const)(
   (lang) => {
     expect(
       buildingHints(
-        [{ id, code: "102/1", construction_phase: 1 }],
+        [{ id, code: "23F", name: "100/7 к.1", construction_phase: 1 }],
         lang,
         token,
       ),
@@ -144,3 +144,10 @@ it.each(["ru", "kk"] as const)(
     );
   },
 );
+
+it("REG-11: ограничение подсказок применяется после сортировки номеров", () => {
+  const numbers = Array.from({ length: 35 }, (_, i) => String(i + 1)).sort();
+  const text = premiseHints(numbers.map(number => ({ id, number })), "ru", token);
+  expect([...text.matchAll(/>(\d+)<\/a>/g)].map(match => Number(match[1])))
+    .toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+});

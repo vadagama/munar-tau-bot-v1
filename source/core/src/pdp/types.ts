@@ -8,6 +8,7 @@ export type StaffRole =
   | "deputy"
   | "chairman"
   | "tech_admin"
+  | "root_admin"
   | "duty"
   | "doc_reviewer"
   | "finance"
@@ -19,6 +20,7 @@ export const STAFF_ROLES: readonly StaffRole[] = [
   "deputy",
   "chairman",
   "tech_admin",
+  "root_admin",
   "duty",
   "doc_reviewer",
   "finance",
@@ -82,6 +84,15 @@ export interface Actor {
 
 /** Ссылка на ресурс проверки (минимум для действий VS-1). */
 export interface ResourceRef {
+  demoTechAdminGrant?: { ownerId: string; targetId: string };
+  systemRoleAccess?: {
+    ownerPersonId: string;
+    operatorPersonId: string;
+    targetPersonId: string;
+    phase: "approve" | "apply";
+    demo: boolean;
+    mfa: boolean;
+  };
   documentAccess?: {
     buildingIds: string[]; isTest: boolean;
     audience: "resident" | "owner" | "staff" | "finance" | "service";

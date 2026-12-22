@@ -34,7 +34,7 @@ function fixture(role: StaffRole = "administrator", startedDependent = false) {
   };
   return { actor, deps: { db, audit: { append: vi.fn(), list: vi.fn() } }, logs };
 }
-const input = { action: "cancel", version: 1, reason: "Работа больше не требуется", stop_checked: true };
+const input = { action: "cancel", version: 1, reason: "Работа больше не требуется" };
 
 it.each(["administrator", "chairman"] as const)("%s отменяет без замены, сохраняя обязательный объём и причину", async role => {
   const { actor, deps, logs } = fixture(role);
@@ -43,25 +43,24 @@ it.each(["administrator", "chairman"] as const)("%s отменяет без за
   expect(logs[0]?.[4]).toBe(input.reason);
   expect(requiredTasksAccepted([{ state: row.state, isRequired: row.is_required, started: false }])).toBe(false);
 });
-it.each([{ reason: "  " }, { stop_checked: false }])("отмена без замены сохраняет обязательные проверки %j", async override => {
+it("отмена без замены требует причину", async () => {
   const { actor, deps } = fixture();
-  await expect(transitionTask(deps, actor, "t", { ...input, ...override }, "cancel"))
+  await expect(transitionTask(deps, actor, "t", { ...input, reason: "  " }, "cancel"))
     .rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 });
 it("исполнитель не может отменить задание", async () => {
   const { actor, deps } = fixture("executor");
   await expect(transitionTask(deps, actor, "t", input, "cancel")).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
-it("начатая зависимая работа требует разбора даже без замены", async () => {
+it("обычная отмена обязательного задания требует только причину даже при начатой зависимой работе", async () => {
   const { actor, deps } = fixture("administrator", true);
-  await expect(transitionTask(deps, actor, "t", input, "cancel")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-  expect(await transitionTask(deps, actor, "t", { ...input, dependency_review: "Остановка согласована" }, "reviewed"))
+  expect(await transitionTask(deps, actor, "t", input, "cancel"))
     .toMatchObject({ state: "canceled", is_required: true });
 });
 it("явная замена отменённого задания по-прежнему требует замену", async () => {
   const { actor, deps } = fixture();
   await transitionTask(deps, actor, "t", input, "cancel");
-  await expect(transitionTask(deps, actor, "t", { ...input, action: "replace_canceled", version: 2 }, "replace"))
+  await expect(transitionTask(deps, actor, "t", { ...input, action: "replace_canceled", version: 2, stop_checked: true }, "replace"))
     .rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 });
 it.each([false, true])("сохраняет немедленную и последующую замену (отложена: %s)", async deferred => {
@@ -69,7 +68,7 @@ it.each([false, true])("сохраняет немедленную и после�
   if (deferred) await transitionTask(deps, actor, "t", input, "cancel");
   const row = await transitionTask(deps, actor, "t", {
     ...input, action: deferred ? "replace_canceled" : "cancel", version: deferred ? 2 : 1,
-    replacement_task_id: "replacement",
+    replacement_task_id: "replacement", stop_checked: true,
   }, "replace");
   expect(row).toMatchObject({ state: "canceled", is_required: false });
   expect(JSON.parse(String(logs.at(-1)?.[5]))).toMatchObject({ was_required: true, replacement_task_id: "replacement" });

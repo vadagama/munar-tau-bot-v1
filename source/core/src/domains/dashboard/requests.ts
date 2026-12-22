@@ -31,7 +31,7 @@ export async function dashboardRequests(deps: RegistryDeps, actor: Actor, input:
   const selected = f.queue === "new" ? "r.state='new'" : f.queue === "attention" ? attention : "true";
   const rows = await deps.db.query<Row>(`select r.*, count(*) over() as dashboard_total,
     b.name as building_name,p.kind as premises_kind,p.number as premises_number,${CURRENT_OVERDUE} as current_overdue
-    from request r left join building b on b.id=r.building_id left join premises p on p.id=r.premises_id
+    from request r left join building_with_address b on b.id=r.building_id left join premises p on p.id=r.premises_id
     where ${MANAGER_REQUEST_SCOPE} and ${selected}
     and ($6::timestamptz is null or ${date}>=$6) and ($7::timestamptz is null or ${date}<$7)
     and ($8::text is null or r.kind=$8) and ($9::text is null or r.state=$9)

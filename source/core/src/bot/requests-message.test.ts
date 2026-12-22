@@ -67,21 +67,21 @@ function deps({
   const places = [{
     id: "a",
     building_id: "house",
-    name: "Дом 1",
+    name: "100/12 к.1",
     code: "1",
     kind: "apartment",
     number: "4",
   }, {
     id: "b",
     building_id: "house",
-    name: "Дом 1",
+    name: "100/12 к.1",
     code: "1",
     kind: "parking_slot",
     number: "25",
   }].slice(0, count);
   const buildings = [
     { id: "house", code: "1", name: "Дом 1" },
-    { id: "house2", code: "2", name: "Дом 2" },
+    { id: "house2", code: "2", name: "100/7 к.1" },
   ];
   const query: DbExecutor["query"] = async <T>(
     sql: string,
@@ -124,18 +124,18 @@ function deps({
     // Адресное обращение (REG-01): действующий профиль автора без связей.
     if (sql.startsWith("select 1 from profile pr join person")) return [{}] as T[];
     if (sql.startsWith("select p.number,p.kind,b.name,b.code from premises")) {
-      return [{ number: "4", kind: "apartment", name: "Дом 1", code: "1" }] as T[];
+      return places.slice(0, 1) as T[];
     }
-    if (sql.startsWith("select name,code from building where id=$1")) {
+    if (sql.startsWith("select name,code from building_with_address where id=$1")) {
       return [{ name: "Дом 1", code: "1" }] as T[];
     }
-    if (sql.startsWith("select id,name,code from building order by code")) {
+    if (sql.startsWith("select id,name,code from building_with_address order by code")) {
       return buildings as T[];
     }
-    if (sql.startsWith("select id,name,code from building where id::text")) {
+    if (sql.startsWith("select id,name,code from building_with_address where id::text")) {
       return [{ id: "house", code: "1", name: "Дом 1" }] as T[];
     }
-    if (sql.startsWith("select id from building where id=$1")) {
+    if (sql.startsWith("select id from building_with_address where id=$1")) {
       return [{ id: "house" }] as T[];
     }
     if (sql.startsWith("insert into request(")) {
@@ -338,7 +338,7 @@ it("общее имущество: недопустимый ввод повто�
   expect(replyText(again)).toBe(commonPreview().ru.text);
 });
 
-it("в доме: выбор дома кнопкой → текст места → черновик с видом и местом", async () => {
+it("в доме: выбор дома по адресу → текст места → черновик с видом и местом", async () => {
   const captured: { sql: string; params: readonly unknown[] }[] = [];
   const state: Row = {};
   const d = deps({ count: 1, state, captured });
@@ -346,9 +346,9 @@ it("в доме: выбор дома кнопкой → текст места �
   await requestStep(d, "1", "3", actor); // жалоба
   await requestStep(d, "1", "2", actor); // общее имущество
   await requestStep(d, "1", "1", actor); // в доме → номер дома текстом
-  const prompt = await requestStep(d, "1", "2", actor); // дом 2 (код)
+  const prompt = await requestStep(d, "1", "Дом 100/7 к.1", actor);
   expect(replyText(prompt)).toBe(
-    message(undefined, "ru", "message.requests.common_place", { name: "Дом 2" }),
+    message(undefined, "ru", "message.requests.common_place", { name: "100/7 к.1" }),
   );
   await requestStep(d, "1", "подъезд 2", actor);
   await requestStep(d, "1", "Не работает освещение", actor);
@@ -358,7 +358,7 @@ it("в доме: выбор дома кнопкой → текст места �
   expect(replyText(verify)).toBe(
     message(undefined, "ru", "message.requests.verify", {
       kind: "Жалоба",
-      place: "Дом 2, подъезд 2",
+      place: "100/7 к.1, подъезд 2",
       description: "Не работает освещение",
     }),
   );
@@ -515,7 +515,7 @@ it("вид → место → описание: выбранный вид сох
   expect(replyText(card)).toBe(
     message(undefined, "ru", "message.requests.verify", {
       kind: "Вопрос",
-      place: "Дом 1, Квартира 4",
+      place: "100/12 корпус 1, квартира 4",
       description: "Не работает освещение",
     }),
   );
@@ -557,7 +557,7 @@ it("/editrequest: черновик — сначала вид, затем тек�
   expect(replyText(card)).toBe(
     message(undefined, "ru", "message.requests.verify", {
       kind: "Жалоба",
-      place: "Дом 1, Квартира 4",
+      place: "100/12 корпус 1, квартира 4",
       description: "Не работает освещение",
     }),
   );
@@ -623,10 +623,10 @@ it("выбор помещения применяет цельный шаблон
   await requestStep(d, "1", "1", actor);
   const result = await requestStep(d, "1", "1", actor);
   expect(replyText(result)).toBe(
-    "Помещение:\n1. Дом 1, Квартира 4\nВыберите ниже",
+    "Помещение:\n1. 100/12 корпус 1, квартира 4\nВыберите ниже",
   );
   expect(typeof result === "object" && result.buttons?.[0]?.[0]).toEqual({
-    text: "Дом 1 · №4",
+    text: "100/12 корпус 1 · №4",
     data: "1",
   });
 });
@@ -831,7 +831,7 @@ describe("файловый диалог (REQ-03, R2.4)", () => {
     expect(replyText(card)).toBe(
       message(undefined, "ru", "message.requests.verify", {
         kind: "Вопрос",
-        place: "Дом 1, Квартира 4",
+        place: "100/12 корпус 1, квартира 4",
         description: "Не работает освещение",
       }),
     );
@@ -854,7 +854,7 @@ describe("файловый диалог (REQ-03, R2.4)", () => {
     expect(replyText(card)).toBe(
       message(undefined, "ru", "message.requests.verify_files", {
         kind: "Вопрос",
-        place: "Дом 1, Квартира 4",
+        place: "100/12 корпус 1, квартира 4",
         description: "Не работает освещение",
         files: "3 файла",
       }),

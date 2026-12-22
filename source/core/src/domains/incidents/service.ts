@@ -25,8 +25,9 @@ import {
   nextIncidentState,
   requireFullRecovery,
 } from "./fsm.ts";
-import { queueBroadcast } from "./broadcast.ts";
-import { fmtDate } from "../../bot/text.ts";
+import { broadcastBuildingCodes, queueBroadcast } from "./broadcast.ts";
+import { listPublicAlertUpdates } from "./public-updates.ts";
+import { fmtDate, isUuid } from "../../bot/text.ts";
 
 export async function responsibleInput(
   exec: DbExecutor,
@@ -92,16 +93,29 @@ export async function broadcastIncident(
   exec: DbExecutor,
   row: IncidentRow,
   scope: IncidentScope[],
+  audience = scope,
+  partial?: { scopeIds: readonly string[]; at: string },
 ) {
   if (!row.public_text) {
     invalid("Укажите публичное обновление без персональных данных");
   }
   const next = row.next_update_at ? `${fmtDate(row.next_update_at)}` : null;
+  const buildingCodes = await broadcastBuildingCodes(exec, scope);
+  const areas = partial ? scope.filter(entry => partial.scopeIds.includes(entry.id))
+    .map(entry => [buildingCodes.get(entry.building_id), entry.zone].filter(Boolean).join(" · ")).filter(Boolean).join(", ") : "";
+  const template = row.state === "completed" ? "notices.incidents.recovery"
+    : areas ? "notices.incidents.partial_recovery"
+    : "notices.incidents_service_broadcast_incident_101" + (next ? "_next" : "") + (row.restrictions ? "_restrictions" : "");
   await queueBroadcast(exec, {
     key: `incident:${row.id}:${row.version}`,
     type: "incident",
-    text: templateNotice("notices.incidents_service_broadcast_incident_101"+(next?"_next":"")+(row.restrictions?"_restrictions":""), {row_number:row.number,row_title:row.title,row_public_text:row.public_text,row_service:row.service,row_forecast:row.forecast,next_update:next,restrictions:row.restrictions}),
-    scope,
+    text: templateNotice(template, {
+      row_number: row.number, row_title: row.title, row_public_text: row.public_text,
+      row_service: row.service, row_forecast: row.forecast, next_update: next,
+      restrictions: row.restrictions, buildings: [...buildingCodes.values()].join(", "),
+      areas, restored_at: fmtDate(partial?.at ?? row.recovery_at),
+    }),
+    scope: audience,
     isTest: row.is_test,
     incidentId: row.id,
   });
@@ -248,6 +262,13 @@ export async function getIncident(
     ),
   };
 }
+
+export async function getIncidentUpdates(deps: RegistryDeps, actor: Actor, id: string, cursor: string | null) {
+  if (!isUuid(id)) throw new ApiError("NOT_FOUND");
+  const { row } = await requireIncident(deps.db, actor, id);
+  if (!row.published || !row.public_text) throw new ApiError("NOT_FOUND");
+  return listPublicAlertUpdates(deps.db, actor, { kind: "incident", id }, cursor);
+}
 export async function transitionIncident(
   deps: RegistryDeps,
   actor: Actor,
@@ -336,6 +357,7 @@ export async function transitionIncident(
         }
         scope = await incidentScope(exec, id);
       }
+      let partial: { scopeIds: readonly string[]; at: string } | undefined;
       if (input.recovered_scope_ids !== undefined && action !== "complete") {
         if (
           !Array.isArray(input.recovered_scope_ids) ||
@@ -360,6 +382,7 @@ export async function transitionIncident(
           "update incident_scope set recovered_at=$2,recovery_method=$3 where incident_id=$1 and id=any($4::uuid[]) and active",
           [id, actual, content(input.check_method), input.recovered_scope_ids],
         );
+        partial = { scopeIds: input.recovered_scope_ids as string[], at: actual };
       }
       const forecast = content(input.forecast ?? row.forecast, "прогноз"),
         next = ["completed", "not_confirmed"].includes(state)
@@ -451,7 +474,9 @@ export async function transitionIncident(
       await broadcastIncident(
         exec,
         updated!,
+        scope,
         input.scope !== undefined ? [...oldScope, ...scope] : scope,
+        partial,
       );
       await exec.query(
         "update timer set state='canceled',canceled_at=now() where entity_id=$1 and stage like 'incident:update:%' and state='pending'",

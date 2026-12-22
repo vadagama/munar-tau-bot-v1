@@ -10,7 +10,7 @@ beforeEach(() => { session.roles = ["chairman"]; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 it.each([false,true])("страница управления templates=%s открывается без кнопки К заданиям", templates => {
   render(<MemoryRouter><TaskToolsPage templates={templates} /></MemoryRouter>);
-  expect(screen.getByRole("heading", {name:templates ? "Шаблоны заданий" : "Общие работы"})).toBeInTheDocument();
+  expect(screen.getByRole("heading", {name:templates ? "Шаблоны работ" : "Общие работы"})).toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"К заданиям"})).not.toBeInTheDocument();
 });
 it("исполнитель не получает управление общими работами или шаблонами", () => {

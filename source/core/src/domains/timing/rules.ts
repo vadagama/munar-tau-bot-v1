@@ -1,4 +1,5 @@
-import {editableRuleParams,ruleContract} from "./contracts.ts";
+import {editableRuleParams,gateResponseParams,ruleContract} from "./contracts.ts";
+import { APPLICATION_PROCESSING_RULES } from "../access-applications/settings-catalog.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -100,13 +101,17 @@ export async function changeRule(
   if (!reason.trim() || reason.length > 1000) {
     throw new ApiError("VALIDATION_FAILED", "Укажите причину");
   }
-  editableRuleParams(value);
+  editableRuleParams(value, key);
   validateRuleChange("operational", null, value);
+  if (key === "gate_response") gateResponseParams(value);
+  if (Object.values<string>(APPLICATION_PROCESSING_RULES).includes(key) && value.clock !== "calendar") {
+    throw new ApiError("VALIDATION_FAILED", "Срок обработки заявки указывается в календарных часах");
+  }
   return deps.db.transaction(async (exec) => {
     // Единый порядок блокировок для изменения графика и отдельного правила.
     await exec.query("select pg_advisory_xact_lock(814733,5)");
     const rows = await exec.query<RuleRow>(
-      `select r.*,v.params,coalesce(v.version,0) as version from time_rule r left join lateral (select params,version from time_rule_version where rule_id=r.id order by version desc limit 1) v on true order by r.key for update of r`,
+      `select r.*,v.params,coalesce(v.version,0) as version from time_rule r left join lateral (select params,version from time_rule_version where rule_id=r.id order by version desc limit 1) v on true where r.key not in ('document_prepare','document_after_acceptance') order by r.key for update of r`,
     );
     const rule = rows.find((r) => r.key === key);
     if (!rule) throw new ApiError("NOT_FOUND");

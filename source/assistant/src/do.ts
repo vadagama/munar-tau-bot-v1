@@ -10,6 +10,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Lifecycle, type LifecycleJobContext, type LifecycleJobOutcome } from "agents/lifecycle";
+import { ASSISTANT_RUNTIME_HEADER, isRuntimeSecret } from "../../core/src/domains/assistant/runtime-auth.ts";
 import { ChatServer, type ChatSocket } from "./chat-server.ts";
 import type { OperationUsage } from "./chat-runtime.ts";
 import { AssistantGate } from "./gate.ts";
@@ -26,6 +27,8 @@ export interface AssistantEnv {
   CABINET_ORIGIN?: string;
   /** Сервисный секрет учёта расхода (S3.1): POST /v1/assistant/usage. */
   X_ASSISTANT_SECRET?: string;
+  /** Подтверждение Worker только для runtime-token (ADR-029). */
+  ASSISTANT_RUNTIME_SECRET?: string;
   /**
    * Сколько суток хранить историю прошлой эпохи (S6.1); по умолчанию 7.
    * Значение 7 — предложено, утвердить у владельца продукта.
@@ -279,13 +282,16 @@ export class AssistantDO extends DurableObject<AssistantEnv> {
   /** Ключ провайдера — только в памяти изолята (ADR-021), вызов из pi-runtime. */
   private async fetchRuntimeToken(jwt: string): Promise<RuntimeTokenResponse | null> {
     const baseUrl = this.env.SUPABASE_URL;
-    if (baseUrl === undefined || baseUrl === "") return null;
+    const secret = this.env.ASSISTANT_RUNTIME_SECRET;
+    if (!baseUrl || !jwt || !isRuntimeSecret(secret, this.env.X_ASSISTANT_SECRET)) return null;
     try {
+      if (new URL(baseUrl).protocol !== "https:") return null;
       const response = await fetch(
         `${baseUrl.replace(/\/$/, "")}/functions/v1/api/v1/assistant/runtime-token`,
         {
           method: "POST",
-          headers: { authorization: `Bearer ${jwt}` },
+          headers: { authorization: `Bearer ${jwt}`, [ASSISTANT_RUNTIME_HEADER]: secret },
+          redirect: "error",
           signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
         },
       );
