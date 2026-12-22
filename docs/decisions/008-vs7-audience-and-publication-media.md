@@ -26,6 +26,6 @@
 
 ## Источники
 
-- [Спецификация](../requirements-v1.md), [процессы](../request-lifecycle.md), [матрица](../access-matrix.md).
+- [Спецификация](../requirements.md), процессы, [матрица](../guides/access-matrix.md).
 - [Supabase: Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security).
 - [Supabase: ограничения Edge Functions](https://supabase.com/docs/guides/functions/limits).

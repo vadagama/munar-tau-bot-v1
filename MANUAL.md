@@ -1,6 +1,10 @@
 # Разработка приложений ОСИ
 
-Оба клиента собираются на компьютере разработчика. Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt. Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
+Оба клиента собираются на компьютере разработчика. В режиме `cloud` Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt; в режиме `local` — в локальном Supabase CLI (Docker OrbStack). Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
+
+## Режим среды
+
+Режим проекта задаёт одна строка корневого `environment.mode`: `cloud` (Supabase Cloud + Cloudflare) или `local` (Supabase CLI в Docker OrbStack + localhost). Агенты читают файл до первой команды; порядок переключения и локальный запуск — в [docs/guides/environments.md](docs/guides/environments.md). В режиме `local` нативные сборки `source/native/build.py` не выполняются: им нужен HTTPS-origin.
 
 ## Веб
 
@@ -40,6 +44,40 @@ adb install -r source/native/bin/staff.apk
 
 Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
 
+В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
+Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
+Список с адресами, историей и статистикой загружается из `GET /v1/tasks/mine/workspace`.
+Операции используют действующие API заданий, визитов, файлов и Telegram OIDC.
+Проверка APK на тестовой учётной записи и развёртывание API выполняются отдельно.
+
+## Тестовые сборки для iPhone и Android
+
+Для жителя используется `kz.munartau.resident`, для сотрудника — `kz.munartau.staff`. Оба клиента работают с облаком Frankfurt. Для тестирования используйте выделенные профили. Перед каждой следующей загрузкой увеличивайте номер сборки соответствующего приложения.
+
+### iPhone и TestFlight
+
+Войдите в Xcode → Settings → Accounts с доступом к команде Apple Developer. Команды с `--team` разрешают Xcode зарегистрировать идентификатор и создать профиль подписи. Без этого параметра получается только локальный архив с суффиксом `-unsigned`.
+
+```sh
+python3 source/native/build.py resident ios --build-number 1 --team 8URK32RQDL
+python3 source/native/build.py staff ios --build-number 1 --team 8URK32RQDL
+```
+
+В [App Store Connect](https://appstoreconnect.apple.com/apps) создайте отдельную карточку для каждого Bundle ID. Откройте подписанный архив `source/native/bin/<приложение>-<номер>.xcarchive` в Xcode Organizer. Выберите Distribute App → App Store Connect и загрузите сборку. После обработки проверьте сведения об экспортном контроле и добавьте сборку в группу [внутреннего тестирования TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/). Для жителей без роли App Store Connect используйте внешнее тестирование с Beta App Review. Не выдавайте им служебный доступ.
+
+### Android и Google Play
+
+```sh
+python3 source/native/build.py resident play --build-number 1
+python3 source/native/build.py staff play --build-number 1
+```
+
+Сборка читает ключ загрузки из `~/Library/Application Support/MunarTau/upload/<идентификатор>.p12` и пароль из связки ключей macOS (служба `<идентификатор>.play-upload`, учётная запись `upload`). Храните защищённую резервную копию ключей и паролей отдельно. На другой машине можно задать все четыре переменные `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` через хранилище секретов.
+
+В [Google Play Console](https://play.google.com/console/) создайте две карточки. Для каждой откройте «Внутреннее тестирование», выберите список тестировщиков, создайте выпуск и загрузите соответствующий `source/native/bin/<приложение>-<номер>.aab`. При первой загрузке настройте Play App Signing. После выпуска во внутреннем канале проверьте ссылку подключения с разрешённого аккаунта. [Инструкция Google](https://support.google.com/googleplay/android-developer/answer/9845334?hl=ru)
+
+На обеих платформах проверьте одновременную установку, вход через Telegram, возврат в нужное приложение и разделение сеансов. При проблеме остановите раздачу в соответствующей группе и загрузите исправление с новым номером.
+
 ## Telegram
 
 Обе кнопки входа используют действующий облачный провайдер custom:telegram и PKCE. Подтверждение личности и полномочия профиля описаны в ADR-001 и ADR-004. Боты жителя и сотрудника используют отдельные токены для webhook и уведомлений. Токены ботов и OIDC Client Secret хранятся на сервере.
@@ -54,9 +92,17 @@ Callback, зарегистрированный у провайдера, — http
 npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
 ```
 
-В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS.
+В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
 
-[Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+[Настройка облачного Telegram OIDC](docs/guides/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+
+### Кабинет жителя в Mini App
+
+Функция `resident-telegram` использует миграцию `resident_telegram_session` и секреты Supabase `TELEGRAM_BOT_TOKEN`, `RESIDENT_TELEGRAM_SESSION_SECRET` и `RESIDENT_TELEGRAM_ORIGIN`. Для ключа сеанса используйте отдельные 32 случайных байта в hex-представлении. Origin задаётся точным HTTPS-адресом кабинета жителя. [Контракт сеанса и ограничения](docs/decisions/026-resident-mini-app-session.md).
+
+На демонстрационной среде сначала примените миграцию и опубликуйте `resident-telegram` с настройками из `source/supabase/config.toml`. Соберите workspace `resident` с публичными параметрами нужного Supabase и опубликуйте его на Pages. Добавьте origin кабинета жителя в `CABINET_ORIGIN` для обычного OIDC API и в разрешённые адреса возврата Supabase Auth. В BotFather настройте Main Mini App бота жителя на этот HTTPS-адрес, затем назначьте ссылку в кнопке меню.
+
+Проверьте запуск из меню, переход с подписанной целью, недоступность пересланной карточки второму профилю, выход и повторное открытие. Только после этого на той же среде задайте `RESIDENT_TELEGRAM_LINKS_ENABLED=true` и имя бота в `TELEGRAM_BOT_USERNAME` без `@`. Новые поддерживаемые уведомления будут открывать карточки внутри Telegram. Уточнения и результаты обращений поддерживают действие из карточки. Кнопка **Открыть приложение** в уведомлении **Решение по анкете** открывает профиль текущего пользователя. Уточнения анкеты, раздел доступов и события визита пока используют чатовые переходы. Для возврата новых уведомлений к чатовым кнопкам выключите флаг. [Настройка запуска Mini App в Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app)
 
 ## Проверки
 
@@ -70,7 +116,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
-- Playwright: не установлен (см. `docs/agent-policy.md`); браузерные сценарии — jsdom
+- Playwright: не установлен (см. `docs/guides/agent-policy.md`); браузерные сценарии — jsdom
 
 ## Чек-лист готовности
 
@@ -103,6 +149,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Дизайн-система — ADR-023 (токены: `#244c43`, `#2e5f54`, `#f6f7f8`, `#24292f`); `docs/ui/DESIGN.md` пока не создан.
 - Эксперименты — `prototypes/dashboard-library` (`PROTOTYPE-0001`, status `testing`); единый стек — React + TypeScript + Vite.
 - Impeccable — глобальный навык; результаты ревью — `.impeccable/`.
+- Мобильный кабинет жителя на вымышленных данных — [прототип и запуск](prototypes/resident-prototype/README.md). Вариант для исполнителя описан в [прототипе исполнителя](prototypes/worker-prototype/README.md).
 
 ## ADE, модели и харнесы
 
@@ -112,7 +159,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 
 ## Проектные исключения
 
-Отклонения от платформы (стек, документы, проверки, модели) — `docs/agent-policy.md`.
+Отклонения от платформы (стек, документы, проверки, модели) — `docs/guides/agent-policy.md`.
 
 ## Результаты проверки (2026-12-05)
 
