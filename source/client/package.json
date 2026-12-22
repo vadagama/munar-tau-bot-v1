@@ -1,0 +1,26 @@
+{
+  "name": "@munar/client",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./brand-logo": "./src/brand-logo.tsx",
+    "./login-bg.jpg": "./src/login-bg.jpg",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.47.0",
+    "@wailsio/runtime": "3.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "typescript": "^5.6.3",
+    "vite": "^7.3.7"
+  }
+}

@@ -1,5 +1,5 @@
 import type { ConstructionPhaseList } from "../../../core/src/domains/registry/construction-phases";
-import { ApiClientError, apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 
 export const LEGACY_CONSTRUCTION_PHASES = [1, 2, 3, 4, 5].map(id => ({ id, name: `${id}-я очередь` }));
 

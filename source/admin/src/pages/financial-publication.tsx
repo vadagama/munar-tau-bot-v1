@@ -1,13 +1,13 @@
 import { FolderOpen } from "lucide-react";
-import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { mergeRowBatch, readRowWindow } from "@munar/client/row-window";
 import { Alert, List, Space, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { Tabs } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { DetailSection } from "../components/detail-section";
 import { ConfigurableTable } from "../components/configurable-table";
 import { CardDrawer } from "./card-drawer";

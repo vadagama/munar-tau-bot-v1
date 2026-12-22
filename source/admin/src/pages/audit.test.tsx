@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AuditPage } from "./audit";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 const language = vi.hoisted(() => ({ value: "ru" }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({identity:{me:{profile:{language:language.value}}}}) }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it.each([["ru", "Завершение сеанса"], ["kk", "Сеансты аяқтау"]])("показывает событие и группу на языке %s, фильтрует по сотруднику", async (lang, label) => {

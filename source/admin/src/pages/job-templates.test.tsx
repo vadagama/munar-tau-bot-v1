@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import { JobTemplates } from "./job-templates";
 import { OSI_PRESETS } from "./job-template-presets";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

@@ -3,7 +3,7 @@ import { Alert, AlertDescription, Badge, Button, Card, CardContent } from "@muna
 import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiClientError } from "./api";
-import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { ADD_PREMISES_ROUTE } from "../../core/src/bot/resident-card-route";
 import { PremisesApplication } from "./premises-application";
 import { label, premiseLabels, roleLabels, stateLabels } from "../../core/src/locales/registry";

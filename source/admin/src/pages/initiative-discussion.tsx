@@ -3,7 +3,7 @@ import { useEffect,useRef,useState } from "react";
 import { Input } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { isVersionConflict } from "./version-conflict";
 import { pollDate } from "./poll-types";
 import type { InitiativeView,InitiativeComment } from "./initiative-types";

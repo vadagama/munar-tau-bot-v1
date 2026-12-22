@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useSessionActivity } from "./use-session-activity";
+import { useSessionActivity } from "@munar/client/use-session-activity";
 
 afterEach(() => {
   vi.useRealTimers();

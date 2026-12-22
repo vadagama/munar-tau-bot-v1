@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import { hasRequiredRequestFields, requestKinds, ResidentRequestDetail, ResidentRequestForm } from "../../../resident/src/request-view";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ premises: [] }) }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ premises: [] }) }));
 afterEach(cleanup);
 
 it.each(Object.keys(requestKinds))("требует описание перед отправкой обращения вида %s", kind => {
@@ -35,7 +35,7 @@ it("проверяет обязательные поля одинаково дл
 });
 
 it("показывает исходные материалы в описании и сохраняет повторный текст в ответе", async () => {
-  const { apiFetch } = await import("../lib/api");
+  const { apiFetch } = await import("@munar/client/api");
   const initial = { id: "first", text: "Нет тепла", channel: "resident", author_person_id: "author", created_at: "2026-12-14T12:00:00Z" };
   const file = { owner_type: "message", status: "complete", mime: "application/pdf" };
   vi.mocked(apiFetch).mockResolvedValueOnce({
@@ -57,7 +57,7 @@ it("показывает исходные материалы в описании
 });
 
 it.each(["confirm_result", "return_result"])("приёмка работ — %s", async action => {
-  const { apiFetch } = await import("../lib/api");
+  const { apiFetch } = await import("@munar/client/api");
   const api = vi.mocked(apiFetch);
   api.mockClear().mockImplementation(async path => {
     if (path.endsWith("/visits")) return { items: [] };
@@ -89,7 +89,7 @@ it.each(["confirm_result", "return_result"])("приёмка работ — %s",
 });
 
 it.each([1, 3, 5])("показывает оценку %i звёздами и не предлагает открыть обращение повторно", async value => {
-  const { apiFetch } = await import("../lib/api");
+  const { apiFetch } = await import("@munar/client/api");
   vi.mocked(apiFetch).mockImplementation(async path => {
     if (path.endsWith("/visits")) return { items: [] };
     if (path.includes("/favorites/")) return { favorited: false };

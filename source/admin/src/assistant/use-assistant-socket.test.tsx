@@ -58,7 +58,7 @@ class FakeWebSocket {
   }
 }
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({
   useCabinetIdentity: () => ({
     identity: {
@@ -70,7 +70,7 @@ vi.mock("../lib/identity", () => ({
     },
   }),
 }));
-vi.mock("../lib/supabase", () => ({
+vi.mock("@munar/client/supabase", () => ({
   getSupabase: () => ({
     auth: {
       getSession: async () => ({ data: { session: { access_token: state.jwt } } }),
@@ -78,8 +78,8 @@ vi.mock("../lib/supabase", () => ({
     },
   }),
 }));
-vi.mock("../lib/env", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/env")>()),
+vi.mock("@munar/client/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@munar/client/env")>()),
   appEnv: {
     supabaseUrl: "https://supabase.example",
     supabaseKey: "anon",
@@ -95,7 +95,7 @@ vi.mock("../lib/env", async (importOriginal) => ({
 // WebSocket в jsdom подменяем фейком до импорта хука.
 vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
 
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 const accessEnabled = {
   enabled: true,

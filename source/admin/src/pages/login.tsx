@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import { useLogin } from "@refinedev/core";
 import { useNavigate } from "react-router-dom";
 
-import { appEnv } from "../lib/env";
-import { getSupabase } from "../lib/supabase";
-import { getAuthCallbackError, hadPkceCodeAtLoad } from "../lib/auth-callback";
-import { BrandLogo } from "../components/brand-logo";
-import loginBg from "../assets/login-bg.jpg";
+import { appEnv } from "@munar/client/env";
+import { getSupabase } from "@munar/client/supabase";
+import { getAuthCallbackError, hadPkceCodeAtLoad } from "@munar/client/auth-callback";
+import { BrandLogo } from "@munar/client/brand-logo";
+import loginBg from "@munar/client/login-bg.jpg";
 
 
 

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { apiFetch } from "./api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "./identity";
 import { requestOverdue } from "../pages/request-overdue";
 

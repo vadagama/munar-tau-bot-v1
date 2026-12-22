@@ -8,7 +8,7 @@ import { incidentGuidance, processActionHint } from "../components/process-guida
 import { DetailSection } from "../components/detail-section";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { ActionPanel } from "./action-panel";
 import { useEffect, useRef, useState } from "react";
@@ -17,7 +17,7 @@ import { Tabs } from "../interactive-ui";
 import { Checkbox, DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";

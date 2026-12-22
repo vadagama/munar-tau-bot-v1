@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Typography } from "../display-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { taskInstruction } from "./task-instruction";
 import type { SavedFile } from "./publication-report-files";
 

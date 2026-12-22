@@ -5,7 +5,7 @@ import { AppearanceFields } from "../components/cabinet-appearance/appearance-fi
 import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { Alert, LoadingPlaceholder } from "../display-ui";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { CABINET_APPEARANCE_PATH, CabinetAppearanceContext } from "../lib/cabinet-appearance";
 
 export function AppearanceSettingsPage() {

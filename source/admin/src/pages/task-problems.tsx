@@ -5,7 +5,7 @@ import { useContext, useRef, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { Image } from "lucide-react";
 import { TASK_ACTION_ICONS } from "./task-action-icons";
 type Row = Record<string, unknown>;

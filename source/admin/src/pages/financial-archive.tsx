@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Collapse } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 export interface FinancialArchiveVersion {
   id: string; version: number; title: string; body: string; period_from: string; period_to: string;
   published_at: string | null; replaced_at: string | null; approved: boolean; needs_fix: boolean; correction_note: string;

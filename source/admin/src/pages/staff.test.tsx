@@ -1,4 +1,4 @@
-import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
+import { PAGE_REFRESH_EVENT } from "@munar/client/use-page-refresh";
 import {
   act,
   cleanup,
@@ -10,8 +10,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { StaffPage } from "./staff";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock(
   "../lib/identity",
   () => ({

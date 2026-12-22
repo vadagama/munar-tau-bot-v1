@@ -3,7 +3,7 @@ import "./styles.css";
 import { Bell, Building2, ClipboardList, House, Plus, TicketCheck, UserRound, CircleHelp, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrandLogo } from "../admin/src/components/brand-logo";
+import { BrandLogo } from "@munar/client/brand-logo";
 import { AddPlace, Bind, Demo, Invite, Join, Places, ProfilePage, Register, Settings } from "./account";
 import { ApplicationCard, ApplicationForm, Applications, NewApplication } from "./applications";
 import { CommunityContent, Initiatives, Notices, Poll } from "./community";

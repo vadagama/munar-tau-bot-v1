@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialPublication } from "./financial-publication";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ identity: { id: "finance" } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 it("поздняя обязанность не заменяет выбранный регламент", async () => {

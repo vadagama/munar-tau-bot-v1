@@ -4,7 +4,7 @@ import { Button } from "../components/cabinet-button";
 import { ProcessActions } from "../components/process-card";
 import { Alert } from "../display-ui";
 import { Form, Input } from "../forms-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { TASK_ACTION_ICONS } from "./task-action-icons";
 import { TaskReviewFields } from "./task-review-fields";

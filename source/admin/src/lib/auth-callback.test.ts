@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readCallbackErrorFromLocation } from "./auth-callback";
+import { readCallbackErrorFromLocation } from "@munar/client/auth-callback";
 
 describe("readCallbackErrorFromLocation", () => {
   afterEach(() => {
@@ -58,19 +58,19 @@ describe("hadPkceCodeAtLoad (фиксация при загрузке модул
 
   it("true, если страница загружена с ?code= (возврат PKCE)", async () => {
     window.history.replaceState(window.history.state, "", "/?code=auth-code-1");
-    const { hadPkceCodeAtLoad } = await import("./auth-callback");
+    const { hadPkceCodeAtLoad } = await import("@munar/client/auth-callback");
     expect(hadPkceCodeAtLoad()).toBe(true);
   });
 
   it("false без кода в URL", async () => {
     window.history.replaceState(window.history.state, "", "/login?error=server_error");
-    const { hadPkceCodeAtLoad } = await import("./auth-callback");
+    const { hadPkceCodeAtLoad } = await import("@munar/client/auth-callback");
     expect(hadPkceCodeAtLoad()).toBe(false);
   });
 
   it("false, если код появился в URL уже после загрузки модуля", async () => {
     window.history.replaceState(window.history.state, "", "/login");
-    const { hadPkceCodeAtLoad } = await import("./auth-callback");
+    const { hadPkceCodeAtLoad } = await import("@munar/client/auth-callback");
     window.history.replaceState(window.history.state, "", "/?code=late-code");
     expect(hadPkceCodeAtLoad()).toBe(false);
   });

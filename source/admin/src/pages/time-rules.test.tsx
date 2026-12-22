@@ -1,10 +1,10 @@
 import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {TimeRulesPage} from "./time-rules";
-import {apiFetch} from "../lib/api";
+import {apiFetch} from "@munar/client/api";
 import {ruleContract} from "../../../core/src/domains/timing/contracts";
 import {getButton} from "../test/buttons";
-vi.mock("../lib/api",()=>({apiFetch:vi.fn()}));
+vi.mock("@munar/client/api",()=>({apiFetch:vi.fn()}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.clearAllMocks();});
 it("ZAY-04: регламент охраны сохраняет минуты реакции и упреждение", async () => {
   vi.mocked(apiFetch).mockResolvedValue({ items: [{

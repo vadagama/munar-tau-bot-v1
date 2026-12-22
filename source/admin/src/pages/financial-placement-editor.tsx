@@ -2,7 +2,7 @@ import { Alert, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { financialPlacementValues } from "./financial-placement-values";
 import { isVersionConflict } from "./version-conflict";

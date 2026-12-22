@@ -1,9 +1,9 @@
 import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
 import { afterEach,expect,it,vi } from "vitest";
 import { InitiativePhotos } from "./initiative-photos";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import type { InitiativeView } from "./initiative-types";
-vi.mock("../lib/api",()=>({apiFetch:vi.fn()}));
+vi.mock("@munar/client/api",()=>({apiFetch:vi.fn()}));
 afterEach(()=>{cleanup();vi.resetAllMocks();});
 const item={id:"idea",version:4,can_attach:true} as InitiativeView;
 it("загрузка передаёт версию и владельца, сохранение подтверждается сервером",async()=>{

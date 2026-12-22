@@ -24,8 +24,8 @@ import {
   CardTitle,
   LoadingPlaceholder,
 } from "@munar/ui";
-import { BrandLogo } from "../../admin/src/components/brand-logo";
-import { useSessionActivity } from "../../admin/src/lib/use-session-activity";
+import { BrandLogo } from "@munar/client/brand-logo";
+import { useSessionActivity } from "@munar/client/use-session-activity";
 import { SESSION_ACTIVITY_PATH } from "../../core/src/auth/session";
 import { ROLE_LABELS, ROLE_LABELS_KK } from "../../core/src/pdp/roles";
 import {

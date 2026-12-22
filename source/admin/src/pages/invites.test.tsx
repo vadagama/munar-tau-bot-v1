@@ -3,8 +3,8 @@ import { findButton, getButton } from "../test/buttons";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { InvitesPage } from "./invites";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", async (original) => ({ ...await original<typeof import("../lib/api")>(), apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", async (original) => ({ ...await original<typeof import("@munar/client/api")>(), apiFetch: vi.fn() }));
 
 const invite = {
   id: "inv-1",

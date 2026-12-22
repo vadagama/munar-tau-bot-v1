@@ -2,7 +2,7 @@ import { Alert, AlertDescription, Badge, Button, LoadingPlaceholder } from "@mun
 import "@munar/ui/theme.css";
 import { AlertCircle, Bell, ChevronRight, CircleCheck, ClipboardList, LogOut, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrandLogo } from "../admin/src/components/brand-logo";
+import { BrandLogo } from "@munar/client/brand-logo";
 import { dateLabel, loadWorkspace, localStamp, queue, reportEvents, seed, storeWorkspace, type Event, type Task, type Workspace } from "./model";
 import { Overview, type TaskFilter } from "./overview";
 import { ProfileStatistics } from "./profile-statistics";

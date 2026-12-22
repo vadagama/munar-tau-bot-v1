@@ -2,11 +2,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistryPage } from "./registry";
-import { ApiClientError, apiFetch } from "../lib/api";
-import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
+import { ApiClientError, apiFetch } from "@munar/client/api";
+import { PAGE_REFRESH_EVENT } from "@munar/client/use-page-refresh";
 
-vi.mock("../lib/api", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/api")>(),
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(),
   apiFetch: vi.fn(),
 }));
 afterEach(() => {

@@ -1,8 +1,8 @@
 import { ProfileMenu } from "./profile-menu";
 import { Alert, Badge, LoadingPlaceholder, Space, Typography } from "../display-ui";
-import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
-import { useSessionActivity } from "../lib/use-session-activity";
-import { apiFetch } from "../lib/api";
+import { PAGE_REFRESH_EVENT, usePageRefresh } from "@munar/client/use-page-refresh";
+import { useSessionActivity } from "@munar/client/use-session-activity";
+import { apiFetch } from "@munar/client/api";
 import { SESSION_ACTIVITY_PATH } from "../../../core/src/auth/session";
 import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
 import { Menu as MenuIcon } from "lucide-react";
@@ -22,7 +22,7 @@ import {
   canSeeTemplates,
   useCabinetIdentity,
 } from "../lib/identity";
-import { isAndroidStaff } from "../lib/env";
+import { isAndroidStaff } from "@munar/client/env";
 import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
 import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
 import { CabinetAppearanceContext, useCabinetAppearance } from "../lib/cabinet-appearance";

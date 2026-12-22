@@ -7,7 +7,7 @@ import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { BuildingAudiencePresets } from "../components/building-audience-presets";
 import { DeadlineDatePicker } from "../components/deadline-input";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { PollDetails } from "./poll-details";
 import { isVersionConflict } from "./version-conflict";

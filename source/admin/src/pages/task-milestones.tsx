@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CircleCheck, ClipboardList, FileText, History, MessageSquareText, Undo2 } from "lucide-react";
 import { taskStateText } from "../../../core/src/locales/tasks";
 import { Alert, Descriptions, Typography } from "../display-ui";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 import { SavedFileGallery, type SavedFile } from "./publication-report-files";
 

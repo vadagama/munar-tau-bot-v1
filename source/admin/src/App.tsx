@@ -41,7 +41,7 @@ import { HomePage } from "./pages/home";
 import { LoginPage } from "./pages/login";
 import { ThemePreviewPage } from "./pages/theme-preview";
 import { useCabinetIdentity } from "./lib/identity";
-import { isAndroidStaff } from "./lib/env";
+import { isAndroidStaff } from "@munar/client/env";
 
 const WorkerPage = lazy(() => import("./worker/page"));
 

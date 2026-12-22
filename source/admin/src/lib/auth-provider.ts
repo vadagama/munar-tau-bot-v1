@@ -5,11 +5,11 @@
 
 import type { AuthProvider } from "@refinedev/core";
 
-import { ApiClientError, apiFetch } from "./api";
-import { appEnv } from "./env";
-import { getSupabase } from "./supabase";
-import { logout } from "./logout";
-import { signInWithTelegram } from "./telegram-auth";
+import { ApiClientError, apiFetch } from "@munar/client/api";
+import { appEnv } from "@munar/client/env";
+import { getSupabase } from "@munar/client/supabase";
+import { logout } from "@munar/client/logout";
+import { signInWithTelegram } from "@munar/client/telegram-auth";
 import type { MeResponse } from "./types";
 
 export const authProvider: AuthProvider = {

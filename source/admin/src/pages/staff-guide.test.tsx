@@ -8,9 +8,9 @@ vi.mock("../lib/identity", async load => ({
   ...await load<typeof import("../lib/identity")>(),
   useCabinetIdentity: () => ({ roles: state.roles }),
 }));
-vi.mock("../lib/supabase", () => ({ getSupabase: () => null }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
-import { apiFetch } from "../lib/api";
+vi.mock("@munar/client/supabase", () => ({ getSupabase: () => null }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 it("открывает защищённую тему в самой странице, сохраняет ссылки и поиск", async () => {

@@ -3,7 +3,7 @@ import { useEffect,useRef,useState } from "react";
 import { Input } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import type { InitiativeView } from "./initiative-types";
 type Photo={id:string;filename:string;status:string;size_bytes:number};
 export function InitiativePhotos({item,onChanged}:{item:InitiativeView;onChanged:()=>void}){

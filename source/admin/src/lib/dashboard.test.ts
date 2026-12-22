@@ -1,11 +1,11 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { analyticsLink, moveWidget, parseDashboardPreferences, useDashboardResource } from "./dashboard";
-import { PAGE_REFRESH_EVENT } from "./use-page-refresh";
+import { PAGE_REFRESH_EVENT } from "@munar/client/use-page-refresh";
 
-vi.mock("./api", async importOriginal => ({
-  ...await importOriginal<typeof import("./api")>(),
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(),
   apiFetch: vi.fn(),
 }));
 const actor = vi.hoisted(() => ({ session: "session-1" }));

@@ -9,7 +9,7 @@ import { ProcessActions, ProcessOverview } from "../components/process-card";
 import { Alert, Descriptions, List, Typography } from "../display-ui";
 import { Input, Select } from "../forms-ui";
 import { Modal } from "../interactive-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 import {
   accessApplicationsApi, applicationAssignee, applicationKind, applicationState, type Application,

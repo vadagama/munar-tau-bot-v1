@@ -1,11 +1,11 @@
-import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { mergeRowBatch, readRowWindow } from "@munar/client/row-window";
 import { Alert, Empty, List, LoadingPlaceholder, Typography } from "../display-ui";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { initiativeDeadline } from "./initiative-values";
 import { useEffect,useRef,useState } from "react";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ConfigurableTable } from "../components/configurable-table";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { DetailSection } from "../components/detail-section";

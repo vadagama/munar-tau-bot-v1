@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { AccessApplicationSettingsPage } from "./access-application-settings";
 
-vi.mock("../lib/api", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/api")>(),
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(),
   apiFetch: vi.fn(),
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

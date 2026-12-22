@@ -15,7 +15,7 @@ import { CircleHelp, SlidersHorizontal } from "lucide-react";
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Label } from "@munar/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiClientError, apiFetch, miniApp } from "./api";
-import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 
 type Lang = "ru" | "kk";
 type State = "pending_review" | "need_clarification" | "rejected" | "approved" | "disputed" | "withdrawn";

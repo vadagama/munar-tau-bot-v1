@@ -5,9 +5,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { SectionIcon } from "../components/cabinet-appearance/section-icon";
 import { ArticleBody, guideLink, normalize, readTopics, type GuideTopic } from "../components/guide/articles";
 import { type MarkerMap } from "../components/guide/photo";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { canSeeTasks, useCabinetIdentity } from "../lib/identity";
-import { getSupabase } from "../lib/supabase";
+import { getSupabase } from "@munar/client/supabase";
 import "../styles/staff-guide.css";
 
 export function StaffGuidePage() {

@@ -1,12 +1,12 @@
 import { Alert, Space, Typography } from "../display-ui";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useEffect, useState } from "react";
 import { Tabs } from "../interactive-ui";
 import { Form, Input, InputNumber, Select, Switch } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { useCabinetIdentity } from "../lib/identity";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 type Category = {
   id: string;
   name_ru: string;

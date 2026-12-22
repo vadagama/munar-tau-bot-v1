@@ -2,7 +2,7 @@ import { Button, Input, Label } from "@munar/ui";
 import { useRef, useState } from "react";
 import { Alert, Space } from "../display-ui";
 import { Modal } from "../interactive-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 
 export interface InviteLink {

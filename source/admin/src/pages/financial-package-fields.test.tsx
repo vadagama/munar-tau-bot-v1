@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Form } from "../forms-ui";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialPackageFields } from "./financial-package-fields";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 function Harness({ selected = false, extra = false }: { selected?: boolean; extra?: boolean }) { const [form] = Form.useForm(); const disclosed = Form.useWatch("disclosed_version_ids", form), bases = Form.useWatch("basis_versions", form); return <Form form={form} initialValues={{ obligation_id: "duty", ...(selected ? { basis_versions: [{ code: "council", document_version_id: "a" }, ...(extra ? [{ code: "annex", document_version_id: "x" }] : [])], disclosed_version_ids: ["a", ...(extra ? ["x"] : [])] } : {}) }}><FinancialPackageFields form={form} obligations={[{ id: "duty", period_from: "2026-09-01", period_to: "2026-09-30" }]} versions={selected ? ["a", "b", "x"].map(id => ({ id, document_id: id, title: `Основание ${id}`, kind: "decision_basis", audience: "owner", version: 1, signed: true })) : []} /><output data-testid="disclosed">{JSON.stringify(disclosed ?? [])}</output><output data-testid="bases">{JSON.stringify(bases ?? [])}</output></Form>; }
 const duty = { id: "duty", period_from: "2026-09-01", period_to: "2026-09-30", building_ids: ["house"], rule_snapshot: { definition: { form_description: "Согласованная форма", report_signed_required: true,

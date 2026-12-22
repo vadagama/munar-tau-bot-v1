@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { CalendarInput, Form, Input } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { TASK_ACTION_ICONS } from "./task-action-icons";
 import { AddReportFiles, FileGrid, PendingFileTile, ReportPhotoPreview, SavedFileTile } from "./publication-report-files";
 import type { EvidenceRequirement } from "../../../core/src/domains/tasks/report";

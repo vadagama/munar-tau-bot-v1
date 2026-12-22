@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import * as features from "../lib/cabinet-features";
 import { AppLayout } from "./app-layout";
 
@@ -25,7 +25,7 @@ vi.mock("../lib/identity", async importOriginal => ({
     } : undefined,
   }),
 }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
 afterEach(() => {
   cleanup();
   state.roles = ["chairman", "tech_admin"];

@@ -1,12 +1,12 @@
 import { Alert, Card, Space, Tag, Typography } from "../display-ui";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useState } from "react";
 import { Statistic } from "../interactive-ui";
 import { Upload } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 interface FilePayload {
   filename: string;
   content_type: string;

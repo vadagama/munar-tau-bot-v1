@@ -12,7 +12,7 @@ import { ConfigurableTable } from "../components/configurable-table";
 import type { TableColumnsType } from "../interactive-ui";
 import { taskAssigneeOptions } from "./task-assignees";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { ActionPanel } from "./action-panel";
 import { TaskProblems } from "./task-problems";
@@ -28,7 +28,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
 import {
   TASK_ACTION_TEXT,

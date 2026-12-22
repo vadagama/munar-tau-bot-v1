@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReportsPage } from "./reports";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 const session = vi.hoisted(() => ({ identity: "one", roles: ["administrator"] }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: session.roles, identity: { id: session.identity } }) }));
 const result = {
   available: true, is_test: false, filter_options: { buildings: [], assignees: [] },

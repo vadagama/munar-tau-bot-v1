@@ -6,12 +6,12 @@ import { WorkScheduleDetails } from "./work-schedule-details";
 import { CardDrawer } from "./card-drawer";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useEffect, useState } from "react";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 export interface Rule {
   contract?: {version:number;start:string;calendar_pause:string;business_pause:string;finish:string;effect:string};

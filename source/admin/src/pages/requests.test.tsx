@@ -10,10 +10,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RequestsPage } from "./requests";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { findButton as findSharedButton } from "../test/buttons";
 const testIdentity = vi.hoisted(() => ({ roles: [] as string[] }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock(
   "../lib/identity",
   () => ({

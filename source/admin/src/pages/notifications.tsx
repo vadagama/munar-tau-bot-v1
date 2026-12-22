@@ -4,13 +4,13 @@ import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useCallback, useEffect, useState } from "react";
 import { Modal } from "../interactive-ui";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
 interface Settings {
   language: "ru" | "kk";

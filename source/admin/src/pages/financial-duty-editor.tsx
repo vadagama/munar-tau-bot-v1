@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import type { Dayjs } from "dayjs";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { FinancialRuleDetails } from "./financial-rule-details";
 import { FinancialStaffFields } from "./financial-staff-fields";

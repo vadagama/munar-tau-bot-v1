@@ -2,10 +2,10 @@ import { getButton,findButton } from "../test/buttons";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicationsPage } from "./publications";
-import { ApiClientError, apiFetch } from "../lib/api";
-import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
-vi.mock("../lib/api", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/api")>(), apiFetch: vi.fn(),
+import { ApiClientError, apiFetch } from "@munar/client/api";
+import { PAGE_REFRESH_EVENT } from "@munar/client/use-page-refresh";
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(), apiFetch: vi.fn(),
 }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["chairman"], identity: { id: "person" } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

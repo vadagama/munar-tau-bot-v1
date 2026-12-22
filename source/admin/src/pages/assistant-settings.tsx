@@ -12,12 +12,12 @@ import "./assistant-settings.css";
 import { EyeOff, Eye } from "lucide-react";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useEffect, useRef, useState } from "react";
 import { Segmented } from "../interactive-ui";
 import { Input, InputNumber, Select, Switch } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { canSeeAssistantSettings, useCabinetIdentity } from "../lib/identity";
 import type { AssistantSettingsJson, AssistantUsageHistoryJson, AssistantUserRowJson } from "../lib/types";
 

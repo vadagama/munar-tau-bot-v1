@@ -1,9 +1,9 @@
 import { Alert, List, LoadingPlaceholder, Typography } from "../display-ui";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useEffect,useRef,useState } from "react";
 
 import { DetailSection } from "../components/detail-section";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { pollDate,type PollSummary,type PollView } from "./poll-types";
 export function PollResults({poll}:{poll:PollView}){
   const [result,setResult]=useState<PollSummary|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { fn } from "storybook/test";
 import { Card, CardContent, LocalMediaGallery, MediaPicker } from "./index";
 
-const courtyard = new URL("../../admin/src/assets/login-bg.jpg", import.meta.url).href;
+const courtyard = new URL("../../client/src/login-bg.jpg", import.meta.url).href;
 
 interface AttachmentControls {
   kk: boolean;

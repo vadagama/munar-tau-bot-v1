@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ResidentApplications } from "../../../resident/src/access-applications";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
