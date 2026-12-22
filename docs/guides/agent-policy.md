@@ -22,11 +22,12 @@ related: ["../../engineering.yaml", "../../product.yaml", "../../AGENTS.md"]
 - Деплой — статика Cloudflare Pages и облачный Supabase; на демонстрационном
   стенде файлы хранятся в Cloudflare R2 (ADR-025), AI-ассистент развёрнут
   отдельным Cloudflare Worker (ADR-021); контейнерный стек OrbStack используется для локальной разработки (ADR-030).
+  Переключатель контура — `environment.mode` ([ADR-033](../decisions/033-cloud-local-mode-switch.md), [руководство](environments.md)); в продукте и CI контейнеров, Kubernetes и GitOps нет.
   Поля `deployment` в `engineering.yaml` это отражают.
 
 ## 2. Документы
 
-- Архитектурные решения ведутся в `docs/decisions/` (ADR-001…ADR-030), а не в
+- Архитектурные решения ведутся в `docs/decisions/` (ADR-001…ADR-033), а не в
   `docs/adrs/`. Перенос каталога — отдельное согласованное изменение со
   ссылками из AGENTS.md, `docs/README.md` и кода.
 - Спецификации — каталоги `docs/specs/SPEC-NNNN-name/` с документами
@@ -43,6 +44,8 @@ related: ["../../engineering.yaml", "../../product.yaml", "../../AGENTS.md"]
 - Интеграционные тесты сохранены в Git, но не запускаются автоматически и не
   запускаются агентом без явного запроса (решение пользователя 23.10.2026).
   Ручной запуск: `RUN_INTEGRATION_TESTS=1 npm run test:integration`.
+  В режиме `cloud` допустима только БД Sydney, в режиме `local` — локальная БД
+  `127.0.0.1:54322` (см. `docs/guides/environments.md`).
 - Playwright в продукте не установлен. Браузерные сценарии кабинета выполняются
   в jsdom (Vitest). Доступность проверяется через `@storybook/addon-a11y` в
   Storybook. Подключение Playwright — отдельное согласованное изменение.
@@ -60,7 +63,9 @@ related: ["../../engineering.yaml", "../../product.yaml", "../../AGENTS.md"]
 ## 5. Навыки
 
 - Общие навыки берутся из глобального каталога `~/.agents/skills/`; в Git
-  продукта остаётся только собственный `.agents/skills/bot-message-templates`.
+  продукта остаются только собственные навыки в `.agents/skills/`:
+  `bot-message-templates`, `switch-environment`, `osi-data-ops`,
+  `service-health`, `service-backup`, `service-release`, `service-incident`.
 - Ревизии общих навыков указаны как `global-install`: точные SHA проверяются
   через `go-project-platform-manager` (гейт актуальности G5) и фиксируются
   отдельным изменением.

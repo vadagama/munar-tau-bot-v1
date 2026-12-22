@@ -310,3 +310,45 @@ skills:
     paths: [".agents/skills/bot-message-templates"]
     purpose: "шаблоны сообщений и уведомлений ботов (ADR-010/011)"
     status: current
+  - name: switch-environment
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/switch-environment"]
+    purpose: "переключение облачного (Supabase/Cloudflare) и локального (OrbStack/localhost) режима"
+    status: current
+  - name: osi-data-ops
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/osi-data-ops"]
+    purpose: "операции с данными ОСИ через API /v1 с личным JWT (INIT-0002)"
+    status: current
+  - name: service-health
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/service-health"]
+    purpose: "сводка состояния сервиса, только чтение (INIT-0007)"
+    status: current
+  - name: service-backup
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/service-backup"]
+    purpose: "резервные копии и восстановление по OPS-03 (INIT-0007)"
+    status: current
+  - name: service-release
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/service-release"]
+    purpose: "выпуск сервиса, миграции, деплой, пост-проверки и откат (INIT-0007)"
+    status: current
+  - name: service-incident
+    source: project
+    revision: main
+    scope: project
+    paths: [".agents/skills/service-incident"]
+    purpose: "runbook инцидента сервиса и регистрация недоступности компонентов (INIT-0007)"
+    status: current

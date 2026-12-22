@@ -1,4 +1,6 @@
-{
+export type GuideMarker = [label: string, left: number, top: number, width: number, height: number];
+
+export const markers: Record<string, GuideMarker[]> = {
   "open-staff-guide": [
     ["Откройте руководство",8,685,224,44]
   ],
@@ -700,4 +702,4 @@
     ["Настройте блок заданий",485,533,38,22],
     ["Закончите настройку",875,833,80,36]
   ]
-}
+};

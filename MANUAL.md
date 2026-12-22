@@ -2,9 +2,13 @@
 
 Для разработки и приёмки новой фичи или исправления выполните `npm run stand` из `source/`. Команда обновляет локальную копию Frankfurt в OrbStack и запускает три кабинета. Адреса, права на чтение источника, запуск Telegram и путь релиза приведены в [руководстве стенда](docs/guides/local-stand.md).
 
+## Режим среды
+
+Режим проекта задаёт одна строка корневого `environment.mode`: `cloud` (Supabase Cloud + Cloudflare) или `local` (Supabase CLI в Docker OrbStack + localhost). Агенты читают файл до первой команды; порядок переключения и локальный запуск — в [docs/guides/environments.md](docs/guides/environments.md). В режиме `local` нативные сборки `source/native/build.py` не выполняются: им нужен HTTPS-origin.
+
 ## Клиенты с облачным бэкендом
 
-Оба клиента собираются на компьютере разработчика. Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt. Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
+Оба клиента собираются на компьютере разработчика. В режиме `cloud` Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt; в режиме `local` — в локальном Supabase CLI (Docker OrbStack). Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
 
 ## Веб
 
@@ -45,7 +49,6 @@ adb install -r source/native/bin/staff.apk
 Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
 
 Проверяйте версию компилятора в самом Go-бинарнике командой `go version -m <файл>`, затем запускайте `govulncheck -mode=binary <файл>`. В macOS бинарник находится в `Contents/MacOS/` пакета `.app`. Для Android извлеките `lib/arm64-v8a/libwails.so` из APK. Для iOS проверьте исполняемый файл в `.xcarchive/Products/Applications/<приложение>.app/`. Если формат или метаданные файла не поддерживаются сканером, отдельно зафиксируйте результат проверки исходников или промежуточной сборки для той же платформы.
-
 В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
 Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
 Список с адресами, историей и статистикой загружается из `GET /v1/tasks/mine/workspace`.
