@@ -323,6 +323,16 @@ export class MemoryAuditRepo implements AuditRepo {
     return entry;
   }
 
+  public listActors(_exec: DbExecutor, visibility: AuditVisibility) {
+    const actors = new Map<string, string>();
+    for (const entry of this.entries) {
+      if (entry.actorPersonId && entry.actorName && isVisibleEntry(entry, visibility)) {
+        actors.set(entry.actorPersonId, entry.actorName);
+      }
+    }
+    return Promise.resolve([...actors].map(([id, full_name]) => ({ id, full_name })));
+  }
+
   public async list(
     _exec: DbExecutor,
     filter: AuditListFilter,

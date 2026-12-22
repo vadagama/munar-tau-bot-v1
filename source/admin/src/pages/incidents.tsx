@@ -1,3 +1,5 @@
+import { sortBuildingOptions } from "../lib/building-options";
+import { Hand, UserRoundPen } from "lucide-react";
 import { Alert, Card, List, Space, Typography } from "../display-ui";
 import { useSearchParams } from "react-router-dom";
 import { DeadlineDatePicker } from "../components/deadline-input";
@@ -14,13 +16,14 @@ import dayjs from "dayjs";
 import { Tabs } from "../interactive-ui";
 import { Checkbox, DatePicker, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { useCabinetIdentity } from "../lib/identity";
 import { BoardView, ViewToggle, useBoardView } from "./board";
 import { CardDrawer } from "./card-drawer";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
-// Состояния инцидента — колонки доски (VS-7, docs/request-lifecycle.md §6).
+// Состояния инцидента — колонки доски (VS-7).
 const INCIDENT_STATES: Record<string, string> = {
   signal_check: "Проверка сигнала",
   confirmed: "Подтверждена",
@@ -54,7 +57,7 @@ export function IncidentsPage() {
 function IncidentPanel() {
   const [entityQuery, setEntityQuery] = useSearchParams();
   const [activeTab, setActiveTab] = useState("incidents");
-  const { roles } = useCabinetIdentity(),
+  const { identity, roles } = useCabinetIdentity(),
     [view, setView] = useBoardView("view.incidents"),
     manager = roles.some((r) =>
       ["chairman", "administrator", "deputy"].includes(r)
@@ -89,6 +92,7 @@ function IncidentPanel() {
       if (g === generation.current) {
         setRows(r.items);
         setSignals(s.items);
+        return s.items;
       }
     } catch (e) {
       if (g === generation.current) fail(e);
@@ -206,13 +210,22 @@ function IncidentPanel() {
         setDistribution((result.items as Row[]) ?? []);
       }
       await refresh();
+      if (action === "assign") setCard(null);
       if (!["shift", "assign"].includes(action ?? "")) {
         await open(String(result.id ?? card?.id));
       }
       setAction(null);
     } catch (e) {
       if (e instanceof Error) fail(e);
-      if (isVersionConflict(e) && card) {
+      if (isVersionConflict(e) && card && action === "assign") {
+        const latestSignals = await refresh();
+        if (latestSignals) {
+          const current = latestSignals.find(signal => signal.id === card.id && !signal.accepted_at);
+          setCard(current ?? null);
+          if (!current) setAction(null);
+          setError(VERSION_CONFLICT_MESSAGE);
+        }
+      } else if (isVersionConflict(e) && card) {
         try {
           setCard(await apiFetch<Row>(`/v1/incidents/${card.id}`));
           setError(VERSION_CONFLICT_MESSAGE);
@@ -222,12 +235,12 @@ function IncidentPanel() {
       setBusy(false);
     }
   }
+  const pendingSignals = signals.filter(signal => !signal.accepted_at);
   const scope = (card?.scope as Row[] | undefined) ?? [];
-  const buildingOptions = buildings.map((b) => ({
+  const buildingOptions = sortBuildingOptions(buildings.map(b => ({
       value: String(b.id),
-      label: String(b.name ?? b.code ?? b.id),
-    })
-    ),
+      label: b.name ?? b.code ?? b.id,
+    }))),
     personOptions = people.map((p) => ({
       value: String(p.id),
       label: String(p.full_name ?? p.id),
@@ -266,7 +279,35 @@ function IncidentPanel() {
             label: "Инциденты",
             children: (
               <>
-
+                {pendingSignals.length > 0 && (
+                  <section aria-labelledby="pending-signals-heading" className="mb-4">
+                    <h2 id="pending-signals-heading" className="mb-2 text-base font-semibold">Непринятые срочные сигналы</h2>
+                    <ConfigurableTable mobileSortPlacement="none"
+                      rowKey="id"
+                      dataSource={pendingSignals}
+                      columns={[{ title: "Описание", dataIndex: "description" }, {
+                        key: "actions",
+                        title: "Действия",
+                        rowActions: true,
+                        render: (_, signal) => (
+                          <div className="ui-row-actions">
+                            {manager && <RowActionButton label="Назначить ответственного" icon={UserRoundPen} disabled={busy}
+                              onClick={() => { setCard(signal); void begin("assign"); }} />}
+                            {identity && identity.id === signal.responsible_person_id && <RowActionButton label="Принять ответственность" icon={Hand} loading={busy}
+                              onClick={() => {
+                                setBusy(true);
+                                void apiFetch(`/v1/emergency-signals/${signal.id}/accept`, {
+                                  method: "POST",
+                                  body: { expected_version: signal.version },
+                                  idempotencyKey: crypto.randomUUID(),
+                                }).then(refresh).catch(fail).finally(() => setBusy(false));
+                              }} />}
+                          </div>
+                        ),
+                      }]}
+                    />
+                  </section>
+                )}
                 {view === "board" ? (
                   <BoardView
                     columns={BOARD_COLUMNS}
@@ -295,7 +336,7 @@ function IncidentPanel() {
                     )}
                   />
                 ) : (
-                  <ConfigurableTable storageKey="columns.incidents" onMobileRowClick={r => void open(String(r.id))} settingsPlacement={activeTab === "incidents" ? "page" : "inline"} mobileSortPlacement={activeTab === "incidents" ? "page" : "none"}
+                  <ConfigurableTable onMobileRowClick={r => void open(String(r.id))} mobileSortPlacement={activeTab === "incidents" ? "page" : "none"}
                     rowKey="id"
                     dataSource={rows}
                     mobileRender={r => <div className="mobile-summary"><Typography.Text type="secondary">{String(r.number)} · {names[String(r.state)] ?? String(r.state)}</Typography.Text><div><Button type="link" onClick={() => void open(String(r.id))}>{String(r.title)}</Button></div></div>}
@@ -315,55 +356,6 @@ function IncidentPanel() {
               </>
             ),
           },
-          {
-            key: "signals",
-            label: "Срочные сигналы",
-            children: (
-              <ConfigurableTable storageKey="columns.emergency-signals" settingsPlacement={activeTab === "signals" ? "page" : "inline"} mobileSortPlacement={activeTab === "signals" ? "page" : "none"}
-                rowKey="id"
-                dataSource={signals}
-                scroll={{ x: 650 }}
-                columns={[{ title: "Описание", dataIndex: "description" }, {
-                  title: "Принятие",
-                  dataIndex: "accepted_at",
-                  render: (_, r) => (
-                    <Space wrap>
-                      {manager && (
-                        <Button
-                          onClick={() => {
-                            setCard(r);
-                            void begin("assign");
-                          }}
-                        >
-                          Назначить ответственного
-                        </Button>
-                      )}
-                      {r.accepted_at ? "Принято" : (
-                        <Button
-                          loading={busy}
-                          onClick={() => {
-                            setBusy(true);
-                            void apiFetch(
-                              `/v1/emergency-signals/${r.id}/accept`,
-                              {
-                                method: "POST",
-                                body: { expected_version: r.version },
-                                idempotencyKey: crypto.randomUUID(),
-                              },
-                            ).then(refresh).catch(fail).finally(() =>
-                              setBusy(false)
-                            );
-                          }}
-                        >
-                          Принять ответственность
-                        </Button>
-                      )}
-                    </Space>
-                  ),
-                }]}
-              />
-            ),
-          },
           ...(manager
             ? [{
               key: "duty",
@@ -371,7 +363,7 @@ function IncidentPanel() {
               children: (
                 <>
 
-                  <ConfigurableTable storageKey="columns.duty-shifts" settingsPlacement={activeTab === "duty" ? "page" : "inline"} mobileSortPlacement={activeTab === "duty" ? "page" : "none"}
+                  <ConfigurableTable mobileSortPlacement={activeTab === "duty" ? "page" : "none"}
                     rowKey="id"
                     dataSource={shifts}
                     scroll={{ x: 650 }}
@@ -485,7 +477,7 @@ function IncidentPanel() {
           : action === "distribute"
           ? "Передать итог обращениям"
           : names[action ?? ""]}
-        onCancel={() => setAction(null)}
+        onCancel={() => { if (action === "assign") setCard(null); setAction(null); }}
         onOk={() => void submit()}
         busy={busy}
       >
@@ -498,7 +490,7 @@ function IncidentPanel() {
           {(action === "create" || (action === "update" && editScope)) && (
             <Form.List name="scope">
               {(fields, { add, remove }) => (
-                <>
+                <div className="mb-4 grid gap-4">
                   {fields.map((field) => (
                     <Card
                       key={field.key}
@@ -548,10 +540,10 @@ function IncidentPanel() {
                       </Button>
                     </Card>
                   ))}
-                  <Button onClick={() => add({})}>
+                  <Button className="justify-self-start" onClick={() => add({})}>
                     Добавить зону / услугу
                   </Button>
-                </>
+                </div>
               )}
             </Form.List>
           )}

@@ -7,6 +7,9 @@
 @source "../../admin/src";
 @source "../../landing/telegram-cta.tsx";
 
+/* Тёмная палитра включается только явно, независимо от настроек ОС. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -31,6 +34,7 @@
   --color-ring: var(--ring);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-control-border: var(--control-border);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -47,16 +51,29 @@
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-xl: var(--surface-radius);
+  --shadow-sm: var(--surface-shadow);
+  --shadow-xs: var(--control-shadow);
 }
 
 :root {
+  --field-icon-size: 1rem;
   --primary-hover: #2e5f54;
   --info: #305a83;
   --success: #1a7335;
   --warning: #875415;
   --cabinet-primary-border: #c3dcd2;
   --cabinet-primary-border-hover: #94c5b4;
+}
+
+:where(form, .field-input-group) [data-slot=button] > svg {
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
+}
+
+[data-slot=input]::-webkit-calendar-picker-indicator {
+  width: var(--field-icon-size);
+  height: var(--field-icon-size);
 }
 
 [data-cabinet-theme=neutral] {
@@ -76,9 +93,15 @@
 }
 
 @layer base {
+  :where(a[href]:not([data-slot=button])) { text-decoration-line: underline; text-underline-offset: 3px; }
   [data-slot] { box-sizing: border-box; border-color: var(--border); border-style: solid; border-width: 0; }
   [data-slot=button], [data-slot=input], [data-slot=textarea] { font-family: inherit; }
   [data-slot=button] { cursor: pointer; text-decoration: none; }
   [data-slot=button]:where([data-variant=ghost], [data-variant=link]) { background: transparent; }
+  [data-slot=button][data-variant=ghost]:where(:not([role=menuitem], .calendar-field__trigger, [data-slot=calendar] *)) {
+    border-width: 1px;
+    border-color: var(--control-border);
+    box-shadow: var(--control-shadow);
+  }
   [data-slot=button]:disabled { cursor: default; }
 }

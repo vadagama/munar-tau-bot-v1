@@ -1,4 +1,6 @@
 import { processReportExports } from "../../core/src/domains/reports/jobs.ts";
+import { sweepGateReactions } from "../../core/src/domains/access-applications/gate-reaction.ts";
+import { sweepApplicationReminders } from "../../core/src/domains/access-applications/application-reminders.ts";
 import { captureReportKpi } from "../../core/src/domains/reports/history.ts";
 import { reconcileInitiativeSupport } from "../../core/src/domains/initiatives/reconcile.ts";
 import { reconcileOpenPolls } from "../../core/src/domains/polls/reconcile.ts";
@@ -19,7 +21,7 @@ import { sweepConfirmationTimers } from "../../core/src/domains/timing/request-t
 import { sweepRequests } from "../../core/src/domains/requests/jobs.ts";
 import { processRequestUploads } from "../../core/src/bot/request-files.ts";
 import { botTokenEnv, type BotKind } from "../../core/src/bot/bots.ts";
-import { SupabaseFileStorage } from "../../core/src/domains/requests/files.ts";
+import { createFileStorage } from "../_shared/file-storage.ts";
 import { processImportBatches } from "../../core/src/domains/registry/import.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
@@ -46,6 +48,7 @@ import type { RegistryDeps } from "../../core/src/domains/registry/service.ts";
 
 import { type EnvSource } from "../../core/src/config/env.ts";
 import { ApiError, toErrorResponse } from "../../core/src/errors/api.ts";
+import { telegramSendPublicationFile } from "./publication-media.ts";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
@@ -61,6 +64,7 @@ export async function telegramSendMessage(
   chatId: string,
   text: string,
   replyMarkup?: unknown,
+  editMessageId?: number,
 ): Promise<void> {
   const base: Record<string, unknown> = { chat_id: chatId, text };
   const attempts: Record<string, unknown>[] = [
@@ -71,6 +75,19 @@ export async function telegramSendMessage(
       ...(replyMarkup === undefined ? {} : { reply_markup: replyMarkup }),
     },
   ];
+  if (editMessageId !== undefined) {
+    const response = await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...attempts[0], message_id: editMessageId }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (response.ok && result.ok === true) return;
+    if (response.status !== 400) throw telegramDeliveryError(response, result);
+    if (typeof result.description === "string" && /message is not modified/i.test(result.description)) return;
+    // Telegram окончательно отклонил правку. Та же запись отправляет подтверждение отдельно.
+  }
   // Отказ 400: без parse_mode, но с клавиатурой; затем совсем без клавиатуры.
   if (replyMarkup !== undefined) attempts.push({ ...base, reply_markup: replyMarkup });
   attempts.push({ ...base });
@@ -89,12 +106,16 @@ export async function telegramSendMessage(
     if (res.status !== 400) break;
   }
   if (!response.ok || result.ok !== true) {
-    const parameters = result.parameters as { retry_after?: number } | undefined;
-    throw Object.assign(new Error(`TELEGRAM_${response.status}`), {
-      retryAfter: parameters?.retry_after,
-      blocked: response.status === 403,
-    });
+    throw telegramDeliveryError(response, result);
   }
+}
+
+function telegramDeliveryError(response: Response, result: Record<string, unknown>) {
+  const parameters = result.parameters as { retry_after?: number } | undefined;
+  return Object.assign(new Error(`TELEGRAM_${response.status}`), {
+    retryAfter: parameters?.retry_after,
+    blocked: response.status === 403,
+  });
 }
 
 export const JOBS_SECRET_ENV = "X_JOBS_SECRET";
@@ -196,7 +217,30 @@ export async function handle(
       db: createDbClient(requireEnv(env, "SUPABASE_DB_URL"), { max: 2 }),
       audit: new SqlAuditRepo(),
     };
+    const send: TelegramSender = sender ??
+      ((chatId, text, bot: BotKind, replyMarkup?: unknown, editMessageId?: number) =>
+        telegramSendMessage(
+          requireEnv(env, botTokenEnv(bot)),
+          chatId, text, replyMarkup, editMessageId,
+        ));
+    const residentMiniAppBot = env("RESIDENT_TELEGRAM_LINKS_ENABLED") === "true"
+      ? env("TELEGRAM_BOT_USERNAME") : undefined;
+    const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
     try {
+      if (url.searchParams.get("lane") === "access-applications") {
+        const result = await actual.db.transaction(async guard => {
+          const [lock] = await guard.query<{ acquired: boolean }>(
+            "select pg_try_advisory_xact_lock(hashtextextended('jobs:access-applications',0)) as acquired",
+          );
+          if (!lock?.acquired) return { status: "ok", processed: 0, sent: 0, busy: true };
+          const deadline = Date.now() + 10000;
+          const processed = await sweepGateReactions(actual, deadline - 5000) +
+            await dispatchNotices(actual, deadline - 3000, true);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppBot, workerMiniAppOrigin);
+          return { status: "ok", processed, sent };
+        });
+        return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
+      }
       return await actual.db.transaction(async (guard) => {
         const [lock] = await guard.query<{ acquired: boolean }>(
           "select pg_try_advisory_xact_lock(814733,6) as acquired",
@@ -209,17 +253,16 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
+        const storage = deps ? undefined : createFileStorage(env);
+        const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
         const files =
-          !deps && env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY") &&
+          storage &&
             // Загрузка файлов требует оба токена: file_id привязан к боту,
             // принявшему файл, — без worker-токена его задания не обработать.
             env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_WORKER_BOT_TOKEN")
             ? await processRequestUploads(
               actual,
-              new SupabaseFileStorage(
-                requireEnv(env, "SUPABASE_URL"),
-                requireEnv(env, "SUPABASE_SERVICE_ROLE_KEY"),
-              ),
+              storage,
               {
                 resident: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
                 worker: requireEnv(env, "TELEGRAM_WORKER_BOT_TOKEN"),
@@ -227,14 +270,13 @@ export async function handle(
               backgroundDeadline,
             )
             : 0;
-        const processed = files +
+        const processed = gateReactions + files +
           (await sweepEmergencies(actual,new Date(),backgroundDeadline)) +
           (await closeDuePolls(actual,backgroundDeadline)) +
           (await reconcileOpenPolls(actual,backgroundDeadline)) +
           (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
           (await captureReportKpi(actual.db,backgroundDeadline)) +
-          (!deps && env("SUPABASE_URL") && env("SUPABASE_SERVICE_ROLE_KEY")
-            ? await processReportExports(actual,new SupabaseFileStorage(requireEnv(env,"SUPABASE_URL"),requireEnv(env,"SUPABASE_SERVICE_ROLE_KEY")),backgroundDeadline) : 0) +
+          (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
           (await sweepDocumentObligations(actual,backgroundDeadline)) +
           (await reopenFinancialObligations(actual,backgroundDeadline)) +
           (await sweepFinancialObligations(actual,backgroundDeadline)) +
@@ -242,6 +284,7 @@ export async function handle(
           (await sweepRegistrations(actual, new Date(), backgroundDeadline)) +
           (await processImportBatches(actual, backgroundDeadline)) +
           (await sweepRequests(actual, backgroundDeadline)) +
+          (await sweepApplicationReminders(actual, backgroundDeadline)) +
           (await sweepTaskTimers(actual, new Date(), backgroundDeadline)) +
           (await enqueueSchedules(actual, new Date(), backgroundDeadline)) +
           (await processScheduledJobs(actual, backgroundDeadline)) +
@@ -253,14 +296,6 @@ export async function handle(
           (await fanoutBroadcasts(actual, backgroundDeadline)) +
           (await dispatchNotices(actual, deadline - 10000)) +
           (await sweepDigests(actual, new Date(), deadline - 10000));
-        const send: TelegramSender = sender ??
-          ((chatId, text, bot: BotKind, replyMarkup?: unknown) =>
-            telegramSendMessage(
-              requireEnv(env, botTokenEnv(bot)),
-              chatId,
-              text,
-              replyMarkup,
-            ));
         const sent = await sendNotifications(
           actual,
           send,
@@ -274,6 +309,13 @@ export async function handle(
                 const token = env(botTokenEnv("resident"));
                 return token ? residentMenuSync(token) : undefined;
               })()),
+          storage ? {
+            storage,
+            send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
+          } : undefined,
+          false,
+          residentMiniAppBot,
+          workerMiniAppOrigin,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

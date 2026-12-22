@@ -6,6 +6,7 @@ import { STAFF_REQUEST_COMMANDS } from "../../bot/staff-requests.ts";
 import { DOCUMENT_COMMANDS } from "../../bot/documents.ts";
 import { INCIDENT_COMMANDS } from "../../bot/incidents.ts";
 import { REQUEST_COMMANDS } from "../../bot/requests.ts";
+import { APPLICATION_COMMANDS, STAFF_APPLICATION_COMMANDS } from "../../bot/access-applications.ts";
 import { TASK_COMMANDS } from "../../bot/tasks.ts";
 import { replyText, type InlineButton } from "../../bot/keyboard.ts";
 // Операции эмуляции (пилот, HLD 10.8): только техадминистратор, только
@@ -285,7 +286,7 @@ export async function simulate(
   // выбранный. Иначе /register на шаге выбора помещения съедается как номер.
   const command = (input.text ?? "").trim().split(/\s+/)[0] ?? "";
   if(input.bot && !['resident','worker'].includes(input.bot))throw new ApiError('VALIDATION_FAILED');
-  const bot=['tasks','staff-requests'].includes(selectedScenario)?'worker':['registration','requests'].includes(selectedScenario)?'resident':input.bot==='worker'?'worker':'resident';
+  const bot=['tasks','staff-requests','staff-applications'].includes(selectedScenario)?'worker':['registration','requests','access-applications'].includes(selectedScenario)?'resident':input.bot==='worker'?'worker':'resident';
   const scenarioId = !command.startsWith("/") ? selectedScenario
     : REPORT_COMMANDS.includes(command) ? "reports"
     : INITIATIVE_COMMANDS.includes(command) || (command === "/start" && /(?:^|\s)(?:idea_|mod_)/.test(input.text ?? "")) ? "initiatives"
@@ -294,6 +295,8 @@ export async function simulate(
     : STAFF_REQUEST_COMMANDS.includes(command) || (command==="/start" && /(?:sreq_|stsk_)/.test(input.text??"")) ? "staff-requests"
     : bot==="worker" && TASK_COMMANDS.includes(command) ? "tasks"
     : REQUEST_COMMANDS.includes(command) && bot!=="worker" ? "requests"
+    : APPLICATION_COMMANDS.includes(command) && bot==="resident" ? "access-applications"
+    : STAFF_APPLICATION_COMMANDS.includes(command) && bot==="worker" ? "staff-applications"
     : INCIDENT_COMMANDS.includes(command) ? "incidents"
     : TASK_COMMANDS.includes(command) ? "tasks"
     : command === "/notifications" ? "notifications"

@@ -1,3 +1,4 @@
+import { mockTableScroll } from "../test/table-scroll";
 // Тесты табличного виджета агрегатов (S4a.2): заголовки и значения из контракта
 // инструмента, числа форматируются текстом, HTML в значениях не исполняется,
 // пустой набор — «Нет данных», ограничители 10 колонок и 50 строк.
@@ -59,10 +60,14 @@ describe("AssistantTable", () => {
   });
 
   it("ограничители: 10 колонок и 50 строк", () => {
+    const scroll = mockTableScroll();
     const columns = Array.from({ length: 12 }, (_, i) => ({ key: `k${i}`, title: `К${i}`, kind: "number" as const }));
     const rows = Array.from({ length: 60 }, (_, i) => Object.fromEntries(columns.map((c) => [c.key, i])));
     render(<AssistantTable table={{ ...workload, columns, rows }} />);
     expect(screen.getAllByRole("columnheader")).toHaveLength(10);
+    expect(screen.getAllByRole("row")).toHaveLength(21);
+    scroll();
+    scroll();
     expect(screen.getAllByRole("row")).toHaveLength(51); // шапка + 50 строк
   });
 });

@@ -21,17 +21,17 @@ it("объединяет условия, учитывает отсутствие
   expect(filterRegistryRows(rows, EMPTY_REGISTRY_FILTERS, kinds, roles, statuses)).toEqual(rows);
 });
 it("очереди учитывают только загруженные здания и их помещения, включая неуказанную очередь", () => {
-  const summary = summarizePhases([
+  const summary = summarizePhases([{ id: 1, name: "Южная очередь" }, { id: 5, name: "5-я очередь" }], [
     { id: "b1", code: "107/1", name: "Первый дом", construction_phase: 1 },
     { id: "b2", code: "108/2", construction_phase: null },
   ], [{ id: "p1", building_id: "b1" }, { id: "p2", building_id: "b1" }, { id: "p3", building_id: "b2" }, { id: "hidden", building_id: "not-visible" }]);
-  expect(summary.find(row => row.phase === 1)).toMatchObject({ building_count: 1, premises_count: 2, buildings: "Первый дом" });
+  expect(summary.find(row => row.phase === 1)).toMatchObject({ name: "Южная очередь", building_count: 1, premises_count: 2, buildings: "Первый дом" });
   expect(summary.find(row => row.phase === null)).toMatchObject({ building_count: 1, premises_count: 1 });
   expect(summary.find(row => row.phase === 5)).toMatchObject({ building_count: 0, premises_count: 0 });
 });
 
 it("скрывает архивные привязки по умолчанию, сохраняя остальные реестры", () => {
  expect(filterRegistryRows(rows, EMPTY_REGISTRY_FILTERS, kinds, roles, statuses, bases, "connections")).toEqual([rows[0]]);
- expect(filterRegistryRows(rows, {...EMPTY_REGISTRY_FILTERS, hideArchived:false}, kinds, roles, statuses, bases, "connections")).toEqual(rows);
+ expect(filterRegistryRows(rows, {...EMPTY_REGISTRY_FILTERS, showArchived:true}, kinds, roles, statuses, bases, "connections")).toEqual(rows);
  expect(filterRegistryRows(rows, EMPTY_REGISTRY_FILTERS, kinds, roles, statuses, bases, "premises")).toEqual(rows);
 });

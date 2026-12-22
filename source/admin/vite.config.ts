@@ -1,3 +1,4 @@
+import { staffGuidePreview } from "./staff-guide-preview";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
@@ -22,7 +23,14 @@ export default defineConfig(({ mode }) => {
       }
     : undefined;
   return {
-    plugins: [react(), tailwind()],
-    ...(proxy !== undefined ? { server: { strictPort: true, proxy }, preview: { proxy } } : {}),
+    plugins: [react(), tailwind(), staffGuidePreview(
+      upstream || loadEnv(mode, process.cwd(), "VITE_").VITE_SUPABASE_URL,
+      new URL("../functions/api/staff-guide/", import.meta.url),
+    )],
+    server: {
+      ...(proxy ? { strictPort: true, proxy } : {}),
+      fs: { deny: [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**", "**/staff-guide/**"] },
+    },
+    preview: { proxy },
   };
 });

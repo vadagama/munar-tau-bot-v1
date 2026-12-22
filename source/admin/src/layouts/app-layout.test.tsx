@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apiFetch } from "../lib/api";
 import { AppLayout } from "./app-layout";
 
-const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], emulating: false }));
-vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: vi.fn() }) }));
+const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], emulating: false, logout: vi.fn() }));
+vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: state.logout }) }));
 vi.mock("../lib/identity", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/identity")>(),
   useCabinetIdentity: () => ({ roles: state.roles, identity: state.emulating ? {
@@ -49,12 +49,12 @@ it("порядок главного меню и вложенные настро�
   show();
   const menu = screen.getByRole("menu");
   expect(Array.from(menu.children).map(item => item.textContent)).toEqual([
-    "Главная", "Обращения", "Задания", "Аварии", "Публикации", "Документы", "Опросы", "Инициативы", "Отчётность", "Пользователи",
-    "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки",
+    "Главная", "Заявки", "Обращения", "Задания", "Работы", "Аварии", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
+    "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки", "Руководство",
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
   expect(within(screen.getAllByRole("menu")[1]!).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-    "Импорт и экспорт", "Настройки обращений", "AI-ассистент", "Регламенты", "Шаблоны сообщений", "Эмуляция ролей (пилот)",
+    "Внешний вид", "Импорт и экспорт", "Настройки обращений", "Настройки заявок", "AI-ассистент", "Регламенты", "Шаблоны сообщений", "Эмуляция ролей (пилот)",
   ]);
 });
 it("настройки AI-ассистента скрыты в эмуляции и вне ролей (ADR-021)", () => {
@@ -102,35 +102,56 @@ it("вне эмуляции не показывает выбор роли и н�
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
   expect(apiFetch).not.toHaveBeenCalled();
 });
-it("только в эмуляции показывает выбор роли слева от выхода", async () => {
+it("только в эмуляции показывает выбор роли слева от профиля", async () => {
   state.emulating = true;
   state.roles = [];
   show();
   const select = screen.getByRole("combobox", { name: "Роль эмуляции" });
-  expect(select.compareDocumentPosition(screen.getByRole("button", { name: "Выйти" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(select.compareDocumentPosition(screen.getByRole("button", { name: "Профиль" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/emulation/persons"));
 });
 
-it.each([
-  ["/tasks", "Все задания"], ["/tasks/mine", "Мои задания"], ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны заданий"],
-])("%s раскрывает группу Задания и выделяет свой пункт", (path, label) => {
-  state.roles = ["chairman"];
-  show(path);
-  expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Общие работы" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Шаблоны заданий" })).toBeVisible();
-});
-it("исполнитель видит свои задания и общий список", () => {
-  state.roles = ["executor"];
-  show("/tasks");
-  expect(screen.getByRole("menuitem", { name: "Все задания" })).toBeVisible();
-  expect(screen.queryByRole("menuitem", { name: "Общие работы" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("menuitem", { name: "Шаблоны заданий" })).not.toBeInTheDocument();
+it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {
+  const restore = stubNarrowScreen(narrow);
+  try {
+    state.emulating = true;
+    state.roles = [];
+    show();
+    const profile = screen.getByRole("button", { name: "Профиль" });
+    expect(profile).toHaveTextContent("ТЖ");
+    expect(screen.queryByRole("menuitem", { name: "Выйти" })).toBeNull();
+    fireEvent.keyDown(profile, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Тестовый житель" })).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Выйти" }));
+    expect(state.logout).toHaveBeenCalledOnce();
+  } finally {
+    restore();
+  }
 });
 
 it.each([
- ["/registry/buildings", "Здания"], ["/registry/premises", "Помещения"],
+  ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны работ"],
+])("%s раскрывает группу Работы и выделяет свой пункт", (path, label) => {
+  state.roles = ["chairman"];
+  show(path);
+  expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("menuitem", { name: "Работы" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("menuitem", { name: "Общие работы" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Шаблоны работ" })).toBeVisible();
+});
+it.each(["/tasks", "/tasks/mine"])("исполнитель на %s видит единый пункт Задания сразу после Обращений", path => {
+  state.roles = ["executor"];
+  show(path);
+  const tasks = screen.getByRole("menuitem", { name: "Задания" });
+  const requests = screen.getByRole("menuitem", { name: "Обращения" });
+  expect(tasks).toHaveAttribute("aria-current", "page");
+  expect(requests.closest("li")?.nextElementSibling).toBe(tasks.closest("li"));
+  expect(screen.queryByRole("menuitem", { name: "Мои задания" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Работы" })).not.toBeInTheDocument();
+});
+
+it.each([
+ ["/registry/map", "Карта"], ["/registry/buildings", "Здания"], ["/registry/premises", "Помещения"],
  ["/registry/connections", "Привязки помещений"], ["/registry/phases", "Очереди"],
 ])("%s раскрывает Объекты эксплуатации и выделяет подраздел", (path, label) => {
  state.roles = ["administrator"];
@@ -164,4 +185,12 @@ it("на телефоне в шапке гамбургер и короткий �
  } finally {
    restore();
  }
+});
+
+it("руководство доступно последним пунктом меню сотрудника", () => {
+  show("/guide");
+  const menu = screen.getByRole("menu");
+  expect(within(menu).getAllByRole("menuitem").at(-1)).toHaveAccessibleName("Руководство");
+  expect(within(menu).getByRole("menuitem", { name: "Руководство" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("button", { name: "Руководство сотрудника" })).toBeNull();
 });

@@ -2,25 +2,30 @@
 // Новая операция добавляется сюда; privileged-действия (AUTH-03) доступны
 // только через кабинет и запрещены в эмуляции.
 
+import { CABINET_APPEARANCE_EDIT_ROLES } from "../domains/cabinet/appearance.ts";
 import { STAFF_ROLES, type SpecialRights, type StaffRole } from "./types.ts";
 
 export type ActionKey =
   | "moderation.read" | "moderation.appeal" | "moderation.resolve"
-  | "report.requests" | "report.tasks" | "report.incidents" | "report.payments" | "report.export" | "report.configure"
+  | "report.requests" | "report.tasks" | "report.incidents" | "report.payments" | "report.applications" | "report.export" | "report.configure"
   | "initiative.attach" | "initiative.use" | "initiative.create" | "initiative.read" | "initiative.manage" | "initiative.support" | "initiative.comment" | "initiative.moderate"
   | "poll.use" | "poll.read" | "poll.manage" | "poll.answer" | "poll.results"
   | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage" | "document.obligations"
   | "staff.read" | "staff.edit"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
+  | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
   | "settings.templates.read" | "settings.templates.edit"
   | "incident.use" | "incident.read" | "incident.manage" | "incident.link"
   | "publication.read" | "publication.manage" | "publication.approve"
   | "notification.preferences"
   | "notification.failures"
+  | "staff_guide.read"
   | "task.use"
   | "task.read"
   | "task.manage"
   | "task.execute"
+  | "access_application.use"
+  | "access_application.configure"
   | "request.use"
   | "request.read"
   | "request.manage"
@@ -71,6 +76,7 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "moderation.resolve": {privileged:false},
   "report.requests": { privileged: false },
   "report.tasks": { privileged: false },
+  "report.applications": { privileged: false },
   "report.incidents": { privileged: false },
   "report.payments": { privileged: false },
   "report.export": { privileged: false },
@@ -105,6 +111,8 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "assistant.settings.edit": { privileged: true, roles: ["chairman", "tech_admin"] },
   // Свой расход — любой сотрудник (allowOwn); чужой — председатель/техадмин.
   "assistant.usage.read": { privileged: true, allowOwn: true, roles: ["chairman", "tech_admin"] },
+  "settings.cabinet_appearance.read": { privileged: false, roles: STAFF_ROLES },
+  "settings.cabinet_appearance.edit": { privileged: true, roles: CABINET_APPEARANCE_EDIT_ROLES },
   "settings.templates.read": {privileged:false,roles:["chairman","administrator","tech_admin"]},
   "settings.templates.edit": {privileged:true,roles:["chairman","administrator","tech_admin"]},
   "incident.use": { privileged: false },
@@ -116,10 +124,13 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "publication.approve": { privileged: false },
   "notification.preferences": { privileged: false },
   "notification.failures": { privileged: false, roles: ["chairman", "administrator", "deputy"] },
+  "staff_guide.read": { privileged: false, roles: STAFF_ROLES },
   "task.use": { privileged: false, roles: STAFF_ROLES },
   "task.read": { privileged: false },
   "task.manage": { privileged: false },
   "task.execute": { privileged: false },
+  "access_application.use": { privileged: false },
+  "access_application.configure": { privileged: true, roles: ["chairman", "administrator"] },
   "request.use": { privileged: false },
   "request.read": { privileged: false },
   "request.manage": { privileged: false },

@@ -8,3 +8,10 @@ export * from "./components/ui/skeleton"
 export * from "./components/ui/separator"
 export * from "./components/ui/table"
 export * from "./components/ui/label"
+export { ScrollBoundary } from "./components/scroll-boundary";
+export * from "./components/ui/calendar"
+export * from "./components/ui/popover"
+
+export { MediaPicker } from "./components/ui/media-picker";
+export { LocalMediaGallery, SavedMediaGallery } from "./components/ui/media-gallery";
+export { requestKindIcons } from "./lib/request-kind-icons";

@@ -1,3 +1,5 @@
+import { staffGuideResource } from "./staff-guide-resource.ts";
+import { CABINET_APPEARANCE_ROUTES } from "./cabinet-appearance-handlers.ts";
 import { DASHBOARD_ROUTES } from "./dashboard-handlers.ts";
 import { REPORT_ROUTES } from "./report-handlers.ts";
 import { INITIATIVE_ROUTES } from "./initiative-handlers.ts";
@@ -11,6 +13,7 @@ import { PUBLICATION_ROUTES } from "./publication-handlers.ts";
 import { INCIDENT_ROUTES } from "./incident-handlers.ts";
 import { NOTIFICATION_ROUTES } from "./notification-handlers.ts";
 import { REQUEST_ROUTES } from "./request-handlers.ts";
+import { ACCESS_APPLICATION_ROUTES } from "./access-application-handlers.ts";
 import { TASK_ROUTES } from "./task-handlers.ts";
 import { REGISTRY_ROUTES } from "./registry-handlers.ts";
 // Маршруты VS-1 (LLD-03 §3.1, §3.13–3.14, §3.16). Каждому маршруту — действие
@@ -145,6 +148,7 @@ function serializeAuditEntry(entry: AuditEntry): Record<string, unknown> {
     id: entry.id,
     at: entry.at,
     actor_person_id: entry.actorPersonId,
+    actor_name: entry.actorName ?? null,
     actor_profile_id: entry.actorProfileId,
     emulation_session_id: entry.emulationSessionId,
     emulated_person_id: entry.emulatedPersonId,
@@ -536,6 +540,17 @@ async function handleEmulationSimulate(ctx: RouteContext): Promise<RouteResult> 
 // ── Таблица маршрутов VS-1 ─────────────────────────────────────────────────
 
 export const ROUTES: readonly Route[] = [
+  {
+    method: "GET",
+    path: "/v1/staff-guide",
+    action: "staff_guide.read",
+    evaluateAs: "effective",
+    handler: async ({ url }) => {
+      const body = await staffGuideResource(new URL("./staff-guide/", import.meta.url), url.searchParams.get("photo"));
+      if (!body) throw new ApiError("NOT_FOUND", "Изображение не найдено");
+      return { body };
+    },
+  },
   ...DASHBOARD_ROUTES,
   ...DOCUMENT_ROUTES,
   ...POLL_ROUTES,
@@ -547,6 +562,8 @@ export const ROUTES: readonly Route[] = [
   ...TEMPLATE_ROUTES,
   ...REGISTRY_ROUTES,
   ...REQUEST_ROUTES,
+  ...ACCESS_APPLICATION_ROUTES,
+  ...CABINET_APPEARANCE_ROUTES,
   ...TASK_ROUTES,
   ...INCIDENT_ROUTES,
   ...PUBLICATION_ROUTES,
@@ -570,6 +587,15 @@ export const ROUTES: readonly Route[] = [
     action: "audit.read",
     evaluateAs: "effective",
     handler: handleAuditList,
+  },
+  {
+    method: "GET",
+    path: "/v1/audit/actors",
+    action: "audit.read",
+    evaluateAs: "effective",
+    handler: async ({ deps, actor }) => ({
+      body: { items: await deps.audit.listActors(deps.db, auditVisibilityForActor(actor)) },
+    }),
   },
   {
     method: "GET",

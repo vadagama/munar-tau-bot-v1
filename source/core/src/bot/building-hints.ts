@@ -1,3 +1,4 @@
+import { compareBuildingAddresses, formatBuildingAddress } from "../locales/registry.ts";
 import { message, safeBlock } from "../templates/message.ts";
 import type { TemplateStore } from "../templates/store.ts";
 import type { Row } from "../domains/registry/validation.ts";
@@ -37,30 +38,34 @@ export function buildingHints(
   store?: TemplateStore,
   botUsername = "munar_tau_user_bot",
 ): string {
-  if (!rows.length) {
-    return message(store, lang, "message.registration.buildings_empty");
-  }
   const username = residentUsername(botUsername);
-  const groups = new Map<number, Row[]>();
+  const groups = new Map<number, { name: unknown; houses: { id: unknown; label: string }[] }>();
   for (const row of rows) {
-    const phase = typeof row.construction_phase === "number"
-      ? row.construction_phase
-      : 0;
-    groups.set(phase, [...(groups.get(phase) ?? []), row]);
+    const code = String(row.code ?? "").trim();
+    const name = String(row.name ?? "").trim().replace(/^(?:дом|үй)\s+/iu, "");
+    // В старом реестре номер дома мог храниться только в code.
+    const address = name || code;
+    const bareName = address.replace(/^корпус\s+/iu, "");
+    if (bareName.toLowerCase() === code.toLowerCase() && !/^\d+(?:\/\d+)*$/.test(code)) continue;
+    if (!address) continue;
+    const phase = typeof row.construction_phase === "number" ? row.construction_phase : 0;
+    const group = groups.get(phase) ?? { name: row.construction_phase_name, houses: [] };
+    group.houses.push({ id: row.id, label: formatBuildingAddress(address) });
+    groups.set(phase, group);
   }
-  const collator = new Intl.Collator("ru", { numeric: true });
+  if (!groups.size) return message(store, lang, "message.registration.buildings_empty");
   const blocks = [...groups].sort(([a], [b]) => (a || 99) - (b || 99)).map(
-    ([phase, houses]) => {
+    ([phase, { name: customName, houses }]) => {
       const title = phase
-        ? message(store, lang, "message.registration.building_phase", { phase })
+        ? typeof customName === "string" && customName !== `${phase}-я очередь`
+          ? esc(customName)
+          : message(store, lang, "message.registration.building_phase", { phase })
         : message(store, lang, "message.registration.building_unassigned");
-      const links = houses.sort((a, b) =>
-        collator.compare(String(a.code), String(b.code))
-      ).map((house) =>
-        `<a href="https://t.me/${username}?start=house_${esc(house.id)}_${
-          esc(token)
-        }">${esc(house.code)}</a>`
-      );
+      const links = houses
+        .sort((a, b) => compareBuildingAddresses(a.label, b.label))
+        .map(house =>
+          `<a href="https://t.me/${username}?start=house_${esc(house.id)}_${esc(token)}">${esc(house.label)}</a>`
+        );
       return `<b>${title}</b>\n${links.join(", ")}`;
     },
   );

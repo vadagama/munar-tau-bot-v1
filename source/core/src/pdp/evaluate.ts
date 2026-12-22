@@ -29,6 +29,7 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
 
   if(action.startsWith("moderation."))return moderationDecision(actor,action,resource);
   if(action==="initiative.use")return actor.person.status==="active"?ALLOW:deny("Учётная запись недоступна");
+  if (action === "access_application.use") return actor.person.status === "active" ? ALLOW : deny("Учётная запись недоступна");
   if(action.startsWith("initiative."))return initiativeDecision(actor,action,resource);
 
   if(action==="poll.use")return actor.person.status==="active"?ALLOW:deny("Учётная запись недоступна");

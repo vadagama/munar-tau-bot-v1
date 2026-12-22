@@ -6,7 +6,7 @@ import { loadDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
 import { t as templateText } from "../templates/store.ts";
-import { esc, fmtDate, fmtDay, fmtInterval } from "./text.ts";
+import { esc, fmtDate, fmtDay, fmtInterval, isUuid } from "./text.ts";
 import type { Actor } from "../pdp/types.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { ApiError } from "../errors/api.ts";
@@ -69,7 +69,7 @@ async function incidentPlainStep(
   if(command==='/signalinput'){
     if(!actor||!pending||pending.token!==id||pending.index!==pending.fields.length)throw new ApiError('VALIDATION_FAILED');
     const task=pending.command==='/danger';
-    const [house]=task?await deps.db.query<Row>('select id from building where code=$1',[pending.values[0]]):[{id:pending.building_id}];
+    const [house]=task?await deps.db.query<Row>('select id from building_with_address where code=$1',[pending.values[0]]):[{id:pending.building_id}];
     if(!house?.id)throw new ApiError('NOT_FOUND');
     const signal=await signalEmergency(deps,actor,{[pending.command==='/danger'?'task_id':'request_id']:pending.object_id,building_id:house.id,expected_version:pending.version,description:pending.values[task?1:0]},`signal:${pending.token}`);
     delete dialog.signal_form;
@@ -93,7 +93,7 @@ async function incidentPlainStep(
       return save(templateText(deps.templates,L,"incidents.opasnost_avariya_napishite_emergency_nomer_obrascheniya_chto"));
     }
     const [building] = await deps.db.query<{ id: string }>(
-      "select id from building where code=$1",
+      "select id from building_with_address where code=$1",
       [id],
     );
     if (!building) throw new ApiError("NOT_FOUND");
@@ -128,12 +128,11 @@ async function incidentPlainStep(
       : templateText(deps.templates, L, "incidents.net_dostupnyh_avariy");
   }
   if (command === "/incident") {
-    const [r] = await deps.db.query<{ id: string }>(
-      "select id from incident where number=$1",
-      [id],
-    );
-    if (!r) throw new ApiError("NOT_FOUND");
-    const card = await getIncident(deps, actor, r.id);
+    const incidentId = isUuid(id ?? "") ? id : (await deps.db.query<{ id: string }>(
+      "select id from incident where number=$1", [id],
+    ))[0]?.id;
+    if (!incidentId) throw new ApiError("NOT_FOUND");
+    const card = await getIncident(deps, actor, incidentId);
     return message(
       deps.templates,
       L,
@@ -199,7 +198,7 @@ async function incidentPlainStep(
     if (task && description.includes("|")) {
       const [code, ...parts] = description.split("|");
       const [building] = await deps.db.query<{ id: string }>(
-        "select id from building where code=$1",
+        "select id from building_with_address where code=$1",
         [code!.trim()],
       );
       if (!building) {
@@ -377,7 +376,7 @@ async function reportWorkProblem(
     );
   }
   const [b] = await deps.db.query<{ building_id: string }>(
-    "select s.building_id from publication_scope s join building b on b.id=s.building_id where s.publication_id=$1 and b.code=$2",
+    "select s.building_id from publication_scope s join building_with_address b on b.id=s.building_id where s.publication_id=$1 and b.code=$2",
     [id, code],
   );
   if (!b) {

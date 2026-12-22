@@ -11,6 +11,7 @@ import { createFinancialObligation, reassignFinancialObligation } from "../../co
 import { listFinancialObligations, getFinancialObligation } from "../../core/src/domains/publications/financial-queries.ts";
 import { recordFinancialPlacement } from "../../core/src/domains/publications/financial-placements.ts";
 import {
+  getOutageUpdates,
   getPublication,
   listPublications,
   savePublication,
@@ -97,6 +98,11 @@ export const PUBLICATION_ROUTES: Route[] = [
     async (c) => ({
       body: await getPublication(deps(c), c.actor, c.params.id!),
     }),
+  ),
+  route(
+    "GET",
+    "/v1/publications/:id/updates",
+    async (c) => ({ body: await getOutageUpdates(deps(c), c.actor, c.params.id!, c.url.searchParams.get("cursor")) }),
   ),
   route(
     "PATCH",

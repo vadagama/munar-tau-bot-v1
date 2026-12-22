@@ -2,6 +2,7 @@ import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
+import { canChairReviewStaffDocument } from "../../pdp/documents.ts";
 import { SqlAdminRepo } from "../admin/repo.ts";
 import { buildActorForProfile } from "../admin/actor-service.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -9,7 +10,7 @@ import { invalid, type Row } from "../registry/validation.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { documentInput, versionInput } from "./input.ts";
-import { documentResource, documentResources, internalDocumentReader, requireDocument } from "./access.ts";
+import { documentResource, documentResources, internalDocumentReader, requireDocument, requireDocumentAccess } from "./access.ts";
 import { documentTransition } from "./fsm.ts";
 import type { DocumentRow, DocumentVersionRow } from "./types.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
@@ -48,7 +49,7 @@ export async function createDocument(deps: RegistryDeps, actor: Actor, input: Ro
       if (data.building_ids.length && JSON.stringify([...data.building_ids].sort()) !== JSON.stringify([...sourceScope].sort())) invalid("Дома документа должны соответствовать исходному объекту");
       data.building_ids = sourceScope;
     }
-    if ((await exec.query("select id from building where id=any($1::uuid[])", [data.building_ids])).length !== data.building_ids.length) invalid("Дом документа недоступен");
+    if ((await exec.query("select id from building_with_address where id=any($1::uuid[])", [data.building_ids])).length !== data.building_ids.length) invalid("Дом документа недоступен");
     const [row] = await exec.query<DocumentRow>(
       `insert into document(title,kind,audience,document_number,document_date,parties,request_id,task_id,prepared_by,reviewer_id,created_by,is_test)
        values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
@@ -88,7 +89,7 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
   const reason = content(input.reason, "причину"), preparing = action === "submit";
   if (!Number.isSafeInteger(number) || number < 1) invalid("Некорректная версия документа");
   return deps.db.transaction(exec => idempotent(exec, actor, `document.${action}:${id}:${number}`, key, input, async () => {
-    const row = await requireDocument(exec, actor, id, preparing ? "document.prepare" : "document.review", true);
+    const { row, resource } = await requireDocumentAccess(exec, actor, id, preparing ? "document.prepare" : "document.review", true);
     checkVersion(row.version, input.expected_version);
     const [version] = await exec.query<DocumentVersionRow>("select * from document_version where document_id=$1 and version=$2 for update", [id, number]);
     if (!version) throw new ApiError("NOT_FOUND");
@@ -96,7 +97,9 @@ export async function transitionDocumentVersion(deps: RegistryDeps, actor: Actor
       const [report] = await exec.query<{ id: string }>("select id from task_report where task_id=$1 order by version desc limit 1", [row.task_id]);
       if (!report || report.id !== version.task_report_id) invalid("Создайте новую версию документа по актуальному отчёту задания");
     }
-    if (!preparing && version.prepared_by === actor.person.id) throw new ApiError("FORBIDDEN", "Нельзя проверять собственный документ");
+    if (!preparing && version.prepared_by === actor.person.id && !canChairReviewStaffDocument(actor, resource)) {
+      throw new ApiError("FORBIDDEN", "Нельзя проверять собственный документ");
+    }
     const state = documentTransition(version.state, action);
     const [updated] = await exec.query<DocumentVersionRow>(
       "update document_version set state=$2,reviewed_by=case when $3 then reviewed_by else $4 end,reviewed_at=case when $3 then reviewed_at else now() end,review_comment=$5 where id=$1 returning *",

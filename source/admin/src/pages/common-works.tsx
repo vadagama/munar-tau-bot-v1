@@ -1,3 +1,4 @@
+import { sortBuildingOptions } from "../lib/building-options";
 import { Alert, List, Space, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { ListFilter } from "lucide-react";
@@ -92,7 +93,7 @@ export function CommonWorks({ onTask }: { onTask: (id: string) => void }) {
     try {
       if (value === "create") {
         setBuildings(
-          (await apiFetch<{ items: Row[] }>("/v1/registry/buildings")).items,
+          (await apiFetch<{ items: Row[] }>("/v1/registry/building-options")).items,
         );
       }
       if (value === "link") {
@@ -163,14 +164,14 @@ export function CommonWorks({ onTask }: { onTask: (id: string) => void }) {
     <PageLayout title="Общие работы"
       filters={<Space wrap>
         <PageSearch aria-label="Поиск общих работ" placeholder="Номер или описание"
-          value={search} onChange={event => setSearch(event.target.value)} style={{ width: 280, maxWidth: "100%" }} />
+          value={search} onChange={event => setSearch(event.target.value)} />
         <Select prefix={<ListFilter aria-hidden />} aria-label="Состояние общей работы" placeholder="Все состояния" allowClear
           value={stateFilter} onChange={setStateFilter} style={{ width: 230 }}
           options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
         <FilterDate label="Дата создания с" title="Дата создания с (Алматы)"
-          value={from} onChange={event => setFrom(event.target.value)} />
+          value={from} onChange={setFrom} />
         <FilterDate label="Дата создания по" title="Дата создания по (Алматы)"
-          value={to} onChange={event => setTo(event.target.value)} />
+          value={to} onChange={setTo} />
       </Space>}
       actions={<><Button type="primary" onClick={() => void begin("create")} disabled={busy}>Создать общую работу</Button></>}>
       {invalidPeriod && <Alert type="warning" showIcon message="Дата начала периода позже даты окончания" />}
@@ -314,10 +315,7 @@ export function CommonWorks({ onTask }: { onTask: (id: string) => void }) {
               <Form.Item name="building_ids" label="Дома" rules={required}>
                 <Select
                   mode="multiple"
-                  options={buildings.map((b) => ({
-                    value: b.id,
-                    label: String(b.name ?? b.code),
-                  }))}
+                  options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name ?? b.code })))}
                 />
               </Form.Item>
             </>

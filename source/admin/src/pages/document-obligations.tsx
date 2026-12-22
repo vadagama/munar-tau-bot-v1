@@ -1,7 +1,9 @@
+import { FileCheck2, UserRoundPen } from "lucide-react";
 import { Alert, Space, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { CardDrawer } from "./card-drawer";
 import { ActionPanel } from "./action-panel";
@@ -93,7 +95,7 @@ export function DocumentObligations({ manager }: { manager: boolean }) {
       { title: "Проверяющий", dataIndex: "reviewer_name" },
       { title: "Срок", dataIndex: "due_at", render: (v: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Almaty" }).format(new Date(v)) },
       { title: "Состояние", render: (_, r) => r.completed_at ? "Выполнено" : "Не завершено" },
-      { title: "Действия", key: "actions", render: (_, r) => r.can_manage && !r.completed_at ? <Space wrap><Button onClick={() => void begin("fulfill", r)}>Указать проверенную версию</Button><Button onClick={() => void begin("reassign", r)}>Передать обязанность</Button></Space> : null },
+      { title: "Действия", key: "actions", rowActions: true, render: (_, r) => r.can_manage && !r.completed_at ? <div className="ui-row-actions"><RowActionButton label="Указать проверенную версию" icon={FileCheck2} onClick={() => void begin("fulfill", r)} /><RowActionButton label="Передать обязанность" icon={UserRoundPen} onClick={() => void begin("reassign", r)} /></div> : null },
     ]} />
     <CardDrawer open={!!action} title={action === "create" ? "Новое обязательство" : action === "reassign" ? "Передача обязанности" : "Проверенный комплект"} onClose={() => setAction(null)} closeDisabled={busy}>
       <ActionPanel open={!!action} title="Документальное обязательство" busy={busy} error={error} form={form} onCancel={() => setAction(null)} onOk={() => void submit()} okText="Сохранить">

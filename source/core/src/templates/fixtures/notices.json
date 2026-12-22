@@ -16,13 +16,13 @@
   },
   {
     "key": "notices.registrations_service_review_registration_3",
-    "ru": "Состояние регистрации: {state_ru}.{reason}",
-    "kk": "Тіркелу күйі: {state_kk}.{reason}"
+    "ru": "<b>Решение по анкете</b>\nСостояние регистрации: {state_ru}.",
+    "kk": "<b>Сауалнама бойынша шешім</b>\nТіркелу күйі: {state_kk}."
   },
   {
     "key": "notices.registrations_service_review_registration_3_clarify",
-    "ru": "Состояние регистрации: {state_ru}.{reason} Исправьте анкету: отправьте боту /fix.",
-    "kk": "Тіркелу күйі: {state_kk}.{reason} Түзету үшін ботыға /fix жіберіңіз."
+    "ru": "<b>В анкете нужно уточнение</b>\nОткройте анкету, чтобы внести исправления.",
+    "kk": "<b>Сауалнаманы нақтылау қажет</b>\nТүзету енгізу үшін сауалнаманы ашыңыз."
   },
   {
     "key": "notices.registrations_service_invite_registered",
@@ -126,8 +126,8 @@
   },
   {
     "key": "notices.tasks_visits_propose_visit_1",
-    "ru": "Предложен визит: {detail_a}. Подтвердите интервал в карточке обращения.",
-    "kk": "Сапар ұсынылды: {detail_a}. Аралықты өтініш картасында растаңыз."
+    "ru": "<b>Предложено время визита</b>\n{detail_a}\nПодтвердите интервал в карточке обращения.",
+    "kk": "<b>Келу уақыты ұсынылды</b>\n{detail_a}\nУақытты өтініш карточкасында растаңыз."
   },
   {
     "key": "notices.tasks_visits_update_visit_2",
@@ -141,8 +141,8 @@
   },
   {
     "key": "notices.registry_service_mutate_registry_2",
-    "ru": "Связь прекращена: {after_revoked_reason}",
-    "kk": "Байланыс тоқтатылды: {after_revoked_reason}"
+    "ru": "<b>Доступ к помещению отозван</b>\nДействующие доступы можно посмотреть в своём профиле.",
+    "kk": "<b>Үй-жайға қолжетімділік кері қайтарылды</b>\nАғымдағы қолжетімділікті профиліңізден көре аласыз."
   },
   {
     "key": "notices.privacy_service_submit_privacy_request_1",
@@ -156,13 +156,13 @@
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_pending",
-    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено",
-    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады"
+    "ru": "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.",
+    "kk": "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады."
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_restored",
-    "ru": "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}",
-    "kk": "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}"
+    "ru": "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}",
+    "kk": "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}"
   },
   {
     "key": "notices.locales_notifications_author_reminder_1",
@@ -286,22 +286,22 @@
   },
   {
     "key": "notices.incidents_service_broadcast_incident_101",
-    "ru": "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
-    "kk": "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}"
+    "ru": "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
+    "kk": "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}"
   },
   {
     "key": "notices.incidents_service_broadcast_incident_101_restrictions",
-    "ru": "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
-    "kk": "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}"
+    "ru": "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
+    "kk": "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}"
   },
   {
     "key": "notices.incidents_service_broadcast_incident_101_next",
-    "ru": "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
-    "kk": "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}"
+    "ru": "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
+    "kk": "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}"
   },
   {
     "key": "notices.incidents_service_broadcast_incident_101_next_restrictions",
-    "ru": "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
-    "kk": "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}"
+    "ru": "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
+    "kk": "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}"
   }
 ]

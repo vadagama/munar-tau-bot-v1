@@ -1,3 +1,4 @@
+import { RotateCw } from "lucide-react";
 import { Alert, Space, Typography } from "../display-ui";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { ProcessOverview } from "../components/process-card";
@@ -6,8 +7,9 @@ import { taskAssigneeOptions } from "./task-assignees";
 import { usePageRefresh } from "../lib/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { useEffect, useState } from "react";
-import { Checkbox, Form, Input, InputNumber, Select } from "../forms-ui";
+import { CalendarInput, Checkbox, Form, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { formatDateTime } from "../lib/format-date";
 type Row = Record<string, unknown>;
@@ -128,7 +130,7 @@ export function JobSchedule(
           <Checkbox>Расписание включено</Checkbox>
         </Form.Item>
         <Form.Item name="next_run_at" label="Следующий запуск" rules={required}>
-          <Input type="datetime-local" />
+          <CalendarInput showTime />
         </Form.Item>
         <Form.Item
           name="interval_hours"
@@ -164,7 +166,7 @@ export function JobSchedule(
       <ConfigurableTable storageKey="columns.job-runs" settingsPlacement="inline"
         rowKey="id"
         dataSource={data?.runs ?? []}
-        pagination={{ pageSize: 10 }}
+        batchSize={10}
         scroll={{ x: 650 }}
         columns={[
           {
@@ -197,12 +199,11 @@ export function JobSchedule(
           },
           {
             title: "Действие",
+            rowActions: true,
             render: (_, r) =>
               r.state === "dead"
                 ? (
-                  <Button disabled={busy} onClick={() => void retry(r)}>
-                    Повторить создание
-                  </Button>
+                  <RowActionButton label="Повторить создание" icon={RotateCw} disabled={busy} onClick={() => void retry(r)} />
                 )
                 : null,
           },

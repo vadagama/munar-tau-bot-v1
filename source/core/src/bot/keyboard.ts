@@ -35,6 +35,10 @@ export type BotReply =
     text: string;
     /** Ряды inline-кнопок (по 1–3 кнопки в ряду). */
     buttons?: InlineButton[][];
+    /** Кнопка запуска Mini App в личном чате Telegram. */
+    webApp?: { text: string; url: string };
+    /** Подтверждение сохранённой версии ответа можно показать в том же сообщении. */
+    pollAnswer?: { pollId: string; version: number };
   };
 
 /** Текст ответа без клавиатур — для справки и текстовых транспортов. */

@@ -5,7 +5,7 @@ import { pollStep } from "./polls.ts";
 import { documentStep } from "./documents.ts";
 import { navigationReply } from "./navigation.ts";
 import { staffRequestStep } from "./staff-requests.ts";
-import { workerHelp } from "./help.ts";
+import { workerHelp, workerWelcome } from "./help.ts";
 import { loadTemplateStore } from "../templates/store.ts";
 import { incidentStep } from "./incidents.ts";
 import { notificationStep } from "./notifications.ts";
@@ -13,13 +13,14 @@ import { taskStep } from "./tasks.ts";
 import type { DbExecutor } from "../db/client.ts";
 import { registrationScenarios } from "./registration.ts";
 import { requestStep } from "./requests.ts";
+import { applicationStep, staffApplicationStep } from "./access-applications.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import { ApiError } from "../errors/api.ts";
 export function botScenarios(deps: RegistryDeps) {
   const scenarios = registrationScenarios(deps);
-  for (const id of ["requests","tasks","incidents","staff-requests","documents","polls","initiatives","reports"]) scenarios.register({
+  for (const id of ["requests","tasks","incidents","staff-requests","documents","polls","initiatives","reports","access-applications","staff-applications"]) scenarios.register({
     id,
-    description: id === "reports" ? "REP: моя работа и опубликованные планы" : id === "initiatives" ? "IDEA/MOD: инициативы и оспаривания" : id === "polls" ? "POL: информационные опросы" : id === "documents" ? "DOC/WRK: документы и обязанности" : id === "requests" ? "REQ/SHR/MSG: обращения и переписка" : id === "incidents" ? "EMG/PUB: аварии и публикации" : "WRK: задания исполнителя",
+    description: id === "access-applications" || id === "staff-applications" ? "ZAY: заявки на доступ" : id === "reports" ? "REP: моя работа и опубликованные планы" : id === "initiatives" ? "IDEA/MOD: инициативы и оспаривания" : id === "polls" ? "POL: информационные опросы" : id === "documents" ? "DOC/WRK: документы и обязанности" : id === "requests" ? "REQ/SHR/MSG: обращения и переписка" : id === "incidents" ? "EMG/PUB: аварии и публикации" : "WRK: задания исполнителя",
     run: async (input, ctx) => {
       if (
         !ctx.actor?.emulation || !ctx.actor.person.isTest
@@ -41,20 +42,23 @@ export function botScenarios(deps: RegistryDeps) {
           },
         }
         : deps;
-      const step = id === "reports" ? reportStep : id === "initiatives" ? initiativeStep : id === "polls" ? pollStep : id === "documents" ? documentStep : id === "staff-requests" ? staffRequestStep : id === "requests"
+      const step = id === "staff-applications" ? staffApplicationStep : id === "access-applications" ? applicationStep : id === "reports" ? reportStep : id === "initiatives" ? initiativeStep : id === "polls" ? pollStep : id === "documents" ? documentStep : id === "staff-requests" ? staffRequestStep : id === "requests"
         ? requestStep
         : id === "incidents"
         ? incidentStep
         : taskStep;
-      d.bot = ["tasks","staff-requests"].includes(id) ? "worker" : ctx.bot ?? "resident";
+      d.bot = ["tasks","staff-requests","staff-applications"].includes(id) ? "worker" : ctx.bot ?? "resident";
       const templates = await loadTemplateStore(ctx.executor ?? deps.db);
-      if(id==='tasks'&&['/help','/start','/cancel'].includes(input.trim())){
-        await loadDialog(d.db,String(profile.telegram_user_id),'worker',ctx.actor.profile.id,ctx.actor.emulation.sessionId);
-        await saveDialog(d.db,String(profile.telegram_user_id),'worker',{});
+      const command = input.trim();
+      if (id === "tasks" && ["/help", "/start", "/cancel"].includes(command)) {
+        const telegramId = String(profile.telegram_user_id);
+        await loadDialog(d.db, telegramId, "worker", ctx.actor.profile.id, ctx.actor.emulation.sessionId);
+        await saveDialog(d.db, telegramId, "worker", {});
+        const lang = ctx.actor.profile.language;
+        const reply = command === "/start" ? workerWelcome(lang, templates) : workerHelp(lang, templates);
+        return navigationReply(reply, id, lang, templates, input);
       }
-      const reply = id === "tasks" && ["/help", "/start", "/cancel"].includes(input.trim())
-        ? workerHelp(ctx.actor.profile.language, templates)
-        : await step({...d, templates}, String(profile.telegram_user_id), input, ctx.actor);
+      const reply = await step({...d, templates}, String(profile.telegram_user_id), input, ctx.actor);
       return navigationReply(reply,id,ctx.actor.profile.language,templates,input);
     },
   });

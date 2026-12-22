@@ -11,7 +11,7 @@ afterEach(cleanup);
 function Editor({ full = false, onClose = vi.fn() }: { full?: boolean; onClose?: () => void }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
-  return <CardDrawer open title="Объект" onClose={onClose}>
+  return <CardDrawer open title="Объект" onClose={onClose} notice={<p>Предупреждение карточки</p>}>
     <p>Сведения карточки</p>
     <Button onClick={() => setEditing(true)}>Начать действие</Button>
     <ActionPanel open={editing} title="Действие" full={full}
@@ -29,11 +29,19 @@ it.each([false, true])("форма full=%s остаётся в единстве�
   fireEvent.click(opener);
   const drawer = screen.getByRole("dialog");
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(within(drawer).getByRole("textbox", { name: "Комментарий действия" })).toBeVisible();
+  const field = within(drawer).getByRole("textbox", { name: "Комментарий действия" });
+  const content = screen.getByText("Сведения карточки");
+  const notice = screen.getByText("Предупреждение карточки");
+  expect(field).toBeVisible();
+  expect(field.closest("[inert]")).toBeNull();
+  expect(content.closest(".card-drawer-content")).toHaveAttribute("inert");
+  expect(notice.closest(".card-drawer-notice")).toHaveAttribute("inert");
   if (full) expect(screen.getByText("Сведения карточки")).not.toBeVisible();
   else expect(screen.getByText("Сведения карточки")).toBeVisible();
   fireEvent.click(within(drawer).getByRole("button", { name: "Отмена" }));
   await waitFor(() => expect(opener).toHaveFocus());
+  expect(content.closest("[inert]")).toBeNull();
+  expect(notice.closest("[inert]")).toBeNull();
   expect(screen.getByText("Сведения карточки")).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Комментарий действия" })).toBeNull();
 });

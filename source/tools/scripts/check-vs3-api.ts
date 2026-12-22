@@ -1,4 +1,5 @@
-// Сквозная проверка Edge API + PostgreSQL, только очищаемая Sydney-БД.
+// Сквозная проверка Edge API + PostgreSQL, только очищаемая тестовая БД
+// (Sydney в облачном режиме, локальная БД в режиме local).
 // Из source/: deno run --allow-env --allow-read --allow-net --config deno.json tools/scripts/check-vs3-api.ts
 import { type ApiDeps, handleWithDeps } from "../../functions/api/index.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
@@ -18,7 +19,7 @@ import {
   testDatabaseUrl,
 } from "../../core/tests/integration/helpers.ts";
 const uri = testDatabaseUrl();
-if (!uri) throw new Error("Нужен TEST_DATABASE_URL тестового проекта Sydney");
+if (!uri) throw new Error("Нужен TEST_DATABASE_URL тестовой БД (Sydney в cloud или локальная в local)");
 const lock = createDbClient(uri, { max: 1, maxLifetime: 0 });
 const db = createDbClient(uri);
 const assert = (condition: unknown, message: string) => {
@@ -26,7 +27,7 @@ const assert = (condition: unknown, message: string) => {
 };
 let acquired = false;
 try {
-  console.log("[vs3-api] Ожидание эксклюзивного доступа к Sydney");
+  console.log("[vs3-api] Ожидание эксклюзивного доступа к тестовой БД");
   await acquireTestDatabaseLock(lock);
   acquired = true;
   await applyMigrations(db);

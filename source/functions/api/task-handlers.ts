@@ -1,4 +1,5 @@
 import { startRequestWork } from "../../core/src/domains/tasks/start-request-work.ts";
+import { askTaskClarification } from "../../core/src/domains/requests/service.ts";
 import { scheduleView, saveSchedule, retryScheduledJob } from "../../core/src/domains/tasks/schedule.ts";
 import {
   linkProblem,
@@ -24,12 +25,13 @@ import {
   proposeVisit,
   updateVisit,
 } from "../../core/src/domains/tasks/visits.ts";
-import { submitTaskReport } from "../../core/src/domains/tasks/reports.ts";
+import { discardTaskReportFile, submitTaskReport } from "../../core/src/domains/tasks/reports.ts";
 import type { Route, RouteContext } from "./handlers.ts";
 import {
   createTask,
   getTask,
   listTasks,
+  listWorkerTasks,
   taskAssignees,
   transitionTask,
 } from "../../core/src/domains/tasks/service.ts";
@@ -52,6 +54,9 @@ function route(
   };
 }
 export const TASK_ROUTES: Route[] = [
+  route("POST", "/v1/tasks/:id/clarifications", async ctx => ({
+    body: await askTaskClarification(deps(ctx), ctx.actor, ctx.params.id!, ctx.body, ctx.request.headers.get("idempotency-key")),
+  })),
   route("GET","/v1/job-templates/:id/schedule",async ctx=>({body:await scheduleView(deps(ctx),ctx.actor,ctx.params.id!)})),
   route("POST","/v1/job-templates/:id/schedule",async ctx=>({body:await saveSchedule(deps(ctx),ctx.actor,ctx.params.id!,ctx.body)})),
   route("POST","/v1/job-runs/:id/retry",async ctx=>({body:await retryScheduledJob(deps(ctx),ctx.actor,ctx.params.id!)})),
@@ -278,6 +283,9 @@ export const TASK_ROUTES: Route[] = [
       },
     }),
   ),
+  route("DELETE", "/v1/tasks/:id/report-files/:fileId", async (ctx) => ({
+    body: await discardTaskReportFile(deps(ctx), ctx.actor, ctx.params.id!, ctx.params.fileId!),
+  })),
   route("POST", "/v1/requests/:id/start-work", async (ctx) => ({
     status: 201,
     body: await startRequestWork(deps(ctx), ctx.actor, ctx.params.id!, ctx.body,
@@ -291,6 +299,11 @@ export const TASK_ROUTES: Route[] = [
         items: await taskAssignees(deps(ctx), ctx.actor, ctx.params.id!),
       },
     }),
+  ),
+  route(
+    "GET",
+    "/v1/tasks/mine/workspace",
+    async ctx => ({ body: { items: await listWorkerTasks(deps(ctx), ctx.actor) } }),
   ),
   route(
     "GET",

@@ -355,7 +355,6 @@ function AssistantSettingsPage() {
         settingsPlacement="inline"
         mobileSortPlacement="none"
         size="small"
-        pagination={false}
         rowKey="person_id"
         dataSource={users}
         columns={columns}
@@ -400,7 +399,6 @@ function AssistantSettingsPage() {
           settingsPlacement="inline"
           mobileSortPlacement="none"
           size="small"
-          pagination={false}
           rowKey="period"
           loading={usageBusy}
           locale={{ emptyText: "Расхода за выбранный период нет" }}

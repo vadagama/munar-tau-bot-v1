@@ -1,6 +1,6 @@
 import type { Route,RouteContext } from "./handlers.ts";
 import { databaseValidation,invalid } from "../../core/src/domains/registry/validation.ts";
-import { answerPoll,getPoll,openPoll,savePoll } from "../../core/src/domains/polls/service.ts";
+import { answerPoll,getPoll,openPoll,remindPoll,savePoll } from "../../core/src/domains/polls/service.ts";
 import { listPolls } from "../../core/src/domains/polls/list.ts";
 import { cancelPoll,getPollResults } from "../../core/src/domains/polls/transitions.ts";
 const deps=(c:RouteContext)=>({db:c.deps.db,audit:c.deps.audit});
@@ -25,4 +25,5 @@ export const POLL_ROUTES:Route[]=[
   }),
   ...(["POST","PATCH"] as const).map(method=>route(method,"/v1/polls/:id/answer",async c=>({body:await answerPoll(deps(c),c.actor,id(c),c.body,key(c))}))),
   route("GET","/v1/polls/:id/results",async c=>({body:await getPollResults(deps(c),c.actor,id(c))})),
+  route("POST","/v1/polls/:id/reminders",async c=>({body:await remindPoll(deps(c),c.actor,id(c),c.body,key(c))})),
 ];

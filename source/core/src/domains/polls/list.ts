@@ -18,7 +18,7 @@ export async function listPolls(deps:RegistryDeps,actor:Actor,options:{offset?:n
       select p.*,(extract(epoch from p.closes_at)*1000000)::bigint as closes_us,
       (extract(epoch from clock.at)*1000000)::bigint as now_us,
       coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'label',coalesce(b.name,'Здание '||b.code)) order by b.code)
-        from building b where b.id=any(p.building_ids)),'[]'::jsonb) as buildings,
+        from building_with_address b where b.id=any(p.building_ids)),'[]'::jsonb) as buildings,
       exists(select 1 from poll_answer a where a.poll_id=p.id and a.person_id=$1) as participated,
       exists(select 1 from poll_result_participant r where r.poll_id=p.id and r.person_id=$1) as final_participant,
       exists(select 1 from connection c join premises m on m.id=c.premises_id join person v on v.id=c.person_id

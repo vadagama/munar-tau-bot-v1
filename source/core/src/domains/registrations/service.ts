@@ -332,9 +332,9 @@ export async function listRegistrations(
   if (!can(actor, "registration.review").allow) throw new ApiError("FORBIDDEN");
   const scope = actor.assignments.some(a => a.role === "tech_admin") ? null : registryScope(actor);
   const rows = await deps.db.query<Row>(
-    `select r.*,p.building_id,p.kind,p.number,b.code as building_code,
+    `select r.*,p.building_id,p.kind,p.number,b.code as building_code,b.name as building_name,
     (select pr.telegram_username from profile pr where pr.person_id=r.person_id and pr.archived_at is null order by pr.id desc limit 1) as profile_telegram_username
-    from registration r left join premises p on p.id=r.premises_id left join building b on b.id=p.building_id
+    from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
     where ($1::uuid[] is null or r.premises_id is null or p.building_id=any($1::uuid[])) and r.is_test=$2 and r.superseded_by is null order by r.created_at desc`,
     [scope, actor.person.isTest],
   );
@@ -655,9 +655,18 @@ export async function reviewRegistration(
     await notifyTelegram(
       exec,
       row.telegram_user_id,
-      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: reason ?? "" })
-        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:reason ? " "+reason : ""}),
+      correction ? templateNotice(`notices.registration.correction_${decision}`, { reason: "" })
+        : templateNotice(decision === "clarify" ? "notices.registrations_service_review_registration_3_clarify" : "notices.registrations_service_review_registration_3", {state_ru:label(stateLabels,state,"ru"),state_kk:label(stateLabels,state,"kk"),reason:""}),
       `${id}:${state}:${row.updated_at}`,
+      "resident",
+      deps.templates,
+      {
+        templateButton: {
+          id: "open",
+          command: decision === "clarify" ? "/fix" : "/status",
+          miniAppProfileButtonId: !correction && decision !== "clarify" ? "open_app" : undefined,
+        },
+      },
     );
     await recordAudit(
       deps,

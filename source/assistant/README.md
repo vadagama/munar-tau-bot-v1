@@ -127,6 +127,8 @@ resync), `done` рассылается всем аутентифицирован
 
 ## Локальный запуск
 
+В режиме `local` (`environment.mode`, см. [docs/guides/environments.md](../../docs/guides/environments.md)) Worker запускается локально в `wrangler dev`; для секретов используйте `.dev.vars` (не коммитится) с локальными `SUPABASE_URL`, `SUPABASE_JWKS`, `CABINET_ORIGIN` и `X_ASSISTANT_SECRET`. В кабинете для локального Worker задайте `VITE_ASSISTANT_WS_URL=ws://127.0.0.1:8787`.
+
 ```sh
 npx wrangler dev
 ```

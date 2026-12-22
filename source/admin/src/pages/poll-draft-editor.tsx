@@ -1,7 +1,11 @@
-import { Alert, Space, Spin, Typography } from "../display-ui";
+import { loadAudienceBuildings, sortBuildingOptions, type AudienceBuilding } from "../lib/building-options";
+import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
+import { Alert, Space, LoadingPlaceholder, Typography } from "../display-ui";
+import { Trash2 } from "lucide-react";
 import { useEffect,useRef,useState } from "react";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { BuildingAudiencePresets } from "../components/building-audience-presets";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { apiFetch } from "../lib/api";
 import { ActionPanel } from "./action-panel";
@@ -9,15 +13,27 @@ import { PollDetails } from "./poll-details";
 import { isVersionConflict } from "./version-conflict";
 import { newPollOption,pollDraftBody,pollEditorValues } from "./poll-values";
 import type { PollBase,PollView } from "./poll-types";
-interface Building {id:string;code:string;name?:string}
 export function PollDraftEditor({poll,onCancel,onSaved}:{poll:PollView|null;onCancel:()=>void;onSaved:(id:string)=>void}){
-  const [form]=Form.useForm(),[buildings,setBuildings]=useState<Building[]>([]),[ready,setReady]=useState(false),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
+  const [form]=Form.useForm(),[buildings,setBuildings]=useState<AudienceBuilding[]>([]),[ready,setReady]=useState(false),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
+  const [phases,setPhases]=useState<typeof LEGACY_CONSTRUCTION_PHASES>([]);
+  const [phaseLoadFailed,setPhaseLoadFailed]=useState(false);
   const [version,setVersion]=useState(poll?.version),[conflict,setConflict]=useState(false),[blocked,setBlocked]=useState(false),[fresh,setFresh]=useState<PollView|null>(null),[error,setError]=useState<string|null>(null);
   const generation=useRef(0),key=useRef(crypto.randomUUID()),intent=useRef("");
   const initial=useRef(poll?pollEditorValues(poll):{options:[newPollOption(),newPollOption()]});
   async function load(){
     const g=++generation.current;setLoading(true);setReady(false);setError(null);
-    try{const result=await apiFetch<{items:Building[]}>("/v1/registry/buildings");if(g===generation.current){setBuildings(result.items);setReady(true);}}
+    try{
+      const [result,catalog]=await Promise.allSettled([
+        loadAudienceBuildings(),
+        loadConstructionPhaseCatalog(),
+      ]);
+      if(g!==generation.current)return;
+      if(result.status==="rejected")throw result.reason;
+      setBuildings(result.value.items);
+      setPhases(catalog.status==="fulfilled"?catalog.value?.items??LEGACY_CONSTRUCTION_PHASES:[]);
+      setPhaseLoadFailed(catalog.status==="rejected");
+      setReady(true);
+    }
     catch(e){if(g===generation.current)setError(e instanceof Error?e.message:"Не удалось загрузить здания");}
     finally{if(g===generation.current)setLoading(false);}
   }
@@ -42,9 +58,11 @@ export function PollDraftEditor({poll,onCancel,onSaved}:{poll:PollView|null;onCa
     finally{if(g===generation.current)setBusy(false);}
   }
   const missing=(poll?.building_ids??[]).filter(id=>!buildings.some(b=>b.id===id));
+  const buildingOptions=sortBuildingOptions(buildings.map(b=>({value:b.id,label:b.name??`Здание ${b.code}`})));
+  const phaseByBuilding=new Map(buildings.map(building=>[building.id,building.construction_phase]));
   return <ActionPanel open full title={poll?"Изменить черновик":"Новый опрос"} form={form} busy={busy} error={error} onCancel={onCancel}>
-    <Typography.Paragraph>Информационный опрос не является решением собрания. После открытия параметры фиксируются до окончания.</Typography.Paragraph>
-    {loading&&<Spin aria-label="Загрузка зданий"/>}
+    <Typography.Paragraph>После открытия параметры фиксируются до окончания.</Typography.Paragraph>
+    {loading&&<LoadingPlaceholder label="Загрузка зданий"/>}
     {!loading&&!ready&&<Button onClick={()=>void load()}>Повторить загрузку зданий</Button>}
     {conflict&&<Button disabled={busy} onClick={()=>void reload()}>Загрузить актуальную карточку</Button>}
     {fresh&&<><Alert type="info" showIcon message={`Сохранённая версия ${fresh.version}; ваш ввод ниже`}/><PollDetails poll={fresh}/></>}
@@ -54,18 +72,33 @@ export function PollDraftEditor({poll,onCancel,onSaved}:{poll:PollView|null;onCa
         {(fields,{add,remove},{errors})=><>
           {fields.map((field,index)=><div key={field.key}>
             <Form.Item name={[field.name,"key"]} hidden><Input/></Form.Item>
-            <Form.Item name={[field.name,"label"]} label={`Вариант ${index+1}`} rules={[{required:true,whitespace:true,message:"Введите вариант"}]}><Input maxLength={300}/></Form.Item>
-            <Button aria-label={`Удалить вариант ${index+1}`} disabled={!ready||busy||blocked||fields.length<=2} onClick={()=>remove(field.name)}>Убрать вариант</Button>
+            <Form.Item name={[field.name,"label"]} label={`Вариант ${index+1}`} rules={[{required:true,whitespace:true,message:"Введите вариант"}]}>
+              <Input maxLength={300} suffix={
+                <Button
+                  size="icon"
+                  className="size-9"
+                  aria-label={`Удалить вариант ${index+1}`}
+                  title="Удалить вариант"
+                  icon={<Trash2 aria-hidden />}
+                  disabled={!ready||busy||blocked||fields.length<=2}
+                  onClick={()=>remove(field.name)}
+                />
+              }/>
+            </Form.Item>
           </div>)}
           <Form.ErrorList errors={errors}/>
           <Button disabled={!ready||busy||blocked||fields.length>=20} onClick={()=>add(newPollOption())}>Добавить вариант</Button>
         </>}
       </Form.List>
-      <Form.Item name="building_ids" label="Здания опроса" rules={[{required:true,message:"Выберите здания"},{validator:async(_,ids:string[])=>{if(ids?.some(id=>!buildings.some(b=>b.id===id)))throw new Error("Замените удалённое здание действующим");}}]}>
-        <Select mode="multiple" options={[...buildings.map(b=>({value:b.id,label:b.name??`Здание ${b.code}`})),...missing.map(id=>({value:id,label:"Удалённое здание — замените"}))]}/>
-      </Form.Item>
+      <div className="my-4 [&>.cabinet-field]:mb-2">
+        <Form.Item name="building_ids" label="Здания опроса" rules={[{required:true,message:"Выберите здания"},{type:"array",max:100,message:"Выберите не более 100 зданий"},{validator:async(_,ids:string[])=>{if(ids?.some(id=>!phaseByBuilding.has(id)))throw new Error("Замените удалённое здание действующим");}}]}>
+          <Select mode="multiple" options={[...buildingOptions,...missing.map(id=>({value:id,label:"Удалённое здание — замените"}))]}/>
+        </Form.Item>
+        {ready&&<BuildingAudiencePresets form={form} buildingIds={buildingOptions.map(option=>option.value)}
+          phaseByBuilding={phaseByBuilding} phases={phases} disabled={busy||blocked}/>}
+        {phaseLoadFailed&&<Typography.Text type="secondary" className="block mt-2">Не удалось загрузить очереди строительства.</Typography.Text>}
+      </div>
       <Form.Item name="closes_at" label="Окончание, Алматы" rules={[{required:true,message:"Укажите окончание"}]}><DeadlineDatePicker timeZone="Asia/Almaty" showTime format="DD.MM.YYYY HH:mm"/></Form.Item>
-      <Form.Item name="reason" label="Причина сохранения" rules={[{required:true,whitespace:true,message:"Укажите причину"}]}><Input.TextArea autoSize={{minRows:2,maxRows:4}}/></Form.Item>
       <Space><Button type="primary" loading={busy} disabled={!ready||conflict||blocked} onClick={()=>void save()}>Сохранить черновик</Button></Space>
     </Form>
   </ActionPanel>;

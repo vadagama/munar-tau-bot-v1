@@ -10,6 +10,22 @@ import { lockAudience } from "../registry/audience-lock.ts";
 import { audienceContinuous, audienceContinuousBefore, loadAudienceIntervals } from "../registry/audience-history.ts";
 import { pollInput, answerInput } from "./input.ts";
 import { pollCard, pollResource, pollRow, requirePoll, serverClock, type PollRow } from "./access.ts";
+import { pollRecipientsAt } from "./notices.ts";
+import { enqueueNoticeBatch } from "../notifications/service.ts";
+import { fmtDate } from "../../bot/text.ts";
+
+async function enqueuePollInvitations(
+  exec: DbExecutor,poll: PollRow,recipients: readonly string[],reminderBatch?: string,
+) {
+  const event=reminderBatch?"reminder":"opened";
+  const prefix=reminderBatch?`poll.reminder:${poll.id}:${reminderBatch}`:`poll.opened:${poll.id}`;
+  const vars={question:poll.question,deadline:fmtDate(poll.closes_at)};
+  await enqueueNoticeBatch(exec,recipients.map(personId=>({
+    personId,key:`${prefix}:${personId}`,pollId:poll.id,pollEvent:event,
+    type:"personal",audience:"personal",bot:"resident",isTest:poll.is_test,
+    template:`notices.polls.${event}`,vars,
+  })));
+}
 
 export async function savePoll(deps:RegistryDeps,actor:Actor,id:string|null,input:Row,key:unknown) {
   const reason=content(input.reason,"причину");
@@ -20,7 +36,7 @@ export async function savePoll(deps:RegistryDeps,actor:Actor,id:string|null,inpu
       if(old){checkVersion(old.version,input.expected_version);if(old.state!=="draft")throw new ApiError("INVALID_TRANSITION");}
       const data=pollInput({...old && {question:old.question,options:old.options,building_ids:old.building_ids,closes_at:new Date(old.closes_at).toISOString()},...input});
       if(!can(actor,"poll.manage",{pollAccess:{buildingIds:data.building_ids,isTest:actor.person.isTest,state:"draft",member:false,participant:false,finalParticipant:false,answerOpen:false}}).allow)throw new ApiError("FORBIDDEN");
-      if((await exec.query("select id from building where id=any($1::uuid[])",[data.building_ids])).length!==data.building_ids.length)invalid("Дом опроса не найден");
+      if((await exec.query("select id from building_with_address where id=any($1::uuid[])",[data.building_ids])).length!==data.building_ids.length)invalid("Дом опроса не найден");
       const values=[data.question,JSON.stringify(data.options),data.building_ids,data.closes_at];
       const [row]=old?await exec.query<PollRow>("update poll set question=$1,options=$2::text::jsonb,building_ids=$3,closes_at=$4,version=version+1 where id=$5 returning *",[...values,id]):
         await exec.query<PollRow>("insert into poll(question,options,building_ids,closes_at,is_test,created_by) values($1,$2::text::jsonb,$3,$4,$5,$6) returning *",[...values,actor.person.isTest,actor.person.id]);
@@ -43,15 +59,38 @@ export async function openPoll(deps:RegistryDeps,actor:Actor,id:string,input:Row
       if(clock.us>=Number(row.closes_us))invalid("Окончание должно быть в будущем");
       const [meta]=await exec.query<{starts_us:string}>("select (extract(epoch from starts_at)*1000000)::bigint as starts_us from audience_history_meta where singleton");
       if(!meta || clock.us<Number(meta.starts_us))throw new ApiError("INVALID_TRANSITION");
-      if((await exec.query("select id from building where id=any($1::uuid[])",[row.building_ids])).length!==row.building_ids.length)invalid("Область опроса изменилась; исправьте черновик");
-      const [updated]=await exec.query<PollRow>(`with opening as materialized(select clock_timestamp() as at)
+      if((await exec.query("select id from building_with_address where id=any($1::uuid[])",[row.building_ids])).length!==row.building_ids.length)invalid("Область опроса изменилась; исправьте черновик");
+      const [updated]=await exec.query<PollRow & {opened_us:string}>(`with opening as materialized(select clock_timestamp() as at)
         update poll set state='open',opened_at=opening.at,version=poll.version+1 from opening
-        where poll.id=$1 and poll.closes_at>opening.at returning poll.*`,[id]);
+        where poll.id=$1 and poll.closes_at>opening.at
+        returning poll.*,(extract(epoch from opened_at)*1000000)::bigint as opened_us`,[id]);
       if(!updated)throw new ApiError("INVALID_TRANSITION");
       updated.options=row.options;
       await recordAudit(deps,exec,actor,"poll.open","poll",id,row.building_ids,{version:row.version},{version:updated.version,state:"open"},reason);
+      const recipients=await pollRecipientsAt(exec,updated,Number(updated.opened_us));
+      await enqueuePollInvitations(exec,updated,recipients);
       return pollCard(updated);
     },response=>requirePoll(exec,actor,response.id,"poll.manage"));
+  });
+}
+export async function remindPoll(deps:RegistryDeps,actor:Actor,id:string,input:Row,key:unknown) {
+  return deps.db.transaction(async exec=>{
+    await lockAudience(exec);
+    return idempotent(exec,actor,`poll.reminder:${id}`,key,input,async()=>{
+      const poll=await requirePoll(exec,actor,id,"poll.manage",true);
+      checkVersion(poll.version,input.expected_version);
+      const clock=await serverClock(exec);
+      if(poll.state!=="open" || clock.us>=Number(poll.closes_us))throw new ApiError("INVALID_TRANSITION");
+      const audience=await pollRecipientsAt(exec,poll,clock.us);
+      const answers=await exec.query<{person_id:string}>("select person_id from poll_answer where poll_id=$1",[id]);
+      const answered=new Set(answers.map(({person_id})=>person_id));
+      const recipients=audience.filter(personId=>!answered.has(personId));
+      if(recipients.length){
+        await enqueuePollInvitations(exec,poll,recipients,crypto.randomUUID());
+        await recordAudit(deps,exec,actor,"poll.reminder","poll",id,poll.building_ids,null,null,"Повторная отправка опроса");
+      }
+      return {queued:recipients.length>0};
+    },()=>requirePoll(exec,actor,id,"poll.manage"));
   });
 }
 export async function ownAnswer(exec:DbExecutor,actor:Actor,row:PollRow,at:number) {

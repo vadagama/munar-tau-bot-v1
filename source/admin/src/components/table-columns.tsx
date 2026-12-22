@@ -49,11 +49,12 @@ function readHidden<T extends object>(
 }
 
 /** Сохраняем скрытые колонки: новый выбор пользователя пишется в формате v2. */
-export function useTableColumns<T extends object>(storageKey: string, columns: TableColumnsType<T>) {
+export function useTableColumns<T extends object>(storageKey: string | undefined, columns: TableColumnsType<T>) {
   const primaryKey = String(columns[0]?.key ?? "");
   const [hidden, setHidden] = useState<string[]>(() =>
-    readHidden(storageKey, columns, primaryKey),
+    storageKey ? readHidden(storageKey, columns, primaryKey) : [],
   );
+  if (!storageKey) return { columns, settings: null };
   const change = (next: string[]) => {
     setHidden(next);
     try {

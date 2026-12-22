@@ -1,4 +1,5 @@
-import { Alert, Space, Spin, Typography } from "../display-ui";
+import { sortBuildingOptions } from "../lib/building-options";
+import { Alert, Space, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useRef, useState } from "react";
 import { Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -21,7 +22,7 @@ export function FinancialRuleEditor(props: { rule: Row | null; onCancel: () => v
   async function load() {
     const g = ++generation.current; setLoading(true); setReady(false); setError(null);
     try {
-      const [p, b] = await Promise.all([apiFetch<{ items: Row[] }>("/v1/documents/candidates"), apiFetch<{ items: Row[] }>("/v1/registry/buildings")]);
+      const [p, b] = await Promise.all([apiFetch<{ items: Row[] }>("/v1/documents/candidates"), apiFetch<{ items: Row[] }>("/v1/registry/building-options")]);
       if (g === generation.current) { setPeople(p.items); setBuildings(b.items); setReady(true); }
     } catch (e) { if (g === generation.current) setError(e instanceof Error ? e.message : "Не удалось загрузить справочники"); }
     finally { if (g === generation.current) setLoading(false); }
@@ -55,7 +56,7 @@ export function FinancialRuleEditor(props: { rule: Row | null; onCancel: () => v
   }
   return <ActionPanel open title={props.rule ? "Изменить финансовый регламент" : "Новый финансовый регламент"} form={form} busy={busy} error={error} onCancel={props.onCancel}>
     <Typography.Paragraph>Изменения действуют для новых обязанностей. Срок размещения задаётся отдельно в регламентах времени.</Typography.Paragraph>
-    {loading && <Spin aria-label="Загрузка справочников" />}
+    {loading && <LoadingPlaceholder label="Загрузка справочников" />}
     {!loading && !ready && <Button onClick={() => void load()}>Повторить загрузку справочников</Button>}
     {conflict && <Button disabled={busy} onClick={() => void refreshVersion()}>Загрузить актуальную версию</Button>}
     {freshRule && <Alert type="info" showIcon message={`Сохранённый регламент, версия ${freshRule.version}`} description={<FinancialRuleDetails rule={freshRule} buildings={buildings} />} />}
@@ -63,7 +64,7 @@ export function FinancialRuleEditor(props: { rule: Row | null; onCancel: () => v
       <Form.Item name="name" label="Название регламента" rules={required}><Input /></Form.Item>
       <Form.Item name="form" label="Вид отчёта" rules={required}><Select options={[{ value: "monthly", label: "Месячный" }, { value: "annual", label: "Годовой" }]} /></Form.Item>
       <Form.Item name="form_description" label="Внешняя форма и основание" rules={required}><Input.TextArea /></Form.Item>
-      <Form.Item name="building_ids" label="Дома" rules={required}><Select mode="multiple" showSearch optionFilterProp="label" options={buildings.map(b => ({ value: b.id, label: String(b.code) }))} /></Form.Item>
+      <Form.Item name="building_ids" label="Дома" rules={required}><Select mode="multiple" showSearch optionFilterProp="label" options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name || b.code })))} /></Form.Item>
       <FinancialStaffFields people={people} current={{ ...props.rule, ...definition }} />
       <Form.Item name="report_signed_required" label="Подписанный экземпляр отчёта обязателен" rules={required}><Select options={yesNo} /></Form.Item>
       <Typography.Title level={5}>Внешние основания</Typography.Title>

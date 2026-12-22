@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { listTasks } from "./service.ts";
+import { listTasks, listWorkerTasks } from "./service.ts";
 import type { TaskRow } from "./access.ts";
 import type { RequestRow } from "../requests/access.ts";
 import type { RegistryDeps } from "../registry/service.ts";
@@ -31,4 +31,28 @@ it("общее задание без прямого обращения возв�
   const dependency = { db: { query: async () => [{ ...task, request_id: null }] } } as unknown as RegistryDeps;
   const result = await listTasks(dependency, makeTestActor("chairman", [], { isTest: true }));
   expect(result[0]?.linked_request).toBeNull();
+});
+
+it("рабочий список сохраняет область назначения и отбирает отчёты исполнителя", async () => {
+  const actor = makeTestActor("executor", [B1], { isTest: true, personId: "worker" });
+  const dependency = { db: { query: async (sql: string, params: unknown[]) => {
+    if (sql.includes("select t.*")) {
+      expect(params.slice(4)).toEqual(["worker", true, true, null]);
+      return [task, { ...task, id: "reassigned" }];
+    }
+    if (sql.includes("from request where")) return [request];
+    if (sql.includes("from task_report")) {
+      expect(params[1]).toBe("worker");
+      return [{ task_id: task.id, version: 1, performed_at: "2026-12-12T10:00:00Z", result: "Данные отчёта" }];
+    }
+    if (sql.includes("from task_log")) return [{ task_id: task.id, id: 1 }];
+    expect(params).toEqual([[task.id, "reassigned"], "worker", true]);
+    return [{ id: task.id, building: "Дом 12", kind: "apartment", room: "7", urgent: true }];
+  } } } as RegistryDeps;
+  const result = await listWorkerTasks(dependency, actor);
+  expect(result).toEqual([expect.objectContaining({
+    id: task.id, linked_request: null, work_place: "Дом 12, квартира 7", urgent: true,
+    log: [{ task_id: task.id, id: 1 }],
+    reports: [{ version: 1, performed_at: "2026-12-12T10:00:00Z", created_at: undefined }],
+  })]);
 });

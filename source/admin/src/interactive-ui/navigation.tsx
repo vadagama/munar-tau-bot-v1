@@ -33,11 +33,11 @@ export function Menu({items, selectedKeys, defaultSelectedKeys, defaultOpenKeys 
   }}>{group(items, 0)}</nav>;
 }
 
-export function Segmented<T extends string>({options, value, onChange, block, ...props}: {
-  options: {label: ReactNode; value: T}[]; value: T; onChange: (value: T) => void; block?: boolean; "aria-label"?: string;
+export function Segmented<T extends string>({options, value, onChange, block, borderless, ...props}: {
+  options: {label: ReactNode; value: T}[]; value: T; onChange: (value: T) => void; block?: boolean; borderless?: boolean; "aria-label"?: string;
 }) {
   const name = useId();
-  return <div role="radiogroup" className="ui-segment" data-block={block || undefined} aria-label={props["aria-label"] ?? "Вариант"}>
+  return <div role="radiogroup" className="ui-segment" data-block={block || undefined} data-borderless={borderless || undefined} aria-label={props["aria-label"] ?? "Вариант"}>
     {options.map(item => <label key={item.value} data-selected={item.value === value || undefined}>
       <input type="radio" name={name} value={item.value} checked={item.value === value} onChange={() => onChange(item.value)} />
       {item.label}
@@ -71,7 +71,7 @@ export function Collapse({items, defaultActiveKey, className, ghost}: {
   </Accordion.Root>;
 }
 
-function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, collapsed, onCollapse, style}: ComponentProps<"aside"> & {
+function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, collapsed, onCollapse, style, className}: ComponentProps<"aside"> & {
   theme?: "light"; width?: number; collapsedWidth?: number; breakpoint?: "lg"; collapsed?: boolean;
   onBreakpoint?: (narrow: boolean) => void; onCollapse?: (collapsed: boolean) => void;
 }) {
@@ -81,7 +81,7 @@ function Sider({children, width, collapsedWidth = 0, breakpoint, onBreakpoint, c
     const match = () => { onBreakpoint?.(media.matches); onCollapse?.(media.matches); };
     match(); media.addEventListener("change", match); return () => media.removeEventListener("change", match);
   }, [breakpoint, onBreakpoint, onCollapse]);
-  return <aside className="ui-sidebar" style={{width:collapsed ? collapsedWidth : width, ...style}} hidden={collapsed && !collapsedWidth}>{children}</aside>;
+  return <aside className={["ui-sidebar", className].filter(Boolean).join(" ")} style={{width:collapsed ? collapsedWidth : width, ...style}} hidden={collapsed && !collapsedWidth}>{children}</aside>;
 }
 export function Layout({children, ...props}: ComponentProps<"div">) {
   const sidebar = Children.toArray(children).some(child => isValidElement(child) && child.type === Sider);

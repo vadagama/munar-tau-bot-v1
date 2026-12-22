@@ -4,6 +4,8 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Row } from "../registry/validation.ts";
 import type { TaskState } from "./fsm.ts";
+import { isManager, type RequestRow } from "../requests/access.ts";
+import { canAskRequestClarification } from "../requests/fsm.ts";
 export interface TaskRow extends Row {
   id: string; request_id: string | null; common_work_id: string | null;
   building_ids: string[]; assignee_person_id: string | null;
@@ -26,9 +28,19 @@ export async function requireTask(exec: DbExecutor, actor: Actor, id: string,
   return row;
 }
 
-/** ROL-02d: совмещение ролей не разрешает приёмку собственного результата. */
-export function canAcceptTaskReport(actor:Actor,row:TaskRow,reportAuthorId:unknown):boolean {
- return row.state === "on_review" && typeof reportAuthorId === "string" &&
-  reportAuthorId !== actor.person.id && row.assignee_person_id !== actor.person.id &&
-  can(actor,"task.manage",taskResource(row)).allow;
+export async function canAskTaskClarification(exec: DbExecutor, actor: Actor, task: TaskRow, request: RequestRow) {
+  return task.request_id === request.id &&
+    task.is_test === request.is_test &&
+    (["awaiting_acceptance", "accepted", "in_progress", "rework", "suspended"] as TaskState[]).includes(task.state) &&
+    can(actor, "task.execute", taskResource(task)).allow &&
+    canAskRequestClarification(request.state) &&
+    (request.kind !== "complaint" || await isManager(exec, actor, request));
+}
+
+/** ROL-02d: принять собственный отчёт по заданию может председатель. */
+export function canAcceptTaskReport(actor: Actor, row: TaskRow, reportAuthorId: unknown): boolean {
+  if (row.state !== "on_review" || typeof reportAuthorId !== "string" ||
+    !can(actor, "task.manage", taskResource(row)).allow) return false;
+  return actor.assignments.some(assignment => assignment.role === "chairman") ||
+    (reportAuthorId !== actor.person.id && row.assignee_person_id !== actor.person.id);
 }

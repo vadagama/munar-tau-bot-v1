@@ -19,7 +19,7 @@ export function aggregateFilters(url:URL){
 }
 function route(method:Route["method"],path:string,action:Route["action"],handler:Route["handler"]):Route{return {method,path,action,evaluateAs:"effective",handler:c=>databaseValidation(()=>handler(c))};}
 export const REPORT_ROUTES:Route[]=[
- ...(["requests","tasks","incidents","payments"] as const).map(kind=>route("GET",`/v1/reports/${kind}`,`report.${kind}`,async c=>({body:await operationalReport(deps(c),c.actor,kind,reportFilters(c.url))}))),
+ ...(["requests","tasks","incidents","payments","applications"] as const).map(kind=>route("GET",`/v1/reports/${kind}`,`report.${kind}`,async c=>({body:await operationalReport(deps(c),c.actor,kind,reportFilters(c.url))}))),
  route("GET","/v1/reports/workload-by-assignee","report.tasks",async c=>({body:await workloadByAssignee(deps(c),c.actor,aggregateFilters(c.url))})),
  route("GET","/v1/reports/created-closed-by-day","report.requests",async c=>({body:await createdClosedByDay(deps(c),c.actor,aggregateFilters(c.url))})),
  route("GET","/v1/reports/overdue-by-building","report.requests",async c=>({body:await overdueByBuilding(deps(c),c.actor,aggregateFilters(c.url))})),

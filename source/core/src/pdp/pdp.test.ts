@@ -58,6 +58,7 @@ function withRole(role: ActorAssignment["role"], scopeBuildingIds: string[] | un
 describe("реестр действий", () => {
   it("все действия VS-1–VS-8 зарегистрированы", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([
+      "access_application.configure", "access_application.use",
       "admin.assignment.create",
       "admin.assignment.list",
       "admin.assignment.update",
@@ -100,11 +101,13 @@ describe("реестр действий", () => {
       "registry.rules.read",
       "registry.telegram.recovery",
       "registry.write",
-      "report.configure", "report.export", "report.incidents", "report.payments", "report.requests", "report.tasks",
+      "report.applications", "report.configure", "report.export", "report.incidents", "report.payments", "report.requests", "report.tasks",
       "request.author", "request.category.edit", "request.comment", "request.internal", "request.manage", "request.read", "request.use",
+      "settings.cabinet_appearance.edit",
+      "settings.cabinet_appearance.read",
       "settings.templates.edit",
       "settings.templates.read",
-      "staff.edit", "staff.read",
+      "staff.edit", "staff.read", "staff_guide.read",
       "task.execute", "task.manage", "task.read", "task.use",
     ]);
   });
@@ -116,6 +119,12 @@ describe("AUTH-01: вход не выдаёт роль", () => {
   it("meta/me доступен любому аутентифицированному с профилем", () => {
     expect(can(nobody, "meta.me")).toEqual({ allow: true });
     expect(can(nobody, "meta.dictionary")).toEqual({ allow: true });
+  });
+
+  it("руководство доступно сотруднику с действующим назначением", () => {
+    expect(can(nobody, "staff_guide.read").allow).toBe(false);
+    expect(can(actorFrom([assignment({ status: "revoked" })]), "staff_guide.read").allow).toBe(false);
+    expect(can(actorFrom([withRole("executor", ["b1"])]), "staff_guide.read").allow).toBe(true);
   });
 
   it("журнал и управление недоступны без назначения", () => {

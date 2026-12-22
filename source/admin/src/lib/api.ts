@@ -28,6 +28,7 @@ export class ApiClientError extends Error {
 }
 
 export interface ApiRequest {
+  signal?: AbortSignal;
   idempotencyKey?: string;
   file?: File;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -62,7 +63,9 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     throw new ApiClientError("UNAUTHENTICATED", "Нет активного сеанса", 401);
   }
 
-  const url = new URL(appEnv.apiUrl + path);
+  // A local Vite host serves the guide with the same cabinet session check.
+  const localGuide = path === "/v1/staff-guide" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const url = new URL((localGuide ? location.origin : appEnv.apiUrl) + path);
   for (const [key, value] of Object.entries(request.query ?? {})) {
     if (value !== undefined && value !== "") {
       url.searchParams.set(key, value);
@@ -75,6 +78,7 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
   }
 
   const response = await fetch(url, {
+    signal: request.signal,
     method: request.method ?? "GET",
     headers: {
       "authorization": `Bearer ${token}`,

@@ -57,11 +57,11 @@ it("при отсутствии фильтров настройка остаёт
   expect(screen.queryByRole("search")).not.toBeInTheDocument();
 });
 
-it("заголовок сортирует весь загруженный список до пагинации в обоих направлениях и сбрасывает порядок", () => {
+it("заголовок сортирует весь загруженный список до вывода первой порции в обоих направлениях и сбрасывает порядок", () => {
   render(<ConfigurableTable storageKey="columns.sort-test" rowKey="id"
     columns={[{title:"Номер",dataIndex:"number"},{title:"Работа",dataIndex:"title"}]}
     dataSource={[{id:"a",number:"ЗД-10",title:"Десять"},{id:"b",number:"ЗД-2",title:"Два"}]}
-    pagination={{pageSize:1}} />);
+    batchSize={1} />);
   const header = screen.getByRole("columnheader",{name:"Номер"});
   fireEvent.click(header);
   expect(screen.getByRole("cell",{name:"ЗД-2"})).toBeInTheDocument();

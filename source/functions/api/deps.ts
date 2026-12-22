@@ -1,5 +1,6 @@
 import { consumeRateLimit } from "../../core/src/domains/requests/rate-limit.ts";
-import { SupabaseFileStorage, type FileStorage } from "../../core/src/domains/requests/files.ts";
+import { createFileStorage } from "../_shared/file-storage.ts";
+import type { FileStorage } from "../../core/src/domains/requests/files.ts";
 import { botScenarios } from "../../core/src/bot/scenarios.ts";
 // Зависимости функции api (ADR-003: env передаётся источником значений,
 // ядро не знает о рантайме). В тестах подставляются in-memory фейки ядра и
@@ -16,7 +17,7 @@ import type { ScenarioRegistry } from "../../core/src/bot/registry.ts";
 import { SqlAdminRepo } from "../../core/src/domains/admin/repo.ts";
 import type { AdminRepo } from "../../core/src/domains/admin/port.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import type { AuditRepo } from "../../core/src/domains/audit/port.ts";
+import type { AuditReadRepo } from "../../core/src/domains/audit/port.ts";
 import { SqlEmulationRepo } from "../../core/src/domains/emulation/repo.ts";
 import type { EmulationRepo } from "../../core/src/domains/emulation/port.ts";
 import { SqlAssistantRepo } from "../../core/src/domains/assistant/repo.ts";
@@ -32,7 +33,7 @@ export interface ApiDeps extends Omit<AssistantDeps, "db" | "audit" | "admin"> {
   /** Исполнитель и владелец транзакций. */
   db: DbClient;
   admin: AdminRepo;
-  audit: AuditRepo;
+  audit: AuditReadRepo;
   emulation: EmulationRepo;
   /** Сервисный секрет учёта расхода ассистента (X_ASSISTANT_SECRET). */
   assistantSecret?: string;
@@ -66,7 +67,7 @@ export async function defaultDeps(env: EnvSource): Promise<ApiDeps> {
     jwtKeys: await buildJwtKeys(requireEnv(env, "SUPABASE_JWKS")),
     cabinetOrigin: optionalEnv(env, "CABINET_ORIGIN"),
     rateLimit: profileId=>consumeRateLimit(sharedDbClient(requireEnv(env,"SUPABASE_DB_URL")),profileId),
-    storage: optionalEnv(env,"SUPABASE_URL") && optionalEnv(env,"SUPABASE_SERVICE_ROLE_KEY") ? new SupabaseFileStorage(requireEnv(env,"SUPABASE_URL"),requireEnv(env,"SUPABASE_SERVICE_ROLE_KEY")) : undefined,
+    storage: createFileStorage(env),
     db: sharedDbClient(requireEnv(env, "SUPABASE_DB_URL")),
     admin: new SqlAdminRepo(),
     audit: new SqlAuditRepo(),

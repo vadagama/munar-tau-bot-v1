@@ -12,6 +12,7 @@ export function navigationReply(
   input = "",
   registered = false,
 ): BotReply {
+  if (typeof reply !== "string" && reply.webApp) return reply;
   const command = menuCommand(input, store) ?? input.trim();
   const existing = typeof reply === "string"
     ? []
@@ -35,6 +36,7 @@ export function navigationReply(
       // здесь открывают это же меню.
       rows.push(
         ...(registered ? [] : [[b("register", "/register")]] as InlineButton[][]),
+        ...(registered ? [[b("applications", "/applications")]] : []),
         [b("requests", "/requests"), b("newrequest", "/newrequest")],
         [b("objects", "/objects"), b("add", "/add")],
         [b("invite", "/invite"), b("bind", "/bind"), b("accesses", "/accesses")],

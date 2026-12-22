@@ -9,7 +9,8 @@ export function pollEditorValues(poll:PollBase){
 export function pollDraftBody(values:Record<string,unknown>,version?:number){
   if(!dayjs.isDayjs(values.closes_at)||!values.closes_at.isValid())throw new Error("Укажите окончание опроса");
   return {question:values.question,options:values.options,building_ids:values.building_ids,
-    closes_at:dayjs.tz(values.closes_at.format("YYYY-MM-DDTHH:mm:ss"),"Asia/Almaty").toISOString(),reason:values.reason,
+    closes_at:dayjs.tz(values.closes_at.format("YYYY-MM-DDTHH:mm:ss"),"Asia/Almaty").toISOString(),
+    reason:version===undefined?"Создание черновика опроса":"Изменение черновика опроса",
     ...(version===undefined?{}:{expected_version:version})};
 }
 export function newPollOption(){return {key:`option_${crypto.randomUUID()}`,label:""};}

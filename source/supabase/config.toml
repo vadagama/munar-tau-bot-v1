@@ -8,6 +8,7 @@ project_id = "munar-tau-bot"
 # упразднены, нужен deno.json); --use-api бандлит на стороне Management API.
 [functions.api]
 entrypoint = "./functions/api/index.ts"
+static_files = ["./functions/api/staff-guide/*.*", "./functions/api/staff-guide/assets/*.webp"]
 verify_jwt = true
 
 # bot-webhook — обновления Telegram: JWT Supabase не приходит, защита своим
@@ -20,3 +21,12 @@ verify_jwt = false
 [functions.jobs]
 entrypoint = "./functions/jobs/index.ts"
 verify_jwt = true
+
+# ADR-026: Telegram initData и собственный сеанс проверяются внутри функции.
+[functions.resident-telegram]
+entrypoint = "./functions/resident-telegram/index.ts"
+verify_jwt = false
+
+[functions.worker-telegram]
+entrypoint = "./functions/worker-telegram/index.ts"
+verify_jwt = false

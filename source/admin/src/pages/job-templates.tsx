@@ -1,6 +1,7 @@
+import { sortBuildingOptions } from "../lib/building-options";
 import { Alert, List, Space, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
-import { ListFilter } from "lucide-react";
+import { CalendarClock, FilePlus2, History, ListFilter, Play } from "lucide-react";
 import { PageSearch } from "../components/page-controls";
 import { PROCESS_MANAGER_ROLES } from "../components/process-guidance";
 import { DeadlineInput } from "../components/deadline-input";
@@ -18,6 +19,7 @@ import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Collapse } from "../interactive-ui";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
+import { RowActionButton } from "../components/row-action-button";
 import { apiFetch } from "../lib/api";
 import { OSI_PRESETS, type TemplatePreset } from "./job-template-presets";
 type Row = Record<string, unknown>;
@@ -50,7 +52,7 @@ export function JobTemplates(
     try {
       const [templates, bs] = await Promise.all([
         apiFetch<{ items: Row[] }>("/v1/job-templates"),
-        apiFetch<{ items: Row[] }>("/v1/registry/buildings"),
+        apiFetch<{ items: Row[] }>("/v1/registry/building-options"),
       ]);
       if (g === generation.current) {
         setRows(templates.items);
@@ -160,18 +162,26 @@ export function JobTemplates(
       (!stateFilter || row.active === (stateFilter === "active")) &&
       (fromTime === null || created >= fromTime) && (toTime === null || created <= toTime);
   });
+  const rowActions = (row: Row) => <div className="ui-row-actions">
+    <RowActionButton label="Расписание и запуски" icon={CalendarClock}
+      onClick={() => { setScheduleDirty(false); setSchedule(row); }} />
+    <RowActionButton label="Новая версия" icon={FilePlus2} onClick={() => begin("edit", row)} />
+    <RowActionButton label="История версий" icon={History} onClick={() => void history(row)} />
+    <RowActionButton label="Создать задание" icon={Play} disabled={!row.active} onClick={() => begin("run", row)} />
+  </div>;
+
   return (
-    <PageLayout title="Шаблоны заданий"
+    <PageLayout title="Шаблоны работ"
       filters={<Space wrap>
         <PageSearch aria-label="Поиск шаблонов заданий" placeholder="Название или описание"
-          value={search} onChange={event => setSearch(event.target.value)} style={{ width: 280, maxWidth: "100%" }} />
+          value={search} onChange={event => setSearch(event.target.value)} />
         <Select prefix={<ListFilter aria-hidden />} aria-label="Состояние шаблона" placeholder="Все состояния" allowClear
           value={stateFilter} onChange={setStateFilter} style={{ width: 230 }}
           options={[{ value: "active", label: "Действующие" }, { value: "inactive", label: "Неактивные" }]} />
         <FilterDate label="Дата создания с" title="Дата создания с (Алматы)"
-          value={from} onChange={event => setFrom(event.target.value)} />
+          value={from} onChange={setFrom} />
         <FilterDate label="Дата создания по" title="Дата создания по (Алматы)"
-          value={to} onChange={event => setTo(event.target.value)} />
+          value={to} onChange={setTo} />
       </Space>}
       actions={<><Button type="primary" disabled={busy} onClick={() => begin("create", null)}>Создать шаблон</Button></>}>
       {invalidPeriod && <Alert type="warning" showIcon message="Дата начала периода позже даты окончания" />}
@@ -184,12 +194,7 @@ export function JobTemplates(
         mobileRender={r => <div className="mobile-summary">
           <Button type="link" onClick={() => {setScheduleDirty(false); setSchedule(r);}}>{String(r.name)}</Button>
           <Typography.Text type="secondary">Версия {String(r.version)}</Typography.Text>
-          <div className="mobile-summary__actions">
-            <Button onClick={() => {setScheduleDirty(false); setSchedule(r);}}>Расписание и запуски</Button>
-            <Button onClick={() => begin("edit", r)}>Новая версия</Button>
-            <Button onClick={() => void history(r)}>История версий</Button>
-            <Button disabled={!r.active} onClick={() => begin("run", r)}>Создать задание</Button>
-          </div>
+          <div className="mobile-summary__actions">{rowActions(r)}</div>
         </div>}
         scroll={{ x: 600 }}
         columns={[{ title: "Шаблон", dataIndex: "name" }, {
@@ -197,16 +202,8 @@ export function JobTemplates(
           dataIndex: "version",
         }, {
           title: "Действия",
-          render: (_, r) => (
-            <Space wrap>
-              <Button onClick={() => { setScheduleDirty(false); setSchedule(r); }}>Расписание и запуски</Button>
-              <Button onClick={() => begin("edit", r)}>Новая версия</Button>
-              <Button onClick={() => void history(r)}>История версий</Button>
-              <Button disabled={!r.active} onClick={() => begin("run", r)}>
-                Создать задание
-              </Button>
-            </Space>
-          ),
+          rowActions: true,
+          render: (_, row) => rowActions(row),
         }]}
       />
       <Collapse
@@ -260,7 +257,7 @@ export function JobTemplates(
           />
         </>
       )}
-      <CardDrawer open={!!action || !!schedule} title={String(schedule?.name ?? selected?.name ?? "Шаблоны заданий")}
+      <CardDrawer open={!!action || !!schedule} title={String(schedule?.name ?? selected?.name ?? "Шаблоны работ")}
         closeDisabled={busy || scheduleBusy} onClose={() => { setAction(null); setSchedule(null); }}>
         <ActionPanel open={!!schedule} full title="Регулярные задания" busy={scheduleBusy}
           hasUnsavedChanges={() => scheduleDirty} onCancel={() => setSchedule(null)}>
@@ -328,10 +325,7 @@ export function JobTemplates(
                 <Form.Item name="buildings" label="Дома" rules={required}>
                   <Select
                     mode="multiple"
-                    options={buildings.map((b) => ({
-                      value: b.id,
-                      label: String(b.name ?? b.code),
-                    }))}
+                    options={sortBuildingOptions(buildings.map(b => ({ value: b.id, label: b.name ?? b.code })))}
                   />
                 </Form.Item>
                 <Form.List name="required_evidence">

@@ -16,4 +16,4 @@ body {
 }
 
 :where(input, textarea, select, button) { font-family: inherit; }
-:where(a) { color: var(--primary); }
+:where(a:not([data-slot="button"])) { color: var(--primary); }

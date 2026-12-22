@@ -5,7 +5,8 @@
   position: relative;
   background: var(--board-card-bg);
   border: 1px solid var(--board-card-border);
-  border-radius: var(--board-card-radius);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--surface-shadow);
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease,
@@ -19,7 +20,6 @@
 
 .board-card--clickable:hover {
   border-color: var(--board-card-border-hover);
-  box-shadow: var(--board-card-shadow);
   transform: translateY(-1px);
 }
 
@@ -36,7 +36,7 @@
 .board-card--selected:hover {
   border-color: var(--board-card-border);
   background: var(--board-card-bg);
-  box-shadow: var(--board-card-shadow);
+  box-shadow: var(--surface-shadow), 0 0 0 1px var(--board-card-selection-ring);
   transform: none;
 }
 
@@ -57,4 +57,41 @@
 .board-card--clickable:focus-visible .board-card__hint,
 .board-card--selected .board-card__hint {
   opacity: 1;
+}
+.board-empty-column[data-collapsed=true] {
+  flex: 0 0 44px;
+}
+
+.board-empty-column__toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.board-empty-column__toggle:hover { background: var(--accent); }
+.board-empty-column__toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.board-empty-column[data-collapsed=true] .board-empty-column__toggle {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 112px;
+  padding: 12px 8px;
+  margin: 0;
+}
+
+.board-empty-column[data-collapsed=true] .board-empty-column__label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
 }

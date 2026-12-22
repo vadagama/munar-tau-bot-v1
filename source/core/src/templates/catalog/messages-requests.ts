@@ -277,20 +277,21 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "name": "premises",
         "description": "Список доступных помещений",
         "example":
-          "1. Дом 1, Квартира 4\n2. Дом 1, Парковочное место 25",
+          "1. 100/12 корпус 1, квартира 4\n2. 100/12 корпус 1, парковочное место 25",
       },
     ],
     "buttons": [
       {
         "id": "place",
-        "ru": "{building} {number}",
-        "kk": "{building} {number}",
+        "ru": "{building}, {kind} {number}",
+        "kk": "{building}, {kind} {number}",
         "variables": [
           {
             "name": "building",
             "description": "Здание",
-            "example": "Дом 1",
+            "example": "100/12 корпус 1",
           },
+          { "name": "kind", "description": "Тип помещения", "example": "квартира" },
           {
             "name": "number",
             "description": "Номер помещения",
@@ -305,28 +306,32 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "title": "Несколько помещений",
         "ru": {
           "premises":
-            "1. Дом 1, Квартира 4\n2. Дом 1, Парковочное место 25",
+            "1. 100/12 корпус 1, квартира 4\n2. 100/12 корпус 1, парковочное место 25",
         },
         "kk": {
-          "premises": "1. Дом 1, Пәтер 4\n2. Дом 1, Тұрақ орны 25",
+          "premises": "1. 100/12 корпус 1, пәтер 4\n2. 100/12 корпус 1, тұрақ орны 25",
         },
         "buttons": [
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "4",
               },
+              "vars_ru": { "kind": "квартира" },
+              "vars_kk": { "kind": "пәтер" },
             },
           ],
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "25",
               },
+              "vars_ru": { "kind": "парковочное место" },
+              "vars_kk": { "kind": "тұрақ орны" },
             },
           ],
         ],
@@ -335,19 +340,21 @@ export const requestsMessageTemplates: readonly TemplateDef[] = [
         "id": "one",
         "title": "Одно помещение",
         "ru": {
-          "premises": "1. Дом 1, Квартира 4",
+          "premises": "1. 100/12 корпус 1, квартира 4",
         },
         "kk": {
-          "premises": "1. Дом 1, Пәтер 4",
+          "premises": "1. 100/12 корпус 1, пәтер 4",
         },
         "buttons": [
           [
             {
               "id": "place",
               "vars": {
-                "building": "Дом 1",
+                "building": "100/12 корпус 1",
                 "number": "4",
               },
+              "vars_ru": { "kind": "квартира" },
+              "vars_kk": { "kind": "пәтер" },
             },
           ],
         ],

@@ -1,4 +1,4 @@
-import {editableRuleParams,ruleContract} from "./contracts.ts";
+import {editableRuleParams,gateResponseParams,ruleContract} from "./contracts.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
@@ -100,8 +100,9 @@ export async function changeRule(
   if (!reason.trim() || reason.length > 1000) {
     throw new ApiError("VALIDATION_FAILED", "Укажите причину");
   }
-  editableRuleParams(value);
+  editableRuleParams(value, key);
   validateRuleChange("operational", null, value);
+  if (key === "gate_response") gateResponseParams(value);
   return deps.db.transaction(async (exec) => {
     // Единый порядок блокировок для изменения графика и отдельного правила.
     await exec.query("select pg_advisory_xact_lock(814733,5)");

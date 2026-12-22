@@ -71,7 +71,10 @@ class FakeWebSocket {
   }
 }
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("../lib/api", async importOriginal => ({
+  ...await importOriginal<typeof import("../lib/api")>(),
+  apiFetch: vi.fn(),
+}));
 vi.mock("../lib/identity", () => ({
   useCabinetIdentity: () => ({
     identity: {
@@ -108,7 +111,7 @@ vi.mock("../lib/env", async importOriginal => ({
 // WebSocket в jsdom подменяем фейком до импорта панели.
 vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
 
-import { apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "../lib/api";
 
 const accessEnabled = {
   enabled: true,
@@ -192,6 +195,16 @@ it("при первом входе панель развёрнута: поле �
   expect(localStorage.getItem("assistant.panel.open")).toBe("1");
 });
 
+it("повторяет проверку доступа после HTTP 429 из панели", async () => {
+  vi.mocked(apiFetch).mockRejectedValueOnce(new ApiClientError("RATE_LIMITED", "Превышен лимит запросов", 429));
+  render(<MemoryRouter><AssistantPanel /></MemoryRouter>);
+  expect(await screen.findByText("Превышен лимит запросов")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Обновить" }));
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+  expect(screen.queryByText("Превышен лимит запросов")).not.toBeInTheDocument();
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+});
+
 it("свёрнутая панель (сохранённый выбор) без пустого тела: разворачивается кнопкой", async () => {
   localStorage.setItem("assistant.panel.open", "0");
   render(<MemoryRouter><AssistantPanel /></MemoryRouter>);
@@ -239,10 +252,12 @@ it("снапшот восстанавливает историю, дельты �
   expect(sent.type).toBe("message");
   expect(sent.text).toBe("просрочки?");
   // Оптимистичное сообщение в очереди, кнопка в состоянии загрузки.
-  expect(screen.getByText("Готовлю ответ")).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Ассистент готовит ответ" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true");
 
   socket.receive({ type: "delta", messageId: `${sent.messageId}:reply`, text: "Частичн" });
   expect(await screen.findByText(/Частичн/)).toBeInTheDocument();
+  expect(screen.queryByRole("status", { name: "Ассистент готовит ответ" })).not.toBeInTheDocument();
   socket.receive({ type: "delta", messageId: `${sent.messageId}:reply`, text: "ый ответ" });
   socket.receive({ type: "done", messageId: sent.messageId, status: "done", text: "Полный финальный ответ" });
   await waitFor(() => expect(screen.getByText("Полный финальный ответ")).toBeInTheDocument());
@@ -254,7 +269,7 @@ it("done с sources рендерит карточку-ссылку из пула
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "покажи новые обращения" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({
     type: "done",
@@ -272,7 +287,7 @@ it("done с tables рендерит таблицу агрегата, битый 
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "кто как загружен?" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({
     type: "done",
@@ -308,7 +323,7 @@ it("HTML из ответа не рендерится", async () => {
   });
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({
     type: "done",
@@ -370,7 +385,7 @@ it("сбой провайдера → развёрнутый блок ошибк
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос про лимиты" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({ type: "done", messageId: sent.messageId, status: "unanswered", error: "провайдер недоступен" });
   // Развёрнутый блок ошибки: заголовок + причина + «Повторить».
@@ -391,7 +406,7 @@ it("статус parked от сервера — «Повторить» отпр�
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "зависший вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   // S6.1: parked приходит и живым статусом, и после переподключения (после снапшота).
   socket.receive({ type: "status", messageId: sent.messageId, status: "parked" });
@@ -409,7 +424,7 @@ it("повторная отправка того же messageId не созда�
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const first = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   // Тот же messageId снова (например, после обрыва до получения ответа).
   socket.send(JSON.stringify({ type: "message", messageId: first.messageId, text: "вопрос" }));
@@ -425,7 +440,7 @@ it("ошибка limit_exceeded: сообщение сбойное с причи
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос при лимите" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   const callsBefore = vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/v1/assistant/settings/me").length;
   socket.receive({
@@ -448,7 +463,7 @@ it("исчерпанный по settings/me лимит после отказа �
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   // Перечитанный settings/me подтверждает: дневной лимит исчерпан.
   state.access = { ...accessEnabled, day_used: 1000 };
@@ -484,7 +499,7 @@ it("ответы рендерятся под формой ввода", async () 
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({ type: "done", messageId: sent.messageId, status: "done", text: "Полный финальный ответ" });
   await waitFor(() => expect(screen.getByText("Полный финальный ответ")).toBeInTheDocument());
@@ -499,7 +514,7 @@ it("у блока «Ответ ассистента» после done есть �
   const socket = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "вопрос" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   const sent = JSON.parse(socket.sent.at(-1)!) as { messageId: string };
   socket.receive({ type: "done", messageId: sent.messageId, status: "done", text: "Ответ готов" });
   await waitFor(() => expect(screen.getByText("Ответ готов")).toBeInTheDocument());
@@ -513,7 +528,7 @@ it("после обрыва снапшот не дублирует отправ�
   const first = FakeWebSocket.last();
   fireEvent.change(screen.getByLabelText("Вопрос ассистенту"), { target: { value: "дубликат?" } });
   fireEvent.click(screen.getByText("Спросить"));
-  await waitFor(() => expect(screen.getByText("Готовлю ответ")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Спросить" })).toHaveAttribute("aria-busy", "true"));
   first.drop();
   await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(1), { timeout: 5000 });
   const second = FakeWebSocket.last();

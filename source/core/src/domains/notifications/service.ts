@@ -1,5 +1,7 @@
 import { initiativeNoticeAllowed,moderationNoticeAllowed } from "../initiatives/notices.ts";
-import { pollNoticeAllowed } from "../polls/notices.ts";
+import { pollNoticeAllowed, type PollNoticeEvent } from "../polls/notices.ts";
+import { pollRow } from "../polls/access.ts";
+import { pollOptionRows } from "../../bot/poll-keyboard.ts";
 import { messageButton } from "../../templates/message.ts";
 import { getTemplate } from "../../templates/catalog/index.ts";
 import { btn, inlineMarkup } from "../../bot/keyboard.ts";
@@ -12,6 +14,7 @@ import { requireIncident } from "../incidents/access.ts";
 import { audienceMember, type AudienceScope } from "../incidents/audience.ts";
 import { requireTask } from "../tasks/access.ts";
 import { entryMarkup, notificationParts } from "./text.ts";
+import { enqueuePublicationFiles } from "./publication-files.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
@@ -23,14 +26,17 @@ import { buildActorForProfile } from "../admin/actor-service.ts";
 import { requireRequest } from "../requests/access.ts";
 import { requireDocument } from "../documents/access.ts";
 import { deliveryMode, type EventType, type PreferenceMode } from "./policy.ts";
+import { gateNoticeAllowed } from "../access-applications/gate-access.ts";
 import type { BotKind } from "../../bot/bots.ts";
 
 export interface NoticeOptions {
+  accessApplicationId?: string;
+  accessApplicationManager?: boolean;
   initiativeId?: string;
   initiativeReview?: boolean;
   moderationActionId?: string;
   pollId?: string;
-  pollEvent?: "opened" | "closed" | "canceled";
+  pollEvent?: PollNoticeEvent;
   financialVersionId?: string;
   financialObligationId?: string;
   documentId?: string;
@@ -38,6 +44,7 @@ export interface NoticeOptions {
   incidentId?: string;
   signalId?: string;
   publicationId?: string;
+  publicationAttachmentId?: string;
   type?: EventType;
   requestId?: string;
   taskId?: string;
@@ -105,6 +112,9 @@ export async function noticeAllowed(
 ): Promise<boolean> {
   if (notice.isTest !== undefined && notice.isTest !== actor.person.isTest) {
     return false;
+  }
+  if (notice.accessApplicationId || notice.type === "access_application") {
+    if (!notice.accessApplicationId || !await gateNoticeAllowed(exec, actor, notice.accessApplicationId, notice.audience, notice.accessApplicationManager)) return false;
   }
   if(notice.initiativeId || notice.initiativeReview!==undefined){if(!notice.initiativeId || !await initiativeNoticeAllowed(exec,actor,notice.initiativeId,notice.initiativeReview))return false;}
   if(notice.moderationActionId && !await moderationNoticeAllowed(exec,actor,notice.moderationActionId))return false;
@@ -343,10 +353,15 @@ export async function setPreference(
 export async function dispatchNotices(
   deps: RegistryDeps,
   deadline = Date.now() + 45000,
+  accessApplicationsOnly = false,
 ): Promise<number> {
   return deps.db.transaction(async (exec) => {
     const rows = await exec.query<{ id: string; payload: unknown }>(
-      "select id,payload from outbox where event_type='notification.requested' and processed_at is null and attempts<5 and next_attempt_at<=now() order by id for update skip locked limit 100",
+      `select id,payload from outbox where event_type='notification.requested' and processed_at is null and attempts<5 and next_attempt_at<=now()
+       ${accessApplicationsOnly ? "and payload->>'type'='access_application'" : ""}
+       order by case when payload->>'type'='incident' or
+         (payload->>'type'='access_application' and payload->>'audience'='staff') then 0 else 1 end,id
+       for update skip locked limit 100`,
     );
     const templates = await loadTemplateStore(exec);
     let count = 0;
@@ -394,7 +409,21 @@ export async function dispatchNotices(
             // но пользователь видит привычный номер, а карточка открывается тем
             // же кодом, что и по текстовой команде (PDP и аудит общие).
             let markup: unknown = null;
-            if (n.requestId) {
+            if (n.accessApplicationId && n.audience === "resident") {
+              markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, "access_application.controls", "open"),
+                `/gateapplication ${n.accessApplicationId}`)]]);
+            } else if (n.accessApplicationId && n.audience === "staff") {
+              const [app] = await exec.query<{ version: number }>(
+                "select version from access_application where id=$1 and state='new'", [n.accessApplicationId],
+              );
+              const open = btn(messageButton(templates, actor.profile.language, "access_application.controls", "open"),
+                `/gastaff ${n.accessApplicationId}`);
+              markup = inlineMarkup([[
+                open,
+                ...(app ? [btn(messageButton(templates, actor.profile.language, "access_application.controls", "accept"),
+                  `/gaaccept ${n.accessApplicationId} ${app.version}`)] : []),
+              ]]);
+            } else if (n.requestId) {
               const [r] = await exec.query<{ number: string }>(
                 "select number from request where id=$1",
                 [n.requestId],
@@ -469,13 +498,31 @@ export async function dispatchNotices(
             }
             if(n.initiativeId)markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.initiatives.review","open"),`/initiative ${n.initiativeId}`)]]);
             if(n.moderationActionId)markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.initiatives.moderation_hidden","open"),`/im ${n.moderationActionId}`)]]);
-            if(n.pollId){
+            if(n.pollId && (n.pollEvent==="opened" || n.pollEvent==="reminder")){
+              const poll=await pollRow(exec,n.pollId);
+              markup=inlineMarkup(pollOptionRows(poll.options,actor.profile.language,templates,index=>`/pv ${poll.id} ${index}`));
+            }else if(n.pollId){
               markup=inlineMarkup([[btn(messageButton(templates,actor.profile.language,n.template??"notices.polls.closed","open"),`/poll ${n.pollId}`)]]);
             }
             if (n.financialVersionId) {
               markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, n.template ?? "notices.financial.published", "open"), `/fv ${n.financialVersionId}`)]]);
             } else if (n.financialObligationId) {
               markup = inlineMarkup([[btn(messageButton(templates, actor.profile.language, "notices.financial.obligation", "open"), `/fd ${n.financialObligationId}`)]]);
+            }
+            if (markup === null && n.audience === "publication") {
+              const outage = n.template === "notices.publications.outage_updated" ||
+                n.template === "notices.publications_service_broadcast_publication_1_pending" ||
+                n.template === "notices.publications_service_broadcast_publication_1_restored";
+              const target = n.incidentId ? `/incident ${n.incidentId}`
+                : outage && n.publicationId ? `/publication ${n.publicationId}` : undefined;
+              if (target) markup = inlineMarkup([[btn(messageButton(
+                templates, actor.profile.language, "notices.resident_alerts.controls", "open",
+              ), target)]]);
+            }
+            if (markup === null && n.template === "notices.registry_service_mutate_registry_2" && n.bot !== "worker") {
+              markup = inlineMarkup([[btn(messageButton(
+                templates, actor.profile.language, n.template, "objects",
+              ), "/objects")]]);
             }
             // Фолбэк навигации (бот жителей): уведомлениям без карточной
             // кнопки с задекларированной «В главное меню» (например, отказ
@@ -510,10 +557,14 @@ export async function dispatchNotices(
                     documentId: n.documentId,
                     financialObligationId: n.financialObligationId,
                     financialVersionId: n.financialVersionId,
+                    accessApplicationId: n.accessApplicationId,
+                    accessApplicationManager: n.accessApplicationManager,
+                    miniAppRequestAction: n.template === "notices.requests.clarification" || n.template === "notices.requests.result"
+                      ? true : undefined,
                   pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
                   }),
                   type === "staff.roles" || (n.important ?? type === "request.required"),
-                  type === "incident" ? 0 : 1,
+                  type === "incident" || (type === "access_application" && n.audience === "staff") ? 0 : 1,
                   n.requestId ?? null,
                   n.audience ?? "personal",
                   n.taskId ?? null,
@@ -525,6 +576,10 @@ export async function dispatchNotices(
                 ],
               );
             }
+            await enqueuePublicationFiles(exec, actor.profile.id, n.key, type, {
+              publicationId: n.publicationId, financialVersionId: n.financialVersionId,
+              scope: n.scope, buildingIds: n.buildingIds,
+            }, 1);
           }
         }
         await exec.query("update outbox set processed_at=now() where id=$1", [
@@ -551,6 +606,8 @@ export async function dispatchNotices(
               JSON.stringify({
                 buildingIds: n.buildingIds ?? [],
                 registrationAccess: n.registrationAccess,
+                accessApplicationId: n.accessApplicationId,
+                accessApplicationManager: n.accessApplicationManager,
                 pollId:n.pollId,pollEvent:n.pollEvent,moderationActionId:n.moderationActionId,initiativeId:n.initiativeId,initiativeReview:n.initiativeReview,
               }),
               n.type === "staff.roles" || (n.important ?? n.type === "request.required"),

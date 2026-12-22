@@ -1,0 +1,32 @@
+import { isUuid } from "../../bot/text.ts";
+
+type NoticeTargets = {
+  request?: unknown;
+  application?: unknown;
+  incident?: unknown;
+  outage?: unknown;
+  poll?: unknown;
+  profileButton?: string;
+};
+
+export const residentProfileStartParam = "profile";
+
+export function residentMiniAppMarkup(username: string | undefined, markup: unknown, targets: NoticeTargets): unknown {
+  if (!username || !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(username) || !markup || typeof markup !== "object") return markup;
+  const keyboard = (markup as { inline_keyboard?: unknown }).inline_keyboard;
+  if (!Array.isArray(keyboard) || keyboard.length !== 1 || !Array.isArray(keyboard[0]) || keyboard[0].length !== 1) return markup;
+  const button = keyboard[0][0] as { text?: unknown; callback_data?: unknown } | null;
+  if (!button || typeof button.text !== "string" || typeof button.callback_data !== "string") return markup;
+  if (button.callback_data === "/status" && targets.profileButton) {
+    return { inline_keyboard: [[{ text: targets.profileButton, url: `https://t.me/${username}?startapp=${residentProfileStartParam}` }]] };
+  }
+  const command = /^\/(request|gateapplication|incident|publication|poll) [^\s]+$/.exec(button.callback_data)?.[1];
+  const kind = command === "request" ? "request"
+    : command === "gateapplication" ? "application"
+    : command === "incident" ? "incident"
+    : command === "publication" ? "outage"
+    : command === "poll" ? "poll" : null;
+  const id = kind ? targets[kind] : undefined;
+  if (!kind || typeof id !== "string" || !isUuid(id)) return markup;
+  return { inline_keyboard: [[{ text: button.text, url: `https://t.me/${username}?startapp=${kind}_${id}` }]] };
+}

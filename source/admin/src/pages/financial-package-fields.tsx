@@ -1,4 +1,4 @@
-import { Alert, Space, Spin, Typography } from "../display-ui";
+import { Alert, Space, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useState } from "react";
 import { Form, Input, Select, type FormInstance } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
@@ -43,7 +43,7 @@ export function FinancialPackageFields({ form, obligations, versions, existing =
       <Select showSearch optionFilterProp="label" onChange={() => form.setFieldsValue({ report_version_id: undefined, basis_versions: [], disclosed_version_ids: [] })}
         options={obligations.map(o => ({ value: String(o.id), label: `${o.period_from} — ${o.period_to}${o.prepared_name ? ` · ${o.prepared_name}` : ""}` }))} />
     </Form.Item>
-    {loading && <Spin />}
+    {loading && <LoadingPlaceholder />}
     {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => setRetry(n => n + 1)}>Повторить чтение обязанности</Button>} />}
     {duty && <>
       <Alert type="info" message={duty.rule_snapshot.definition.form_description} />

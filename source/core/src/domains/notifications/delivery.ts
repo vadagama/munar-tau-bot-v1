@@ -16,6 +16,8 @@ import { jsonValue, type Row } from "../registry/validation.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { isPlaceholderTelegramId } from "../../bot/bots.ts";
 import { REMOVE_KEYBOARD } from "../../bot/keyboard.ts";
+import { workerMiniAppMarkup } from "./worker-mini-app.ts";
+import { residentMiniAppMarkup } from "./mini-app.ts";
 import {
   noticeAllowed,
   type NoticeOptions,
@@ -23,6 +25,13 @@ import {
   recipientActor,
 } from "./service.ts";
 import { type EventType, retryPolicy } from "./policy.ts";
+import { resolvePublicationFile, type PublicationDeliveryFile } from "./publication-files.ts";
+import type { FileStorage } from "../requests/files.ts";
+import { actorForTelegram } from "../../bot/registration.ts";
+import { getPoll } from "../polls/service.ts";
+import { ApiError } from "../../errors/api.ts";
+
+interface PollAnswerEdit { pollId: string; version: number; messageId: number }
 /** Отправка с необязательной разметкой клавиатуры (срез UX B). */
 export interface TelegramSender {
   (
@@ -30,6 +39,7 @@ export interface TelegramSender {
     text: string,
     bot: BotKind,
     replyMarkup?: unknown,
+    editMessageId?: number,
   ): Promise<void>;
 }
 /** At-least-once: Telegram не поддерживает ключ идемпотентности отправки. */
@@ -38,6 +48,10 @@ export async function sendNotifications(
   send: TelegramSender,
   deadline = Date.now() + 45000,
   syncCommands?: ChatMenuSync,
+  publicationFiles?: { storage: FileStorage; send: (chatId: string, bot: BotKind, file: PublicationDeliveryFile) => Promise<void> },
+  accessApplicationsOnly = false,
+  residentMiniAppBot?: string,
+  workerMiniAppOrigin?: string,
 ): Promise<number> {
   // После падения воркера: ограничить попытки, не создавать бесконечный lease-цикл.
   await deps.db.query(
@@ -49,7 +63,9 @@ export async function sendNotifications(
     const token = crypto.randomUUID();
     const row = await deps.db.transaction(async (exec) => {
       const [n] = await exec.query<Row>(
-        "select * from notification where state='queued' and next_attempt_at<=now() order by priority,created_at for update skip locked limit 1",
+        `select * from notification where state='queued' and next_attempt_at<=now()
+         ${accessApplicationsOnly ? "and event_type='access_application'" : ""}
+         order by priority,created_at for update skip locked limit 1`,
       );
       if (n) {
         await exec.query(
@@ -61,18 +77,23 @@ export async function sendNotifications(
     });
     if (!row) break;
     try {
+      const ref = jsonValue<NoticeOptions & {
+        items?: DigestItem[];
+        day?: string;
+        pollAnswerEdit?: PollAnswerEdit;
+        miniAppRequestAction?: boolean;
+        miniAppProfileButton?: string;
+      }>(row.event_ref ?? {});
+      let actor: Awaited<ReturnType<typeof recipientActor>> = null;
       if (row.recipient_person_id) {
-        const actor = await recipientActor(
+        actor = await recipientActor(
           deps.db,
           String(row.recipient_person_id),
         );
-        const ref = jsonValue<
-          NoticeOptions & { items?: DigestItem[]; day?: string }
-        >(
-          row.event_ref,
-        );
         if (
           !actor || !await noticeAllowed(deps.db, actor, {
+            accessApplicationId: ref.accessApplicationId,
+            accessApplicationManager: ref.accessApplicationManager,
             taskId: row.task_id as string | undefined,
             requestId: row.request_id as string | undefined,
             audience: row.audience as
@@ -152,12 +173,50 @@ export async function sendNotifications(
         // Сообщение без своей разметки уносит REMOVE_KEYBOARD: у клиентов со
         // старых версий оставалось постоянное reply-меню. Когда клавиатуры нет,
         // это no-op, поэтому безопасно для каждого сообщения.
-        await send(
-          String(row.telegram_user_id),
-          String(row.text),
-          (row.bot as BotKind) ?? "resident",
-          row.reply_markup ?? REMOVE_KEYBOARD,
-        );
+        const chatId = String(row.telegram_user_id);
+        const bot = (row.bot as BotKind) ?? "resident";
+        if (ref.publicationAttachmentId) {
+          if (!publicationFiles || !actor) throw new Error("PUBLICATION_FILE_DELIVERY_UNAVAILABLE");
+          const file = await resolvePublicationFile(deps, publicationFiles.storage, actor, ref);
+          if (!file) {
+            await deps.db.query(
+              "update notification set state='canceled',last_error='PUBLICATION_FILE_UNAVAILABLE',lease_token=null where id=$1 and lease_token=$2",
+              [row.id, token],
+            );
+            continue;
+          }
+          await publicationFiles.send(chatId, bot, file);
+        } else if (ref.pollAnswerEdit && bot === "resident") {
+          const edit = ref.pollAnswerEdit;
+          const voter = await actorForTelegram(deps, chatId);
+          const current = voter ? await getPoll(deps, voter, edit.pollId).catch(error => {
+            if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
+            throw error;
+          }) : null;
+          if (!current?.own_answer?.included || current.own_answer.version !== edit.version || !current.can_answer) {
+            await deps.db.query(
+              "update notification set state='canceled',last_error='POLL_REPLY_OUTDATED',lease_token=null where id=$1 and lease_token=$2",
+              [row.id, token],
+            );
+            continue;
+          }
+          await send(chatId, String(row.text), bot, row.reply_markup ?? REMOVE_KEYBOARD, edit.messageId);
+        } else {
+          const markup = row.reply_markup ?? REMOVE_KEYBOARD;
+          const outgoing = bot === "resident" && (row.recipient_person_id || ref.miniAppProfileButton)
+            ? residentMiniAppMarkup(residentMiniAppBot, markup, {
+              request: row.event_type !== "request.required" || ref.miniAppRequestAction ? row.request_id : undefined,
+              application: ref.accessApplicationId, incident: ref.incidentId,
+              outage: ref.publicationId, poll: ref.pollId, profileButton: ref.miniAppProfileButton,
+            })
+            : bot === "worker" && row.recipient_person_id && actor
+            ? workerMiniAppMarkup(workerMiniAppOrigin, markup, {
+              application: ref.accessApplicationId, task: row.task_id,
+              request: actor.assignments.some(({ role }) => ["deputy","administrator","chairman"].includes(role)) ? row.request_id : undefined,
+            }, actor.profile.language)
+            : markup;
+          await send(chatId, String(row.text), bot, outgoing);
+        }
         // Один jobs lease на проект; не более 20 отправок/с, личные перед сводкой.
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
@@ -165,7 +224,7 @@ export async function sendNotifications(
         "update notification set state='sent',sent_at=now(),last_error=null,lease_token=null where id=$1 and lease_token=$2",
         [row.id, token],
       );
-      if (directDelivery && row.bot === "resident" && syncCommands) {
+      if (directDelivery && !ref.publicationAttachmentId && !ref.pollAnswerEdit && row.bot === "resident" && syncCommands) {
         // Нативное меню команд чата подводим к состоянию регистрации после
         // успешной доставки (REG-01/02). Синк вне транзакции и после записи
         // sent: сбой не ретраит уведомление и не теряет его статус, флаг

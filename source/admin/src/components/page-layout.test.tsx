@@ -27,7 +27,7 @@ it("на телефоне поиск доступен вне свёрнутых 
   render(<PageLayout title="Жители" actions={<button>Создать</button>}
     filters={<><PageSearch aria-label="Поиск жителей" /><input aria-label="Дом" /></>}>
     <ConfigurableTable storageKey="layout-mobile" rowKey="id" columns={[{title:"Имя",dataIndex:"name"}]}
-      dataSource={[{id:"a",name:"Анна"}]} pagination={false} />
+      dataSource={[{id:"a",name:"Анна"}]} />
   </PageLayout>);
   const search = screen.getByRole("searchbox", { name: "Поиск жителей" });
   expect(search.closest("details")).toBeNull();

@@ -55,9 +55,7 @@ export function StaffRoleForm(
             loading={finding}
             onSearch={(search) => void onFind(search)}
             onChange={(id) => void onChoose(id)}
-            notFoundContent={finding
-              ? "Загрузка…"
-              : "Подходящих пользователей не найдено"}
+            notFoundContent="Подходящих пользователей не найдено"
             options={candidates.map((p) => ({
               value: p.id,
               label: `${p.full_name} · ${p.phone_e164}`,

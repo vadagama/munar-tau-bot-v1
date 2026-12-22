@@ -1,5 +1,145 @@
 import type { TemplateDef } from "./types.ts";
 export const noticesTemplates: readonly TemplateDef[] = [
+  {
+    key: "notices.incidents.recovery", section: "notices", title: "Восстановление после аварии → жителю",
+    description: "Полное восстановление подтверждено", scenario: "Уведомления · Аварии",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Подача холодной воды" },
+      { name: "row_public_text", description: "Опубликованное обновление", example: "Услуга восстановлена" },
+      { name: "restored_at", description: "Время восстановления", example: "16.12.2026 16:18" },
+      { name: "buildings", description: "Дома в охвате", example: "12, 14" },
+    ],
+    ru: "<b>Восстановление подтверждено</b>\n{row_title}\nДома: {buildings}\nФактическое время: {restored_at}\n{row_public_text}",
+    kk: "<b>Қалпына келтіру расталды</b>\n{row_title}\nҮйлер: {buildings}\nНақты уақыт: {restored_at}\n{row_public_text}",
+    examples: [{ id: "default", title: "Работы завершены",
+      ru: { row_title: "Подача холодной воды", row_public_text: "Услуга восстановлена", restored_at: "16.12.2026 16:18", buildings: "12, 14" },
+      kk: { row_title: "Суық су беру", row_public_text: "Қызмет қалпына келтірілді", restored_at: "16.12.2026 16:18", buildings: "12, 14" },
+    }],
+  },
+  {
+    key: "notices.incidents.partial_recovery", section: "notices", title: "Частичное восстановление → жителю",
+    description: "Опубликованы сведения о восстановлении в проверенных зонах", scenario: "Уведомления · Аварии",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Подача холодной воды" },
+      { name: "row_public_text", description: "Опубликованное обновление", example: "Проверяем остальные зоны" },
+      { name: "restored_at", description: "Время восстановления", example: "16.12.2026 16:18" },
+      { name: "areas", description: "Подтверждённые зоны", example: "12 · первый подъезд" },
+    ],
+    ru: "<b>Подтверждено частичное восстановление</b>\n{row_title}\nПодтверждённые зоны: {areas}\nФактическое время: {restored_at}\n{row_public_text}",
+    kk: "<b>Ішінара қалпына келтіру расталды</b>\n{row_title}\nРасталған аймақтар: {areas}\nНақты уақыт: {restored_at}\n{row_public_text}",
+    examples: [{ id: "default", title: "Восстановление в одной зоне",
+      ru: { row_title: "Подача холодной воды", row_public_text: "Проверяем остальные зоны", restored_at: "16.12.2026 16:18", areas: "12 · первый подъезд" },
+      kk: { row_title: "Суық су беру", row_public_text: "Қалған аймақтар тексерілуде", restored_at: "16.12.2026 16:18", areas: "12 · бірінші кіреберіс" },
+    }],
+  },
+  {
+    key: "notices.resident_alerts.controls", section: "notices", title: "Переход из оповещения → жителю",
+    description: "Переход к опубликованному оповещению", scenario: "Уведомления · Аварии и отключения", variables: [],
+    ru: "Оповещение", kk: "Ескерту",
+    buttons: [{ id: "open", ru: "Открыть оповещение", kk: "Ескертуді ашу" }],
+    examples: [{ id: "default", title: "Открытие карточки", ru: {}, kk: {}, buttons: [[{ id: "open" }]] }],
+  },
+  {
+    key: "notices.publications.outage_updated", section: "notices", title: "Изменение планового отключения → жителю",
+    description: "Опубликовано обновление плана отключения", scenario: "Уведомления · Публикации",
+    variables: [
+      { name: "row_title", description: "Заголовок", example: "Отключение холодной воды" },
+      { name: "row_body", description: "Опубликованное обновление", example: "Работы продолжаются" },
+      { name: "interval", description: "Новый плановый интервал", example: "16.12 10:00–16:30" },
+      { name: "buildings", description: "Дома в охвате", example: "12, 14" },
+    ],
+    ru: "<b>Обновлён план отключения</b>\n{row_title}\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}",
+    kk: "<b>Ажырату жоспары жаңартылды</b>\n{row_title}\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}",
+    examples: [{
+      id: "default", title: "Опубликован новый интервал",
+      ru: { row_title: "Отключение холодной воды", interval: "16.12 10:00–16:30", row_body: "Работы продолжаются", buildings: "12, 14" },
+      kk: { row_title: "Суық су ажыратылады", interval: "16.12 10:00–16:30", row_body: "Жұмыстар жалғасуда", buildings: "12, 14" },
+    }],
+  },
+  ...([
+    ["requests.clarification", "Уточнение по обращению", "<b>По обращению {number} нужно уточнение</b>\nОтветьте на вопрос в карточке обращения.", "<b>{number} өтініші бойынша нақтылау қажет</b>\nСұраққа өтініш карточкасында жауап беріңіз."],
+    ["requests.result", "Результат обращения", "<b>По обращению {number} готов результат</b>\nПроверьте результат в карточке обращения.", "<b>{number} өтініші бойынша нәтиже дайын</b>\nНәтижені өтініш карточкасында тексеріңіз."],
+    ["access_application.clarification", "Уточнение по заявке", "<b>По заявке {number} нужно уточнение</b>\nОтветьте на вопрос в карточке заявки.", "<b>{number} өтінімі бойынша нақтылау қажет</b>\nСұраққа өтінім карточкасында жауап беріңіз."],
+    ["access_application.gate_opened", "Открытие шлагбаума", "<b>Шлагбаум открыт</b>\nЗаявка {number} выполнена.", "<b>Шлагбаум ашылды</b>\n{number} өтінімі орындалды."],
+    ["access_application.result", "Результат заявки", "<b>По заявке {number} готов результат</b>\nПроверьте результат в карточке заявки.", "<b>{number} өтінімі бойынша нәтиже дайын</b>\nНәтижені өтінім карточкасында тексеріңіз."],
+    ["access_application.canceled", "Заявка отменена", "<b>Заявка {number} отменена</b>\nПодробности в карточке заявки.", "<b>{number} өтінімі тоқтатылды</b>\nТолық ақпарат өтінім карточкасында."],
+    ["access_application.rejected", "Заявка отклонена", "<b>Заявка {number} отклонена</b>\nПодробности в карточке заявки.", "<b>{number} өтінімі қабылданбады</b>\nТолық ақпарат өтінім карточкасында."],
+  ] as const).map(([id, title, ru, kk]) => ({
+    key: `notices.${id}`, section: "notices" as const, title: `${title} → жителю`, description: title, ru, kk,
+    scenario: id.startsWith("requests.") ? "Уведомления · Обращения" : "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер обращения или заявки", example: "З-26-00001" }],
+    examples: [{ id: "default", title, ru: { number: "З-26-00001" }, kk: { number: "З-26-00001" } }],
+  })),
+  ...([
+    ["remind_author", "Напоминание о результате → жителю", "По заявке {number} готов результат. Откройте карточку и подтвердите его или верните на доработку.", "{number} өтінімінің нәтижесі дайын. Оны растаңыз немесе пысықтауға қайтарыңыз."],
+    ["check_result", "Проверка результата → управляющему", "Автор заявки {number} ещё не подтвердил результат. Проверьте заявку.", "{number} өтінімінің авторы нәтижені әлі растаған жоқ. Өтінімді тексеріңіз."],
+  ] as const).map(([id,title,ru,kk]) => ({
+    key: `notices.access_application.${id}`, section: "notices" as const, title, ru, kk,
+    description: "Проверка результата заявки", scenario: "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title, ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+  })),
+  {
+    key: "notices.access_application.pass_submitted",
+    section: "notices", title: "Заявка на пропуск → жителю",
+    description: "Подтверждение регистрации заявки", scenario: "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Заявка зарегистрирована", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Заявка {number} зарегистрирована.", kk: "{number} өтінімі тіркелді.",
+  },
+  {
+    key: "notices.access_application.pass_assigned",
+    section: "notices", title: "Заявка на пропуск → исполнителю",
+    description: "Назначение на заявку", scenario: "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Новая заявка", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Вам назначена заявка {number}. Примите её в работу.",
+    kk: "Сізге {number} өтінімі тағайындалды. Өтінімді жұмысқа қабылдаңыз.",
+  },
+  {
+    key: "notices.access_application.updated",
+    section: "notices",
+    title: "Изменение заявки → участнику",
+    description: "Сообщение или изменение состояния заявки",
+    scenario: "Уведомления · Заявки на доступ",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Изменение заявки", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Заявка {number} обновилась. Откройте карточку, чтобы посмотреть изменения.",
+    kk: "{number} өтінімі жаңартылды. Өзгерістерді көру үшін өтінімді ашыңыз.",
+  },
+  {
+    key: "notices.access_application.reserve",
+    section: "notices",
+    title: "Заявка на шлагбаум → резервному дежурному",
+    description: "Передача заявки после истечения срока реакции",
+    scenario: "Уведомления · Заявки на открытие шлагбаума",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Передача резервному", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Заявка {number} на открытие шлагбаума передана вам. Примите её в работу.",
+    kk: "Шлагбаумды ашуға арналған {number} өтінім сізге берілді. Өтінімді жұмысқа қабылдаңыз.",
+  },
+  {
+    key: "notices.access_application.submitted",
+    section: "notices",
+    title: "Заявка на шлагбаум → жителю",
+    description: "Подтверждение регистрации заявки",
+    scenario: "Уведомления · Заявки на открытие шлагбаума",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Заявка зарегистрирована", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Заявка {number} на открытие шлагбаума зарегистрирована.",
+    kk: "Шлагбаумды ашуға арналған {number} өтінім тіркелді.",
+  },
+  {
+    key: "notices.access_application.assigned",
+    section: "notices",
+    title: "Заявка на шлагбаум → дежурному",
+    description: "Новая заявка на открытие шлагбаума",
+    scenario: "Уведомления · Заявки на открытие шлагбаума",
+    variables: [{ name: "number", description: "Номер заявки", example: "ЗА-26-00001" }],
+    examples: [{ id: "default", title: "Назначение дежурному", ru: { number: "ЗА-26-00001" }, kk: { number: "ЗА-26-00001" } }],
+    ru: "Новая заявка {number} на открытие шлагбаума. Примите её в работу.",
+    kk: "Шлагбаумды ашуға арналған жаңа {number} өтінім. Өтінімді жұмысқа қабылдаңыз.",
+  },
   ...([
     ["approve", "Исправления анкеты подтверждены. Данные обновлены.", "Өтінім түзетулері расталды. Деректер жаңартылды."],
     ["reject", "Исправления анкеты отклонены. Прежние данные и доступ сохранены. {reason}", "Өтінім түзетулері қабылданбады. Бұрынғы деректер мен қолжетімділік сақталды. {reason}"],
@@ -8,6 +148,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     key: `notices.registration.correction_${decision}`, section: "notices" as const, scenario: "Уведомления · Исправление анкеты", title: `${({ approve: "Исправления подтверждены", reject: "Исправления отклонены", clarify: "Уточнение исправлений" })[decision]} → заявителю`,
     description: "Решение ОСИ без изменения прежнего доступа при отказе или уточнении",
     variables: [{ name: "reason", description: "Причина решения", example: "Уточните телефон" }], ru, kk,
+    buttons: [{ id: "open", ru: decision === "clarify" ? "Исправить анкету" : "Открыть анкету", kk: decision === "clarify" ? "Сауалнаманы түзету" : "Сауалнаманы ашу" }],
     examples: [{ id: "default", title: "Решение по исправлениям", ru: { reason: "Уточните телефон" }, kk: { reason: "Телефонды нақтылаңыз" } }],
   })),
 
@@ -147,9 +288,13 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Жұмыста",
       },
     ],
-    "ru": "Состояние регистрации: {state_ru}.{reason}",
-    "kk": "Тіркелу күйі: {state_kk}.{reason}",
+    "ru": "<b>Решение по анкете</b>\nСостояние регистрации: {state_ru}.",
+    "kk": "<b>Сауалнама бойынша шешім</b>\nТіркелу күйі: {state_kk}.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [
+      { "id": "open_app", "ru": "Открыть приложение", "kk": "Қолданбаны ашу" },
+      { "id": "open", "ru": "Открыть анкету", "kk": "Сауалнаманы ашу" },
+    ],
     "examples": [
       {
         "id": "default",
@@ -164,6 +309,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
           "reason": "Уточнить данные",
           "state_kk": "Жұмыста",
         },
+        "buttons": [[{ "id": "open_app" }]],
       },
     ],
   },
@@ -191,10 +337,11 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "Состояние регистрации: {state_ru}.{reason} Исправьте анкету: отправьте боту /fix.",
+      "<b>В анкете нужно уточнение</b>\nОткройте анкету, чтобы внести исправления.",
     "kk":
-      "Тіркелу күйі: {state_kk}.{reason} Түзету үшін ботыға /fix жіберіңіз.",
+      "<b>Сауалнаманы нақтылау қажет</b>\nТүзету енгізу үшін сауалнаманы ашыңыз.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [{ "id": "open", "ru": "Исправить анкету", "kk": "Сауалнаманы түзету" }],
     "examples": [
       {
         "id": "default",
@@ -1170,8 +1317,8 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "Предложен визит: {detail_a}. Подтвердите интервал в карточке обращения.",
-    "kk": "Сапар ұсынылды: {detail_a}. Аралықты өтініш картасында растаңыз.",
+      "<b>Предложено время визита</b>\n{detail_a}\nПодтвердите интервал в карточке обращения.",
+    "kk": "<b>Келу уақыты ұсынылды</b>\n{detail_a}\nУақытты өтініш карточкасында растаңыз.",
     "scenario": "Уведомления · Задания и работы",
     "examples": [
       {
@@ -1266,9 +1413,10 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "example": "Пример",
       },
     ],
-    "ru": "Связь прекращена: {after_revoked_reason}",
-    "kk": "Байланыс тоқтатылды: {after_revoked_reason}",
+    "ru": "<b>Доступ к помещению отозван</b>\nДействующие доступы можно посмотреть в своём профиле.",
+    "kk": "<b>Үй-жайға қолжетімділік кері қайтарылды</b>\nАғымдағы қолжетімділікті профиліңізден көре аласыз.",
     "scenario": "Уведомления · Регистрация и доступ",
+    "buttons": [{ "id": "objects", "ru": "Мои помещения", "kk": "Менің үй-жайларым" }],
     "examples": [
       {
         "id": "default",
@@ -1370,6 +1518,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановление ожидается → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1387,9 +1536,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: пока не подтверждено",
+      "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: әлі расталмады",
+      "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады.",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
@@ -1397,11 +1546,13 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "title": "Пример доставки",
         "ru": {
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
         "kk": {
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
         },
@@ -1415,6 +1566,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Плановое отключение: восстановлено → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_title",
         "description": "Заголовок",
@@ -1437,9 +1589,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "{row_title}\n{row_body}\nПлан: {interval}. Восстановление: {restored_at}",
+      "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}",
     "kk":
-      "{row_title}\n{row_body}\nЖоспар: {interval}. Қалпына келтіру: {restored_at}",
+      "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}",
     "scenario": "Уведомления · Публикации",
     "examples": [
       {
@@ -1447,12 +1599,14 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "title": "Пример доставки",
         "ru": {
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
           "restored_at": "18.10.2026 12:00",
         },
         "kk": {
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_body": "Работы завершены",
           "interval": "18.10 10:00–12:00",
           "restored_at": "18.10.2026 12:00",
@@ -2524,6 +2678,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2551,9 +2706,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2562,6 +2717,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2569,6 +2725,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2583,6 +2740,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария с ограничениями → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2615,9 +2773,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nОграничения: {restrictions}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nШектеулер: {restrictions}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2626,6 +2784,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2634,6 +2793,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2649,6 +2809,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария со сроком обновления → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2681,9 +2842,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2692,6 +2853,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2700,6 +2862,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2715,6 +2878,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
     "description":
       "Авария с ограничениями и сроком обновления → жителю. Полный текст уведомления на языке получателя.",
     "variables": [
+      { "name": "buildings", "description": "Дома в охвате", "example": "12, 14" },
       {
         "name": "row_number",
         "description": "Номер обращения или работы",
@@ -2752,9 +2916,9 @@ export const noticesTemplates: readonly TemplateDef[] = [
       },
     ],
     "ru":
-      "🚨 Авария {row_number}: {row_title}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
+      "<b>Оповещение {row_number} · {row_title}</b>\nДома: {buildings}\n{row_public_text}\nУслуга: {row_service}\nПрогноз: {row_forecast}\nСледующее обновление: {next_update}\nОграничения: {restrictions}",
     "kk":
-      "🚨 Апат {row_number}: {row_title}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}",
+      "<b>Ескерту {row_number} · {row_title}</b>\nҮйлер: {buildings}\n{row_public_text}\nҚызмет: {row_service}\nБолжам: {row_forecast}\nКелесі жаңарту: {next_update}\nШектеулер: {restrictions}",
     "scenario": "Уведомления · Аварии",
     "examples": [
       {
@@ -2763,6 +2927,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "ru": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",
@@ -2772,6 +2937,7 @@ export const noticesTemplates: readonly TemplateDef[] = [
         "kk": {
           "row_number": "З-26-00001",
           "row_title": "Плановые работы",
+          "buildings": "12, 14",
           "row_public_text": "Проверяем причину",
           "row_service": "Вода",
           "row_forecast": "До 18:00",

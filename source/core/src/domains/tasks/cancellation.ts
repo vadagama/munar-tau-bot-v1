@@ -13,6 +13,7 @@ export async function cancelParentTasks(
   parent: "request" | "common_work",
   id: string,
   reason: string,
+  action = `${parent}_canceled`,
 ) {
   const tasks = await exec.query<TaskRow>(
     `${TASK_SELECT} where t.${parent}_id=$1 and t.state not in ('accepted_admin','canceled') order by t.id for update of t`,
@@ -33,7 +34,7 @@ export async function cancelParentTasks(
         prev_state: null,
         version: task.version + 1,
       },
-      `${parent}_canceled`,
+      action,
       task.state,
       reason,
       { parent_id: id, was_required: task.is_required },
