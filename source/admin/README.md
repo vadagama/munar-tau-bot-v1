@@ -146,11 +146,11 @@ npm run dev -w admin
 
 ## Слои кода
 
-- `src/lib/env.ts` — публичные переменные среды (VITE_*); без env — режим заглушки
-- `src/lib/supabase.ts` — клиент Supabase Auth (ADR-001)
-- `src/lib/api.ts` — REST-клиент `/v1`: Bearer, разбор ошибок LLD-03 §1.1
-- `src/lib/telegram-auth.ts` — изолированный вызов Telegram OIDC (риск R3:
-  точная форма custom-провайдера проверяется при настройке среды)
+- `@munar/client/env` — публичные параметры среды, без настройки вход заблокирован
+- `@munar/client/supabase` — клиент Supabase Auth (ADR-001)
+- `@munar/client/api` — REST-клиент `/v1` с Bearer и разбором ошибок LLD-03 §1.1
+- `@munar/client/telegram-auth` — вход через Telegram OIDC
+- `@munar/client/lazy-page` — загрузка разделов по маршруту (ADR-034)
 - `src/lib/auth-provider.ts` — authProvider Refine (login/check/logout/getIdentity)
 - `src/lib/identity.ts` — хук идентичности и флаги ролей для меню
 - `src/pages/` — вход, главная, журнал, эмуляция; `src/layouts/` — каркас с баннером

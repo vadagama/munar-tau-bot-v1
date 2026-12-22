@@ -98,6 +98,7 @@
   - `source/core/` — общие модули бота и кабинета: `config/env`, `errors/api`, `pdp`, `auth`, `db`, `bot/registry`, `domains/*` (порты, SQL-репозитории, сервисы с аудитом; in-memory фейки в `testing/`)
     - Общие функции импортируйте напрямую из `core/src/validation.ts` и `core/src/db/idempotency.ts`, запись уведомлений из `domains/notifications/outbox.ts`, поиск получателя из `domains/notifications/recipient.ts`, журнал заданий из `domains/tasks/log.ts`. Циклы статических импортов проверяет `core/src/dependencies.test.ts`.
     - В доменах обращений, регистраций и заданий `service.ts` сохраняет прежние точки входа. Запросы на чтение находятся в `queries.ts`. Обработчики `bot/registration-*.ts` используют состояние и транзакцию шага из `bot/registration.ts`.
+  - `source/client/` — общая библиотека кабинетов `@munar/client` для входа, сеанса, HTTP, обновления данных и загрузки страниц. Приложения импортируют модули пакета напрямую. Зависимости между кабинетами запрещены ([ADR-034](docs/decisions/034-shared-client.md)).
   - `source/ui/` — общая библиотека shadcn/ui с ReUI (Radix) и темой tweakcn (ADR-023); токены — `source/ui/src/theme/tweakcn.css`
   - `source/admin/` — SPA кабинета (Vite + React + Refine v4 + shadcn/ui), см. `source/admin/README.md`
   - `source/functions/` — Supabase Edge Functions: `api`, `bot-webhook`, `jobs` (`deno.json` — check/lint/test)
@@ -179,6 +180,7 @@
 | Установка зависимостей | `npm install` |
 | Режим среды: показать / переключить / проверить | `npm run env:show` · `npm run env:switch -- local` (или `-- cloud`) · `npm run env:check` |
 | Линт всего кода (TS/TSX, кроме functions) | `npm run lint` |
+| Проверка направлений импортов между приложениями и общими модулями | `npm run test:architecture` |
 | Тайпчек по workspaces | `npm run typecheck` |
 | Тесты ядра, кабинета, исполнителя, ассистента и статических страниц | `npm test` |
 | Ссылки собранного лендинга и страница возврата Android | `npm run test:static` |
@@ -202,7 +204,7 @@
 
 Примечания по флагам деплоя, секретам функций и скриптам ботов — в [`docs/guides/domain-invariants.md`](docs/guides/domain-invariants.md).
 
-CI (`.github/workflows/ci.yml`) запускается на PR с изменениями кода и при push в `main`. Задача `node` проверяет линт, типы, тесты `core`, `assistant` и `worker`, статические страницы, нативный возврат OIDC и сборки. Добавляйте новые npm-воркспейсы с тестами в CI явно. Задача `admin-tests` делит тесты кабинета на три шарда, каждый работает в jsdom с максимумом двух процессов (`maxWorkers: 2`) и лимитом 15 секунд на сценарий. Параллельность не повышайте без замера на CI. Задача `deno` проверяет замороженный lock-файл, типы, линт и тесты функций.
+CI (`.github/workflows/ci.yml`) запускается на PR с изменениями кода и при push в `main`. Задача `node` проверяет границы зависимостей, линт, типы, тесты `core`, `assistant` и `worker`, статические страницы, нативный возврат OIDC и сборки. Добавляйте новые npm-воркспейсы с тестами в CI явно. Задача `admin-tests` делит тесты кабинета на три шарда, каждый работает в jsdom с максимумом двух процессов (`maxWorkers: 2`) и лимитом 15 секунд на сценарий. Параллельность не повышайте без замера на CI. Задача `deno` проверяет замороженный lock-файл, типы, линт и тесты функций.
 
 Деплой при push в `main` после проверок выполняют отдельные задачи Supabase и Cloudflare Pages. Сборка получает публичные параметры `VITE_*` из Variables, а Cloudflare Pages публикует проверенный артефакт этого запуска CI. Учётные данные хранятся в GitHub Secrets и передаются только шагам соответствующего провайдера. Сканер сборки сообщает результат без вывода совпадений, имён файлов и исходных ошибок чтения.
 

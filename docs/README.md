@@ -54,6 +54,7 @@
 - [ADR-031. Назначение председателя при свободной роли](decisions/031-chairman-appointment.md)
 - [ADR-032. Прикладная роль Root Admin](decisions/032-root-admin-system-role.md)
 - [ADR-033. Переключатель облачного и локального режимов](decisions/033-cloud-local-mode-switch.md)
+- [ADR-034. Общая библиотека веб-клиентов](decisions/034-shared-client.md)
 
 ## Спецификации
 
