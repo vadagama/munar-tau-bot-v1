@@ -51,6 +51,16 @@ it("при скачивании Excel повторно проверяется о
  await expect(exportResourcesAllowed(exec,makeTestActor("administrator",[B2]),job)).rejects.toMatchObject({code:"FORBIDDEN"});
 });
 
+it("доступ к выгрузке заявки на общий шлагбаум совпадает с реестром", async () => {
+ const id=crypto.randomUUID();
+ const exec: DbExecutor = {
+  query: async <T>() => [{id,kind:"gate_opening",state:"new",building_id:null,assigned_person_id:null,is_test:false}] as T[],
+ };
+ const job={kind:"applications",object_ids:[id]} as ReportExportJob;
+ await expect(exportResourcesAllowed(exec,makeTestActor("administrator",[B1]),job)).resolves.toBeUndefined();
+ await expect(exportResourcesAllowed(exec,makeTestActor("executor",[B1]),job)).rejects.toMatchObject({code:"FORBIDDEN"});
+});
+
 it("экспорт заявок сохраняет область собственных назначений по совмещаемой роли", () => {
  const administrator=makeTestActor("administrator",[B1]);
  const duty=makeTestActor("duty",[B2]);

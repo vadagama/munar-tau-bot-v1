@@ -300,7 +300,7 @@ export async function broadcastPublication(exec: DbExecutor, row: Publication, o
     key: `publication:${row.id}:${row.version}`,
     type: row.kind === "work_report" ? "work.report" : "publication",
     text: templateNotice(template, {
-      row_title: row.title, row_body: row.body, buildings,
+      row_title: row.title, row_body: row.body, buildings, published_at: fmtDate(row.published_at),
       interval: outage ? fmtInterval(row.planned_start, row.planned_end) : "",
       restored_at: row.restored_at ? fmtDate(row.restored_at) : "",
     }),
@@ -421,13 +421,22 @@ export async function transitionPublication(
   );
 }
 export async function listPublications(deps: RegistryDeps, actor: Actor) {
+  return (await listPublicationPage(deps, actor, 0)).items;
+}
+
+export async function listPublicationPage(deps: RegistryDeps, actor: Actor, offset: number) {
+  if (!Number.isSafeInteger(offset) || offset < 0) invalid("Некорректная страница публикаций");
   const rows = await deps.db.query<Publication>(
-    "select * from publication where is_test=$1 and state<>'deleted' order by created_at desc limit 200",
-    [actor.person.isTest],
+    `select p.*, author.full_name as author_name from publication p
+     join person author on author.id=p.created_by
+     where p.is_test=$1 and p.state<>'deleted' order by p.created_at desc, p.id desc limit 201 offset $2`,
+    [actor.person.isTest, offset],
   );
+  const next_offset = rows.length > 200 ? offset + 200 : null;
+  const page = rows.slice(0, 200);
   const items: Row[] = [];
-  const financialHeads = await publicFinancialHeads(deps.db, actor, rows.filter(r => r.kind === "financial_report").map(r => r.id));
-  for (const row of rows) {
+  const financialHeads = await publicFinancialHeads(deps.db, actor, page.filter(r => r.kind === "financial_report").map(r => r.id));
+  for (const row of page) {
     const financial = row.kind === "financial_report", head = financialHeads.find(h => h.publication_id === row.id);
     const scope = await publicationScope(deps.db, row.id),
       resource = {
@@ -440,15 +449,17 @@ export async function listPublications(deps: RegistryDeps, actor: Actor) {
         },
       };
     if (can(actor, "publication.read", resource).allow) {
-      const internal = financial && can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
+      const internal = can(actor, "publication.read", { publicationAccess: { ...resource.publicationAccess, published: false, owner: false } }).allow;
       if (financial && !internal) {
         if (head) items.push({ id: row.id, kind: row.kind, state: "published", title: head.title, body: head.body,
-          version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
+          published_at: head.published_at, version: head.version, financial_version_id: head.id, building_ids: head.building_ids, needs_fix: head.needs_fix, can_manage: false });
         continue;
       }
       items.push({
         id: row.id,
         title: row.title,
+        published_at: row.published_at,
+        ...(internal && { author_name: row.author_name }),
         kind: row.kind,
         state: row.state,
         version: row.version,
@@ -461,7 +472,7 @@ export async function listPublications(deps: RegistryDeps, actor: Actor) {
       });
     }
   }
-  return items;
+  return { items, next_offset };
 }
 export async function getPublication(
   deps: RegistryDeps,
@@ -477,7 +488,7 @@ export async function getPublication(
     const current = archive.find(v => v.published_at);
     if (!current) throw new ApiError("NOT_FOUND");
     return { id: row.id, kind: row.kind, state: "published", title: current.title, body: current.body,
-      version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
+      published_at: current.published_at, version: current.version, financial_version_id: current.id, building_ids: current.building_ids,
       needs_fix: current.needs_fix, financial_versions: archive, can_manage: false, can_approve: false };
   }
   const files = await deps.db.query(
@@ -506,6 +517,7 @@ export async function getPublication(
   return {
     id: row.id,
     title: row.title,
+    published_at: row.published_at,
     body: row.body,
     kind: row.kind,
     state: row.state,

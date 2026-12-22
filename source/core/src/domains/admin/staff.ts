@@ -15,7 +15,7 @@ import type { AdminRepo, AssignmentListRecord } from "./port.ts";
 import { content, idempotent } from "../requests/service.ts";
 import { buildActorForProfile } from "./actor-service.ts";
 import { notifyRoleChange } from "./staff-notice.ts";
-import { authorizeRoleChange, staffRolesInput } from "./staff-policy.ts";
+import { authorizeRoleChange, canAppointChairman, staffRolesInput } from "./staff-policy.ts";
 export interface StaffDeps extends RegistryDeps {
   admin: AdminRepo;
 }
@@ -24,7 +24,7 @@ function requireStaff(actor: Actor, edit = false) {
     throw new ApiError("FORBIDDEN");
   }
 }
-function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
+export function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
   return [
     ...new Set(
       rows.filter((row) => isAssignmentEffective(row, now)).map((row) =>
@@ -33,7 +33,7 @@ function currentRoles(rows: AssignmentListRecord[], now: Date): StaffRole[] {
     ),
   ].sort();
 }
-async function version(rows: AssignmentListRecord[]): Promise<string> {
+export async function staffRoleVersion(rows: AssignmentListRecord[]): Promise<string> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
@@ -59,7 +59,7 @@ async function version(rows: AssignmentListRecord[]): Promise<string> {
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
 }
-async function assignments(deps: StaffDeps, exec: DbExecutor, id: string) {
+export async function listStaffAssignments(deps: StaffDeps, exec: DbExecutor, id: string) {
   const rows = await deps.admin.listAssignments(exec, {
     personId: id,
     activeOnly: false,
@@ -79,7 +79,7 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
   if (!person || person.isTest !== actor.person.isTest) {
     throw new ApiError("NOT_FOUND");
   }
-  const rows = await assignments(deps, deps.db, id),
+  const rows = await listStaffAssignments(deps, deps.db, id),
     roles = currentRoles(rows, new Date());
   const [{ tasks = 0, requests = 0, schedules = 0 } = {}] = await deps.db.query<
     { tasks: number; requests: number; schedules: number }
@@ -99,6 +99,12 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
     `select pr.telegram_username from profile pr where pr.person_id=$1 and pr.archived_at is null order by pr.id desc limit 1`,
     [id],
   );
+  const activeRoles = rows.filter((r) => r.status === "active").map((r) => r.role);
+  const manage = canManageStaff(actor, id, activeRoles);
+  const appoint = canAppointChairman(actor) && actor.person.id !== id &&
+    !activeRoles.some((role) => role === "tech_admin" || role === "root_admin") &&
+    !rows.some((row) => row.role === "chairman" &&
+      row.status === "active" && (!row.validUntil || Date.parse(row.validUntil) > Date.now()));
   return {
     id: person.id,
     full_name: person.fullName,
@@ -106,14 +112,11 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
     phone_e164: person.phoneE164,
     roles,
     effective_roles: effectiveRoles(roles),
-    can_remove: rows.some((r) => r.status === "active"),
-    version: await version(rows),
+    can_remove: manage && activeRoles.length > 0,
+    available_roles: staffAvailableRoles(actor).filter((role) => role === "chairman" ? appoint : manage),
+    version: await staffRoleVersion(rows),
     can_edit: await deps.admin.hasActiveProfile(deps.db, id) &&
-      person.status === "active" && canManageStaff(
-        actor,
-        id,
-        rows.filter((r) => r.status === "active").map((r) => r.role),
-      ),
+      person.status === "active" && (manage || appoint),
     workload: { tasks, requests, schedules },
     history,
     assignments: rows.map((r) => ({
@@ -127,13 +130,21 @@ export async function staffDetail(deps: StaffDeps, actor: Actor, id: string) {
   };
 }
 export function staffAvailableRoles(actor: Actor): StaffRole[] {
+  const own = actor.assignedRoles ?? actor.assignments.map((a) => a.role);
   return STAFF_ROLES.filter((role) =>
-    canManageRole(
-      actor.assignedRoles ?? actor.assignments.map((a) => a.role),
-      role,
-    )
+    role === "chairman" ? canAppointChairman(actor) : canManageRole(own, role)
   );
 }
+async function chairmanOccupied(exec: DbExecutor, isTest: boolean): Promise<boolean> {
+  const rows = await exec.query(
+    `select 1 from staff_assignment a join person p on p.id=a.person_id
+     where a.role='chairman' and a.status='active' and p.is_test=$1
+       and (a.valid_until is null or a.valid_until>now()) limit 1`,
+    [isTest],
+  );
+  return rows.length > 0;
+}
+
 export async function staffList(deps: StaffDeps, actor: Actor) {
   requireStaff(actor);
   const items = await deps.db.query(
@@ -149,6 +160,7 @@ export async function staffList(deps: StaffDeps, actor: Actor) {
   return {
     items,
     available_roles: staffAvailableRoles(actor),
+    chairman_occupied: canAppointChairman(actor) && await chairmanOccupied(deps.db, actor.person.isTest),
     can_edit: can(actor, "staff.edit").allow,
   };
 }
@@ -205,14 +217,18 @@ export async function saveStaffRoles(
         "Выберите зарегистрированного пользователя с действующим профилем",
       );
     }
-    const rows = await assignments(deps, exec, id),
+    const rows = await listStaffAssignments(deps, exec, id),
       before = currentRoles(rows, new Date());
-    authorizeRoleChange(
-      fresh,
-      id,
-      rows.filter((r) => r.status === "active").map((r) => r.role),
-      next,
-    );
+    const active = rows.filter((row) => row.status === "active");
+    const appointing = next.includes("chairman");
+    if (appointing) {
+      if (!canAppointChairman(fresh) || id === fresh.person.id ||
+          active.some((r) => r.role === "tech_admin" || r.role === "root_admin")) {
+        throw new ApiError("FORBIDDEN");
+      }
+    } else {
+      authorizeRoleChange(fresh, id, active.map((r) => r.role), next);
+    }
     return idempotent(
       exec,
       fresh,
@@ -220,7 +236,7 @@ export async function saveStaffRoles(
       key,
       input,
       async () => {
-        if (input.expected_version !== await version(rows)) {
+        if (input.expected_version !== await staffRoleVersion(rows)) {
           throw new ApiError("CONCURRENT_MODIFICATION");
         }
         const added = next.filter((r) => !before.includes(r)),
@@ -236,8 +252,21 @@ export async function saveStaffRoles(
             "Перечень ролей не изменился",
           );
         }
-        const retained = new Set<StaffRole>();
-        for (const row of rows.filter((r) => r.status === "active")) {
+        if (appointing) {
+          if (added.length !== 1 || added[0] !== "chairman" || removed.length) {
+            throw new ApiError("FORBIDDEN", "При назначении председателя другие роли должны сохраниться");
+          }
+          // У разных кандидатов разные блокировки person. Место председателя одно в каждой среде данных.
+          await exec.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+            `staff:chairman:${person.isTest}`,
+          ]);
+          if (await chairmanOccupied(exec, person.isTest)) {
+            throw new ApiError("VALIDATION_FAILED", "В ОСИ уже есть назначение председателя. Для смены требуется передача полномочий.");
+          }
+        }
+        const retained = new Set<StaffRole>(appointing ? before : []);
+        // При назначении председателя сохраняются также сроки и будущие назначения.
+        for (const row of appointing ? [] : active) {
           if (
             next.includes(row.role) && isAssignmentEffective(row, new Date()) &&
             !retained.has(row.role)
@@ -284,13 +313,13 @@ export async function saveStaffRoles(
           before,
           next,
           reason,
-          `staff:${id}:${await version(rows)}:${String(key)}`,
+          `staff:${id}:${await staffRoleVersion(rows)}:${String(key)}`,
           person.isTest,
         );
         return {
           id,
           roles: next,
-          version: await version(await assignments(deps, exec, id)),
+          version: await staffRoleVersion(await listStaffAssignments(deps, exec, id)),
         };
       },
     );

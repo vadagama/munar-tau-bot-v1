@@ -2,13 +2,13 @@ import type { DbExecutor } from "../../db/client.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { invalid, type Row } from "../registry/validation.ts";
-import { documentObligationSnapshot } from "../documents/snapshot.ts";
+import { isManager, type RequestRow } from "../requests/access.ts";
 
 /** Вызов выполняется под блокировкой обращения при передаче результата. */
 export async function selectResultReport(
   exec: DbExecutor,
   actor: Actor,
-  request: { id: string; building_id: string | null },
+  request: RequestRow,
   reportId: unknown,
 ): Promise<string | undefined> {
   if (reportId === undefined) return undefined;
@@ -21,17 +21,20 @@ export async function selectResultReport(
      for update of t`,
     [request.id, reportId],
   );
-  if (!report || !can(actor, "task.manage", {
-    taskAccess: { buildingIds: request.building_id ? [request.building_id] : [], assigneeId: null, isTest: report.is_test },
-  }).allow) invalid(unavailable);
+  if (!report || report.is_test !== actor.person.isTest) invalid(unavailable);
+  const allowed = request.building_id === null
+    ? await isManager(exec, actor, request)
+    : can(actor, "task.manage", {
+      taskAccess: { buildingIds: [request.building_id], assigneeId: null, isTest: report.is_test },
+    }).allow;
+  if (!allowed) invalid(unavailable);
   return report.id;
 }
 
-/** Документы обязательны и у вопросов/жалоб, для которых задания не нужны. */
 export async function requestResultSnapshot(exec: DbExecutor, id: string, needsWork: boolean, allowCanceledLocal = false) {
   return needsWork ? taskResultSnapshot(exec, id, allowCanceledLocal) : {
     task_report_ids: [] as string[], task_results: [] as Row[],
-    document_versions: await documentObligationSnapshot(exec, id, [], []),
+    document_versions: [],
   };
 }
 /** Общая работа блокируется раньше обращения, как в сервисе заданий. */
@@ -55,7 +58,7 @@ export async function taskResultSnapshot(
     invalid("Связанные общие работы ещё не завершены");
   }
   const linked = await exec.query<Row>(
-    `select t.id,t.number,t.request_id,t.common_work_id,t.state,t.is_required,t.document_required,r.id as report_id,r.version as report_version,r.performed_work,r.performed_at,r.result,r.limitations
+    `select t.id,t.number,t.request_id,t.common_work_id,t.state,t.is_required,r.id as report_id,r.version as report_version,r.performed_work,r.performed_at,r.result,r.limitations
  from task t left join lateral (select * from task_report where task_id=t.id order by version desc limit 1) r on true
  where (t.request_id=$1 and (t.is_required or $3::boolean)) or (t.is_required and t.common_work_id=any($2::uuid[]))
  order by t.id for update of t`,
@@ -70,9 +73,8 @@ export async function taskResultSnapshot(
   if (works.some((w) => !tasks.some((t) => t.common_work_id === w.id))) {
     invalid("У общей работы нет принятого обязательного объёма");
   }
-  const documents = await documentObligationSnapshot(exec, id, tasks.map(t => String(t.id)), tasks.filter(t => t.document_required).map(t => String(t.id)));
   return {
-    document_versions: documents,
+    document_versions: [],
     task_report_ids: tasks.map((t) => String(t.report_id)),
     task_results: tasks.map((t) => ({
       task_number: t.number,

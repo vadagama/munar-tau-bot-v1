@@ -1,5 +1,4 @@
 import { LoadingPlaceholder } from "./display-ui";
-import { StaffGuidePage } from "./pages/staff-guide";
 import { ReportsPage } from "./pages/reports";
 import { InitiativesPage } from "./pages/initiatives";
 import { PollsPage } from "./pages/polls";
@@ -15,6 +14,7 @@ import { AssistantSettingsPage } from "./pages/assistant-settings";
 import { IncidentsPage } from "./pages/incidents";
 import { PublicationsPage } from "./pages/publications";
 import { NotificationsPage } from "./pages/notifications";
+import { StaffGuidePage } from "./pages/staff-guide";
 import { TasksPage } from "./pages/tasks";
 import { RequestsPage } from "./pages/requests";
 import { TimeRulesPage } from "./pages/time-rules";
@@ -26,7 +26,7 @@ import { RegistryPage } from "./pages/registry";
 import { RegistrationsPage } from "./pages/registrations";
 import { RegistryImportPage } from "./pages/registry-import";
 import { Refine, Authenticated } from "@refinedev/core";
-import routerProvider from "@refinedev/react-router-v6";
+import routerProvider from "@refinedev/react-router";
 import { Toaster } from "sonner";
 import { lazy, Suspense } from "react";
 
@@ -37,7 +37,6 @@ import { initiativesEnabled } from "./lib/cabinet-features";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
 import { AuditPage } from "./pages/audit";
-import { EmulationPage } from "./pages/emulation";
 import { HomePage } from "./pages/home";
 import { LoginPage } from "./pages/login";
 import { ThemePreviewPage } from "./pages/theme-preview";
@@ -63,7 +62,7 @@ export default function App() {
     <>
       <Toaster position="top-center" />
       <BrowserRouter>
-        <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]}>
+        <Refine routerProvider={routerProvider} authProvider={authProvider} resources={[]} options={{ disableTelemetry: import.meta.env.MODE === "stand" }}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/work" element={
@@ -106,6 +105,7 @@ export default function App() {
               <Route path="/invites" element={<InvitesPage />} />
               <Route path="/requests" element={<RequestsPage />} />
               <Route path="/access-applications/:id?" element={<AccessApplicationsPage />} />
+              <Route path="/guide" element={<StaffGuidePage />} />
               <Route path="/tasks" element={<TasksPage key="all" />} />
               <Route path="/tasks/mine" element={<TasksPage key="mine" mine />} />
               <Route path="/common-works" element={<TaskToolsPage />} />
@@ -119,8 +119,6 @@ export default function App() {
               <Route path="/registrations" element={<RegistrationsPage />} />
               <Route path="/registry-import" element={<RegistryImportPage />} />
               <Route path="/audit" element={<AuditPage />} />
-              <Route path="/guide" element={<StaffGuidePage />} />
-              <Route path="/emulation" element={<EmulationPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

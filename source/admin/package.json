@@ -13,7 +13,7 @@
   "dependencies": {
     "@munar/ui": "0.0.0",
     "@refinedev/core": "^4.0.0",
-    "@refinedev/react-router-v6": "^4.0.0",
+    "@refinedev/react-router": "^1.0.1",
     "@supabase/supabase-js": "^2.47.0",
     "@wailsio/runtime": "3.1.0",
     "dayjs": "^1.11.23",
@@ -24,7 +24,8 @@
     "rc-select": "^14.16.8",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
+    "react-router": "^7.18.8",
+    "react-router-dom": "^7.18.3",
     "sonner": "^2.0.8"
   },
   "devDependencies": {
@@ -38,6 +39,6 @@
     "jsdom": "^25.0.1",
     "typescript": "^5.6.3",
     "vite": "^7.3.7",
-    "vitest": "^3.0.0"
+    "vitest": "^4.1.12"
   }
 }

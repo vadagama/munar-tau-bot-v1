@@ -1,12 +1,15 @@
+import { disputableConnection, disputeResidentConnection } from "../domains/registrations/connection-dispute.ts";
 import { lockAudience } from "../domains/registry/audience-lock.ts";
 import { buildingHints,houseChoice,premiseChoice,premiseHints,validHouseChoice,validPremiseChoice } from "./building-hints.ts";
 import { navigationReply } from "./navigation.ts";
 import { loadDialog, readDialog, saveDialog } from "./dialog.ts";
 import { message, messageButton, safeBlock } from "../templates/message.ts";
 import { BotTemplateError } from "./bot-errors.ts";
-import { loadTemplateStore, type TemplateStore } from "../templates/store.ts";
+import type { TemplateStore } from "../templates/store.ts";
 import {
   buildingLabels,
+  compareBuildingAddresses,
+  sortAddressRows,
   formatBuildingAddress,
   formatPremisesAddress,
   label,
@@ -16,6 +19,7 @@ import {
 } from "../locales/registry.ts";
 import { jsonValue } from "../domains/registry/validation.ts";
 import type { Actor } from "../pdp/types.ts";
+import { withoutRootAuthority } from "../pdp/roles.ts";
 import type { DbExecutor } from "../db/client.ts";
 import { ApiError } from "../errors/api.ts";
 import { SqlAdminRepo } from "../domains/admin/repo.ts";
@@ -33,7 +37,6 @@ import {
   submitRegistration,
 } from "../domains/registrations/service.ts";
 import { manageRegistration, withdrawUnconfirmedRegistration } from "../domains/registrations/management.ts";
-import { ScenarioRegistry } from "./registry.ts";
 import { menuCommand, registrationHelp, welcomeText } from "./help.ts";
 import { type BotReply, btn, copyBtn, type InlineButton } from "./keyboard.ts";
 import {
@@ -59,7 +62,7 @@ export async function actorForTelegram(
   const repo = new SqlAdminRepo();
   const profile = await repo.getProfile(deps.db, p.id);
   return profile
-    ? buildActorForProfile(repo, deps.db, profile, new Date())
+    ? withoutRootAuthority(await buildActorForProfile(repo, deps.db, profile, new Date()))
     : null;
 }
 /** Актёр по person_id — публикация альбома переписки от имени отправителя. */
@@ -75,7 +78,7 @@ export async function actorForPerson(
   const repo = new SqlAdminRepo();
   const profile = await repo.getProfile(deps.db, p.id);
   return profile
-    ? buildActorForProfile(repo, deps.db, profile, new Date())
+    ? withoutRootAuthority(await buildActorForProfile(repo, deps.db, profile, new Date()))
     : null;
 }
 
@@ -97,6 +100,8 @@ const ROLE_WORDS: Record<string, string> = {
   "жилец": "resident",
   "проживающий": "resident",
   "тұрғын": "resident",
+  "родственник": "other",
+  "туыс": "other",
   "другое": "other",
   "басқа": "other",
   tenant: "tenant",
@@ -171,7 +176,7 @@ async function registeredStatus(
   };
   if (connections.length) {
     vars.premises = safeBlock(
-      connections.map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
+      sortAddressRows(connections, "code", "number").map((c) => `- ${premisesAddress(c, L, deps.templates)}`).join("\n"),
     );
   }
   const key = connections.length
@@ -248,11 +253,11 @@ export async function registrationStep(
     if (cmd === "/cancel") {
       for (const key of Object.keys(state)) delete state[key];
       // Отмена ведёт в главное меню (как /start), а не в справку.
-      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd, Boolean(actor)));
+      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd));
     }
     if (cmd === "/start" && !parts[1]?.startsWith("invite_")) {
       for (const key of Object.keys(state)) delete state[key];
-      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd, Boolean(actor)));
+      return save(navigationReply(welcomeText(L, deps.templates), "registration", L, deps.templates, cmd));
     }
     if (cmd === "/status") {
       const rows = await exec.query<Row>(
@@ -384,23 +389,25 @@ export async function registrationStep(
         });
       }
       const rows = await exec.query<Row>(
-        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(select r.id from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state='approved' order by created_at desc limit 1) as registration_id
+        `select c.id,c.confirmed_by,n.full_name,p.kind,p.number,(${disputableConnection}) as can_dispute
         from connection c join premises p on p.id=c.premises_id join person n on n.id=c.person_id where c.role<>'owner' and c.status='active' and n.is_test=$2
-        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')`,
+        and p.is_test=$2 and p.status='active'
+        and exists(select 1 from connection o where o.person_id=$1 and o.premises_id=c.premises_id and o.role='owner' and o.status='active')
+        order by p.number,c.id`,
         [actor.person.id, actor.person.isTest],
       );
       const invites = await exec.query<Row>(
         // ADR-020: неиспользованные приглашения собственника — только новые
         // (без помещения); старый тип погашен миграцией.
-        "select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.status='active' and i.premises_id is null and i.expires_at>now() order by i.created_at",
+        "select i.id,i.token,i.expires_at from invite i where i.created_by=$1 and i.source='owner' and i.status='active' and i.premises_id is null and i.expires_at>now() order by i.created_at",
         [actor.person.id],
       );
       if (!rows.length && !invites.length) {
         return message(deps.templates, L, "registration.vydannyh_dostupov_net");
       }
+      rows.sort((a, b) => compareBuildingAddresses(String(a.number), String(b.number)));
       state.access_options = rows.map((r) => String(r.id));
-      const disputeRefs = rows.map((r) => r.registration_id).filter(Boolean);
-      state.dispute_options = disputeRefs.map(String);
+      state.dispute_connection_options = rows.map(r => r.can_dispute ? String(r.id) : null);
       state.invite_options = invites.map((r) => String(r.id));
       const blocks: string[] = [];
       const buttons: InlineButton[][] = [];
@@ -461,12 +468,13 @@ export async function registrationStep(
       if (!actor) {
         return save(registerPrompt(deps.templates, L));
       }
-      const rows = await exec.query<Row>(
+      const linked = await exec.query<Row>(
         // Показываем только подтверждённые связи: прекращённые (REG-08a) и
         // неподтверждённые (анкета ещё в работе) в списке жителя не участвуют.
         "select c.id,c.premises_id,c.role,c.status,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.status='active'",
         [actor.person.id],
       );
+      const rows = sortAddressRows(linked, "code", "kind", "number");
       if (!rows.length) {
         // Пустой список — сразу путь добавления помещения отдельной анкетой.
         return save({
@@ -567,14 +575,17 @@ export async function registrationStep(
       if (!parts[1]) {
         const persons = await exec.query<Row>(
           `select n.id, n.full_name from invite i
-          join profile pr on pr.id = i.used_by_profile
+          join profile pr on pr.id = i.used_by_profile and pr.archived_at is null
           join person n on n.id = pr.person_id
-          where i.created_by = $1 and i.status = 'used' and n.status = 'active' and n.is_test = $2
-          and not exists (
-            select 1 from connection c
-            join connection o on o.premises_id = c.premises_id
-              and o.person_id = $1 and o.role = 'owner' and o.status = 'active'
-            where c.person_id = n.id and c.status = 'active'
+          where i.created_by = $1 and i.source = 'owner' and i.status = 'used' and i.premises_id is null
+          and n.status = 'active' and n.is_test = $2 and n.id <> $1
+          and exists (
+            select 1 from connection o join premises p on p.id=o.premises_id
+            where o.person_id = $1 and o.role = 'owner' and o.status = 'active'
+              and p.is_test=$2 and p.status='active' and not exists (
+                select 1 from connection c where c.premises_id=o.premises_id
+                  and c.person_id=n.id and c.status='active'
+              )
           )
           group by n.id, n.full_name order by n.full_name`,
           [actor.person.id, actor.person.isTest],
@@ -633,10 +644,11 @@ export async function registrationStep(
       }
       if (!parts[2]) {
         // Помещения, где актор — действующий собственник (как в /objects).
-        const rows = await exec.query<Row>(
+        const owned = await exec.query<Row>(
           "select c.premises_id,p.kind,p.number,b.code,b.name from connection c join premises p on p.id=c.premises_id join building_with_address b on b.id=p.building_id where c.person_id=$1 and c.role='owner' and c.status='active'",
           [actor.person.id],
         );
+        const rows = sortAddressRows(owned, "code", "kind", "number");
         if (!rows.length) {
           return save(
             message(deps.templates, L, "message.registration.owner_only"),
@@ -867,6 +879,20 @@ export async function registrationStep(
         ? "reject"
         : "dispute";
       const reason = parts.slice(2).join(" ");
+      const connectionOptions = state.dispute_connection_options as (string | null)[] | undefined;
+      const connectionTarget = decision === "dispute" && connectionOptions
+        ? connectionOptions.find(id => id === parts[1]) ?? connectionOptions[Number(parts[1]) - 1]
+        : null;
+      if (connectionTarget) {
+        if (!reason) {
+          state.reason_action = "connection_dispute";
+          state.reason_id = connectionTarget;
+          state.step = "reason_prompt";
+          return save(reasonPromptText(deps.templates, L));
+        }
+        await disputeResidentConnection(d, actor, connectionTarget, reason);
+        return save(message(deps.templates, L, "registration.reshenie_sohraneno"));
+      }
       const target = ref([
         state.pending_options as string[],
         state.dispute_options as string[],
@@ -925,16 +951,16 @@ export async function registrationStep(
         where c.person_id=$1 and c.status='pending' and p.status='active' and p.is_test=$2
         and not exists(select 1 from connection a where a.person_id=c.person_id and a.premises_id=c.premises_id and a.status='active')
         and not exists(select 1 from registration r where r.person_id=c.person_id and r.premises_id=c.premises_id and r.state in ('pending_review','need_clarification','approved','disputed'))
-        order by b.code,p.number limit 20`,
+        order by b.code,p.number`,
         [actor.person.id, actor.person.isTest],
       );
       const seen = new Set<string>();
-      const options = rows.filter((r) => {
+      const options = sortAddressRows(rows, "code", "number").filter((r) => {
         const id = String(r.premises_id);
         if (seen.has(id)) return false;
         seen.add(id);
         return true;
-      });
+      }).slice(0, 20);
       if (!options.length) {
         return save(await askBuilding(exec, state, L, deps.templates));
       }
@@ -990,8 +1016,9 @@ export async function registrationStep(
       if (cmd === "/start" && actor) {
         // ADR-020: зарегистрированный пользователь по ссылке — consume без мастера:
         // подтверждает личность, инициатор уведомляется о возможности привязки.
+        let accepted: Row;
         try {
-          await acceptInvite(d, actor, parts[1]!.slice(7));
+          accepted = await acceptInvite(d, actor, parts[1]!.slice(7));
         } catch (error) {
           if (
             error instanceof ApiError &&
@@ -1005,14 +1032,11 @@ export async function registrationStep(
         }
         for (const key of Object.keys(state)) delete state[key];
         return save(
-          message(deps.templates, L, "message.registration.invite_existing"),
+          message(deps.templates, L, accepted.source === "cabinet" ? "message.registration.cabinet_invite_done" : "message.registration.invite_existing"),
         );
       }
-      // Повторная регистрация бессмысленна: если анкета уже есть и не отозвана —
-      // показываем её актуальный статус вместо мастера. /start invite_*
-      // сознательно проходит мимо guard: осознанный путь добавления объекта.
-      // Добавление ещё одного помещения — /add, у него отдельная ветка выше.
-      if (cmd === "/register") {
+      // У уже поданной анкеты показываем статус, в том числе при переходе по приглашению.
+      if (cmd === "/register" || cmd === "/start") {
         const rows = await exec.query<Row>(
           `select r.id,r.state,r.confirmed_draft,r.decided_reason,r.review_stage,r.draft,r.role,r.person_id,r.premises_id,p.kind,p.number,b.code,b.name,r.created_at
           from registration r left join premises p on p.id=r.premises_id left join building_with_address b on b.id=p.building_id
@@ -1235,7 +1259,7 @@ export async function registrationStep(
         if (state.invite) {
           state.step = "consent";
           return save(
-            consentText(
+            confirmationText(
               L,
               message(
                 deps.templates,
@@ -1251,20 +1275,14 @@ export async function registrationStep(
         // Анкета-минимум (REG-01): после телефона сразу согласие — без дома,
         // типа, номера и роли; привязка помещения — отдельно через /add.
         if (state.mode === "lite") {
-          state.step = "consent";
-          return save(
-            consentText(
-              L,
-              message(
-                deps.templates,
-                L,
-                "message.registration.lite_consent",
-                { full_name: state.full_name, phone: state.phone_e164 },
-              ),
-              deps.templates,
-              "message.registration.lite_consent",
-            ),
-          );
+          const key = state.registration_id ? "message.registration.fix_confirm" : "message.registration.lite_consent";
+          state.step = state.registration_id ? "confirm" : "consent";
+          return save(confirmationText(
+            L,
+            message(deps.templates, L, key, { full_name: state.full_name, phone: state.phone_e164 }),
+            deps.templates,
+            key,
+          ));
         }
         return save(await askBuilding(exec, state, L, deps.templates));
       }
@@ -1311,14 +1329,14 @@ export async function registrationStep(
         state.premises_id = id;
         state.kind = String(conn.kind);
         state.role = String(conn.role);
-        state.step = "consent";
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
             message(
               deps.templates,
               L,
-              "message.registration.premises_consent",
+              "message.registration.premises_confirm",
               {
                 full_name: state.full_name,
                 phone: state.phone_e164,
@@ -1330,7 +1348,7 @@ export async function registrationStep(
               },
             ),
             deps.templates,
-            "message.registration.premises_consent",
+            "message.registration.premises_confirm",
           ),
         );
       }
@@ -1406,7 +1424,7 @@ export async function registrationStep(
         );
         if (!premises) {
           const numbers = await exec.query<Row>(
-            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number limit 30",
+            "select id,number from premises where building_id=$1 and kind=$2 and status='active' and is_test=$3 order by number",
             [state.building_id, state.kind, actor?.person.isTest ?? false],
           );
           if (numbers.length === 0) {
@@ -1472,7 +1490,7 @@ export async function registrationStep(
         });
       }
       case "role": {
-        // Полный адрес для согласия: дом и номер берём из БД, а не из
+        // Полный адрес для проверки: дом и номер берём из БД, а не из
         // состояния — помещение могло быть переименовано между шагами.
         const [premises] = await exec.query<Row>(
           "select p.number,b.code,b.name from premises p join building_with_address b on b.id=p.building_id where p.id=$1 and p.status='active'",
@@ -1480,12 +1498,12 @@ export async function registrationStep(
         );
         if (!premises) throw new ApiError("NOT_FOUND");
         state.role = (ROLE_OPTIONS[Number(input.trim()) - 1] ??
-          input.trim()) as string;
-        state.step = "consent";
+          roleFromWord(input) ?? input.trim()) as string;
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
-            message(deps.templates, L, "message.registration.consent", {
+            message(deps.templates, L, "message.registration.premises_confirm", {
               full_name: state.full_name,
               phone: state.phone_e164,
               building: label(buildingLabels, "house", L, "Дом"),
@@ -1495,7 +1513,7 @@ export async function registrationStep(
               role: label(roleLabels, state.role, L),
             }),
             deps.templates,
-            "message.registration.consent",
+            "message.registration.premises_confirm",
           ),
         );
       }
@@ -1529,32 +1547,33 @@ export async function registrationStep(
           if (!reg) throw new ApiError("NOT_FOUND");
           state.phone_e164 = jsonValue<Row>(reg.draft).phone_e164;
         }
-        state.step = "consent";
+        state.step = "confirm";
         return save(
-          consentText(
+          confirmationText(
             L,
-            message(deps.templates, L, "message.registration.fix_consent", {
+            message(deps.templates, L, "message.registration.fix_confirm", {
               full_name: state.full_name,
               phone: state.phone_e164,
             }),
             deps.templates,
-            "message.registration.fix_consent",
+            "message.registration.fix_confirm",
           ),
         );
       }
+      case "confirm":
       case "consent": {
+        // Диалоги, начатые до обновления, могли сохранить шаг consent для привязки или исправления.
+        const requiresConsent = state.step === "consent" && !state.registration_id &&
+          !(actor && state.premises_id);
         if (!["да", "иә"].includes(input.trim().toLowerCase())) {
-          return consentText(
-            L,
-            message(deps.templates, L, "message.registration.consent_retry"),
-            deps.templates,
-            "message.registration.consent_retry",
-          );
+          const key = requiresConsent ? "message.registration.consent_retry" : "message.registration.confirm_retry";
+          return confirmationText(L, message(deps.templates, L, key), deps.templates, key);
         }
-        state.consent = true;
+        if (requiresConsent) state.consent = true;
         if (state.invite) {
+          let accepted: Row;
           try {
-            await acceptInviteForNewTelegram(
+            accepted = await acceptInviteForNewTelegram(
               d,
               telegramId,
               String(state.invite),
@@ -1580,7 +1599,7 @@ export async function registrationStep(
             text: message(
               deps.templates,
               L,
-              "message.registration.invite_done",
+              accepted.source === "cabinet" ? "message.registration.cabinet_invite_done" : "message.registration.invite_done",
             ),
             buttons: [[
               btn(
@@ -1630,6 +1649,8 @@ export async function registrationStep(
         for (const key of Object.keys(state)) delete state[key];
         if (action === "revoke") {
           await revokeOwnConnection(d, actor, target, reason);
+        } else if (action === "connection_dispute") {
+          await disputeResidentConnection(d, actor, target, reason);
         } else {
           await reviewRegistration(
             d,
@@ -1720,8 +1741,8 @@ async function askBuilding(
   };
 }
 
-/** Шаг согласия: текст + кнопка подтверждения с текстовым эквивалентом. */
-function consentText(
+/** Сводка и кнопка отправки с текстовым эквивалентом. */
+function confirmationText(
   lang: Lang,
   text: string,
   store: TemplateStore | undefined,
@@ -1737,32 +1758,4 @@ function consentText(
       btn(messageButton(store, lang, key, "cancel"), "/cancel"),
     ]],
   };
-}
-
-export function registrationScenarios(deps: RegistryDeps): ScenarioRegistry {
-  const scenarios = new ScenarioRegistry();
-  scenarios.register({
-    id: "registration",
-    description: "REG: регистрация, объекты и приглашения",
-    run: async (input, ctx) => {
-      const [profile] = await (ctx.executor ?? deps.db).query<{
-        telegram_user_id: string | number;
-      }>("select telegram_user_id from profile where id=$1 and is_test=true", [
-        ctx.profileId,
-      ]);
-      if (!profile || !ctx.actor?.emulation) throw new ApiError("FORBIDDEN");
-      const templates = await loadTemplateStore(ctx.executor ?? deps.db);
-      const reply = await registrationStep(
-        {
-          ...(ctx.executor ? scopedDeps(deps, ctx.executor) : deps),
-          templates,
-        },
-        String(profile.telegram_user_id),
-        input,
-        ctx.actor,
-      );
-      return navigationReply(reply,"registration",ctx.actor.profile.language,templates,input);
-    },
-  });
-  return scenarios;
 }

@@ -20,7 +20,16 @@ export function requestStateText(state: unknown, lang: "ru" | "kk"): string {
   return value[lang];
 }
 
-/** Подпись как пара языков — для локализуемых уведомлений вне бота. */
+const noticeLabels: Record<string, Loc> = {
+  new: { ru: "Новое обращение", kk: "Жаңа өтініш" },
+  closed: { ru: "Обращение закрыто", kk: "Өтініш жабылды" },
+  need_clarification: { ru: "Требуется уточнение информации", kk: "Ақпаратты нақтылау қажет" },
+  on_hold: { ru: "Обращение отложено", kk: "Кейінге қалдырылды" },
+  canceled: { ru: "Обращение отменено", kk: "Тоқтатылды" },
+};
+
+/** Полная подпись состояния в уведомлении. */
 export function requestStateLoc(state: unknown): Loc {
-  return labels[String(state)] ?? { ru: "Неизвестный статус", kk: "Белгісіз күй" };
+  return noticeLabels[String(state)] ?? labels[String(state)] ??
+    { ru: "Неизвестный статус", kk: "Белгісіз күй" };
 }

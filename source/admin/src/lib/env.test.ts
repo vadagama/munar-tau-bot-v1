@@ -19,6 +19,14 @@ describe("appEnv", () => {
     expect(appEnv.apiUrl).toBeNull();
   });
 
+  it("локальный прокси меняет только адрес REST, сохраняя облачный адрес Auth", async () => {
+    vi.stubEnv("VITE_LOCAL_API_PROXY", "true");
+    vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
+    const { appEnv } = await import("./env");
+    expect(appEnv.apiUrl).toBe(window.location.origin + "/functions/v1/api");
+    expect(appEnv.supabaseUrl).toBe("https://example.supabase.co");
+  });
+
   it("с переменными — configured=true, слэш на конце url обрезается", async () => {
     vi.stubEnv("VITE_SUPABASE_URL", "https://fuwsmewtmxmzttwkbdex.supabase.co/");
     vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test-key");

@@ -14,6 +14,7 @@ type Incident = {
   scope?: { building_id: string; zone: string; service: string; recovered_at: string | null }[];
 };
 type Target = { id: string; kind: "incident" | "outage"; title: string };
+const base = "/v1/resident/community";
 
 export function ResidentAlerts({ lang }: { lang: Lang }) {
   const kk = lang === "kk";
@@ -24,8 +25,8 @@ export function ResidentAlerts({ lang }: { lang: Lang }) {
   useEffect(() => {
     let current = true;
     void Promise.all([
-      apiFetch<{ items: Publication[] }>("/v1/publications"),
-      apiFetch<{ items: Incident[] }>("/v1/incidents"),
+      apiFetch<{ items: Publication[] }>(base + "/outages"),
+      apiFetch<{ items: Incident[] }>(base + "/incidents"),
     ]).then(([publications, incidents]) => {
       if (!current) return;
       setItems([
@@ -59,7 +60,7 @@ export function ResidentAlertCard({ target, lang, onBack }: {
   const [attempt, setAttempt] = useState(0);
   const { id, kind } = target;
   const resource = kind === "incident" ? "incidents" : "publications";
-  const path = `/v1/${resource}/${encodeURIComponent(id)}`;
+  const path = `${base}/${resource}/${encodeURIComponent(id)}`;
   useEffect(() => {
     let current = true;
     void apiFetch<Incident | Publication>(path).then(item => {

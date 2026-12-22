@@ -1,3 +1,6 @@
+import { residentMiniAppInviteLink } from "../../core/src/bot/text.ts";
+import { issueInvitation, withdrawInvitation } from "./resident-accesses.ts";
+import { sortAddressRows } from "../../core/src/locales/registry.ts";
 import { changeConstructionPhase, listConstructionPhases } from "../../core/src/domains/registry/construction-phases.ts";
 import { manageRegistration } from "../../core/src/domains/registrations/management.ts";
 import {ruleContract} from "../../core/src/domains/timing/contracts.ts";
@@ -123,7 +126,7 @@ routes.push(
     handler: async ctx => ({ body: { items: await ctx.deps.db.query(
       "select id,name,code,construction_phase from building_with_address where ($1::uuid[] is null or id=any($1::uuid[])) order by code",
       [registryScope(ctx.actor)],
-    ) } }),
+    ).then(rows => sortAddressRows(rows, "code")) } }),
   },
   {
     method: "GET",
@@ -232,6 +235,20 @@ routes.push(
     },
   },
   {
+    method: "POST",
+    path: "/v1/registry/invites",
+    action: "registry.write",
+    evaluateAs: "real",
+    handler: ctx => issueInvitation(ctx, "cabinet"),
+  },
+  {
+    method: "POST",
+    path: "/v1/registry/invites/:id/revoke",
+    action: "registry.write",
+    evaluateAs: "real",
+    handler: ctx => withdrawInvitation(ctx, "cabinet"),
+  },
+  {
     method: "GET",
     path: "/v1/registrations/invites",
     action: "registry.read",
@@ -241,13 +258,19 @@ routes.push(
       const items = await ctx.deps.db.query<Row>(
         // ADR-020: приглашение без помещения — LEFT JOIN; они видны всем
         // сотрудникам с доступом к реестру, дом по приглашению не определяется.
-        `select i.id,i.created_at,i.expires_at,i.status,i.role,p.kind,p.number,b.code as building_code,b.name as building_name,
+        `select i.id,i.created_at,i.expires_at,
+          case when i.status='active' and i.expires_at<=now() then 'expired' else i.status end as status,
+          case when i.source='cabinet' and i.created_by=$3 and i.status='active' and i.expires_at>now() then i.token end as own_token,
+          i.role,p.kind,p.number,b.code as building_code,b.name as building_name,
           n.full_name as created_by_name,
           (select pr.telegram_username from profile pr where pr.person_id=i.created_by and pr.archived_at is null order by pr.id desc limit 1) as created_by_telegram
         from invite i left join premises p on p.id=i.premises_id left join building_with_address b on b.id=p.building_id join person n on n.id=i.created_by where n.is_test=$2 and ($1::uuid[] is null or p.building_id is null or p.building_id=any($1::uuid[])) order by i.created_at desc`,
-        [scope, ctx.actor.person.isTest],
+        [scope, ctx.actor.person.isTest, ctx.realActor.person.id],
       );
-      return { body: { items } };
+      return { body: { items: items.map(({ own_token, ...item }) => ({
+        ...item,
+        link: own_token ? residentMiniAppInviteLink(String(own_token), ctx.deps.residentBotUsername) : null,
+      })) } };
     },
   },
   {
@@ -449,7 +472,7 @@ routes.push({
   handler: async (ctx) => ({
     body: {
       items: (await ctx.deps.db.query<{key:string;params:unknown}>(
-        "select r.id as rule_id,r.key,r.kind,r.legal_source,r.legal_revision,r.legal_effective_from,r.legal_scope,r.legal_limits,v.*,p.full_name as created_by_name from time_rule r left join time_rule_version v on v.rule_id=r.id left join person p on p.id=v.created_by order by r.key,v.version desc",
+        "select r.id as rule_id,r.key,r.kind,r.legal_source,r.legal_revision,r.legal_effective_from,r.legal_scope,r.legal_limits,v.*,p.full_name as created_by_name from time_rule r left join time_rule_version v on v.rule_id=r.id left join person p on p.id=v.created_by where r.key not in ('document_prepare','document_after_acceptance') order by r.key,v.version desc",
       )).map(r=>({...r,contract:ruleContract(r.key,r.params),contract_legacy:!r.params || !jsonValue<{contract?:unknown}>(r.params).contract})),
     },
   }),

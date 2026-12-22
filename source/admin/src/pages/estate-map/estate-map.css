@@ -1,3 +1,20 @@
+.estate-map__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.estate-map__kinds label {
+  cursor: pointer;
+  min-height: var(--filter-control-height);
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+}
+.estate-map__kinds svg { color: var(--primary); flex-shrink: 0; }
+
 .estate-map { display:grid;grid-template-columns:273px minmax(0,1fr);overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:var(--radius) }
 .estate-map aside,.estate-map__viewer { display:flex;flex-direction:column;min-height:0;min-width:0 }
 .estate-map aside { padding:12px;gap:10px;border-right:1px solid var(--border) }

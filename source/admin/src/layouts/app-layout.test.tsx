@@ -1,22 +1,39 @@
-import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apiFetch } from "../lib/api";
+import * as features from "../lib/cabinet-features";
 import { AppLayout } from "./app-layout";
 
-const state = vi.hoisted(() => ({ roles: ["chairman", "tech_admin"], emulating: false, logout: vi.fn() }));
+const state = vi.hoisted(() => ({
+  roles: ["chairman", "tech_admin"],
+  withProfile: true,
+  profileFailed: false,
+  retry: vi.fn().mockResolvedValue(undefined),
+  logout: vi.fn(),
+}));
 vi.mock("@refinedev/core", () => ({ useLogout: () => ({ mutate: state.logout }) }));
 vi.mock("../lib/identity", async importOriginal => ({
   ...await importOriginal<typeof import("../lib/identity")>(),
-  useCabinetIdentity: () => ({ roles: state.roles, identity: state.emulating ? {
-    fullName: "Тестовый житель", me: {
-      profile: { id: "resident" }, person: { full_name: "Тестовый житель" },
-      emulation: { session_id: "session", real_person_full_name: "Техадминистратор" },
-    },
-  } : undefined }),
+  useCabinetIdentity: () => ({
+    roles: state.withProfile ? state.roles : [],
+    isError: state.profileFailed,
+    refreshIdentity: state.retry,
+    identity: state.withProfile ? {
+      fullName: "Тестовый житель",
+      me: { profile: { id: "resident" }, person: { full_name: "Тестовый житель" } },
+    } : undefined,
+  }),
 }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ persons: [] }) }));
-afterEach(() => { cleanup(); state.emulating = false; vi.clearAllMocks(); });
+vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
+afterEach(() => {
+  cleanup();
+  state.roles = ["chairman", "tech_admin"];
+  state.withProfile = true;
+  state.profileFailed = false;
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 // Стаб узкого экрана для сценариев телефона: совпадает со стабом setup.ts,
 // но с управляемым matches (в jsdom matchMedia по умолчанию всегда десктоп).
@@ -37,38 +54,59 @@ function stubNarrowScreen(matches: boolean) {
   });
   return () => Object.defineProperty(window, "matchMedia", { writable: true, value: original });
 }
-function show(path = "/") {
-  render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+function cabinet(path = "/") {
+  return (<MemoryRouter initialEntries={[path]}>
     <Routes><Route element={<AppLayout />}>
       <Route path="*" element={<div>Страница</div>} />
     </Route></Routes>
   </MemoryRouter>);
 }
+function show(path = "/") {
+  return render(cabinet(path));
+}
+it("показывает меню и выбранную страницу только после загрузки профиля", () => {
+  state.roles = ["administrator"];
+  state.withProfile = false;
+  const view = show("/tasks");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.queryByText("Страница")).toBeNull();
+  expect(screen.getByRole("status", { name: "Загрузка профиля" })).toBeVisible();
+
+  state.withProfile = true;
+  view.rerender(cabinet("/tasks"));
+  expect(screen.getByRole("menuitem", { name: "Обращения" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Задания" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("Страница")).toBeVisible();
+});
+it("предлагает повторить загрузку при ошибке профиля", () => {
+  state.withProfile = false;
+  state.profileFailed = true;
+  show();
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(state.retry).toHaveBeenCalledOnce();
+});
 it("порядок главного меню и вложенные настройки соответствуют структуре кабинета", () => {
+  vi.spyOn(features, "worksMenuVisible", "get").mockReturnValue(false);
+  vi.spyOn(features, "incidentsMenuVisible", "get").mockReturnValue(false);
   state.roles = ["chairman", "tech_admin"];
   show();
   const menu = screen.getByRole("menu");
   expect(Array.from(menu.children).map(item => item.textContent)).toEqual([
-    "Главная", "Заявки", "Обращения", "Задания", "Работы", "Аварии", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
+    "Главная", "Заявки", "Обращения", "Задания", "Публикации", "Документы", "Опросы", "Отчётность", "Пользователи",
     "Объекты эксплуатации", "Уведомления", "Журнал действий", "Настройки", "Руководство",
   ]);
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
   expect(within(screen.getAllByRole("menu")[1]!).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-    "Внешний вид", "Импорт и экспорт", "Настройки обращений", "Настройки заявок", "AI-ассистент", "Регламенты", "Шаблоны сообщений", "Эмуляция ролей (пилот)",
+    "Внешний вид", "Импорт и экспорт", "Настройки обращений", "Настройки заявок", "AI-ассистент", "Регламенты", "Шаблоны сообщений",
   ]);
 });
-it("настройки AI-ассистента скрыты в эмуляции и вне ролей (ADR-021)", () => {
+it("настройки AI-ассистента скрыты вне разрешённых ролей (ADR-021)", () => {
   state.roles = ["chairman", "tech_admin"];
   show();
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
   expect(screen.getByRole("menuitem", { name: "AI-ассистент" })).toBeVisible();
   cleanup();
-  state.emulating = true;
-  show();
-  fireEvent.click(screen.getByText("Настройки", { exact: true }));
-  expect(screen.queryByRole("menuitem", { name: "AI-ассистент" })).toBeNull();
-  cleanup();
-  state.emulating = false;
   state.roles = ["administrator"];
   show();
   fireEvent.click(screen.getByText("Настройки", { exact: true }));
@@ -79,6 +117,12 @@ it("прямая ссылка раскрывает пользователей и
   show("/users/staff");
   expect(screen.getByRole("menuitem", { name: "Жители" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveAttribute("aria-current", "page");
+});
+it("технический администратор без деловой роли может открыть сотрудников", () => {
+  state.roles = ["tech_admin"];
+  show("/users/staff");
+  expect(screen.getByRole("menuitem", { name: "Сотрудники" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("menuitem", { name: "Жители" })).toBeNull();
 });
 it("житель видит личные уведомления без служебных разделов", () => {
   state.roles = [];
@@ -100,21 +144,13 @@ it("импорт и экспорт раскрывает настройки и в
 it("вне эмуляции не показывает выбор роли и не загружает персон", () => {
   show();
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
-  expect(apiFetch).not.toHaveBeenCalled();
+  const allowed = ["/v1/requests/search", "/v1/tasks", "/v1/incidents", "/v1/meta/cabinet-appearance"];
+  expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => !allowed.includes(path))).toEqual([]);
 });
-it("только в эмуляции показывает выбор роли слева от профиля", async () => {
-  state.emulating = true;
-  state.roles = [];
-  show();
-  const select = screen.getByRole("combobox", { name: "Роль эмуляции" });
-  expect(select.compareDocumentPosition(screen.getByRole("button", { name: "Профиль" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/emulation/persons"));
-});
-
 it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {
   const restore = stubNarrowScreen(narrow);
   try {
-    state.emulating = true;
+    state.withProfile = true;
     state.roles = [];
     show();
     const profile = screen.getByRole("button", { name: "Профиль" });
@@ -129,10 +165,18 @@ it.each([false, true])("профиль показывает инициалы и 
   }
 });
 
+it("возвращает Аварии в меню при включении флага", () => {
+  vi.spyOn(features, "incidentsMenuVisible", "get").mockReturnValue(true);
+  state.roles = ["administrator"];
+  show("/incidents");
+  expect(screen.getByRole("menuitem", { name: "Аварии" })).toHaveAttribute("aria-current", "page");
+});
+
 it.each([
   ["/common-works", "Общие работы"], ["/job-templates", "Шаблоны работ"],
 ])("%s раскрывает группу Работы и выделяет свой пункт", (path, label) => {
   state.roles = ["chairman"];
+  vi.spyOn(features, "worksMenuVisible", "get").mockReturnValue(true);
   show(path);
   expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("menuitem", { name: "Работы" })).toHaveAttribute("aria-expanded", "true");
@@ -185,12 +229,4 @@ it("на телефоне в шапке гамбургер и короткий �
  } finally {
    restore();
  }
-});
-
-it("руководство доступно последним пунктом меню сотрудника", () => {
-  show("/guide");
-  const menu = screen.getByRole("menu");
-  expect(within(menu).getAllByRole("menuitem").at(-1)).toHaveAccessibleName("Руководство");
-  expect(within(menu).getByRole("menuitem", { name: "Руководство" })).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByRole("button", { name: "Руководство сотрудника" })).toBeNull();
 });

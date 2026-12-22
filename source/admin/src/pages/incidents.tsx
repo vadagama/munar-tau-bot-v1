@@ -523,13 +523,13 @@ function IncidentPanel() {
                       >
                         <Select
                           mode="multiple"
-                          options={premises.filter((p) =>
+                          options={sortBuildingOptions(premises.filter((p) =>
                             p.building_id ===
                               scopeValues?.[field.name]?.building_id
                           ).map((p) => ({
                             value: String(p.id),
                             label: `${p.kind}: ${p.number}`,
-                          }))}
+                          })))}
                         />
                       </Form.Item>
                       <Button

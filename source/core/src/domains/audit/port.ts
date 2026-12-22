@@ -70,6 +70,7 @@ export interface AuditVisibility {
 }
 
 export interface AuditListFilter {
+  staffActivity?: boolean;
   entityType?: string;
   entityId?: string;
   actorPersonId?: string;

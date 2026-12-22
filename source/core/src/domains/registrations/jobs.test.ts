@@ -54,7 +54,7 @@ it.each([
     reply_markup: { inline_keyboard: [[{ text: "Открыть анкету", callback_data: "/status" }]] },
   });
   const sender = vi.fn(() => Promise.resolve());
-  expect(await sendNotifications(h.deps, sender, undefined, undefined, undefined, false, bot)).toBe(1);
+  expect(await sendNotifications(h.deps, sender, undefined, undefined, undefined, false, undefined, undefined, bot)).toBe(1);
   expect(sender).toHaveBeenCalledWith("123", "Тест", "resident", { inline_keyboard: [[expected]] });
 });
 it("ошибка транспорта не сохраняет URL с токеном бота", async () => {

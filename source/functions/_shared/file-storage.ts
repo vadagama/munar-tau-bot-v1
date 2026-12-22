@@ -11,7 +11,7 @@ import {
   SupabaseFileStorage,
 } from "../../core/src/domains/requests/files.ts";
 
-class R2FileStorage implements FileStorage {
+class S3FileStorage implements FileStorage {
   constructor(
     private readonly endpoint: string,
     private readonly client: AwsClient,
@@ -121,10 +121,32 @@ export function createFileStorage(env: EnvSource): FileStorage | undefined {
   const key = optionalEnv(env, "SUPABASE_SERVICE_ROLE_KEY");
   const legacy = url && key ? new SupabaseFileStorage(url, key) : undefined;
   if (backend === "supabase") return legacy;
+  if (backend === "local-s3") {
+    const endpoint = new URL(requireEnv(env, "LOCAL_S3_ENDPOINT"));
+    if (
+      endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1" ||
+      endpoint.href !== endpoint.origin + "/"
+    ) {
+      throw new ConfigError(
+        "LOCAL_S3_ENDPOINT",
+        "Нужен локальный S3 на 127.0.0.1",
+      );
+    }
+    return new S3FileStorage(
+      endpoint.origin,
+      new AwsClient({
+        accessKeyId: requireEnv(env, "AWS_ACCESS_KEY_ID"),
+        secretAccessKey: requireEnv(env, "AWS_SECRET_ACCESS_KEY"),
+        service: "s3",
+        region: "us-east-1",
+        retries: 0,
+      }),
+    );
+  }
   if (backend !== "r2") {
     throw new ConfigError(
       "FILE_STORAGE_BACKEND",
-      "Допустимые хранилища: supabase, r2",
+      "Допустимые хранилища: supabase, r2, local-s3",
     );
   }
 
@@ -142,7 +164,7 @@ export function createFileStorage(env: EnvSource): FileStorage | undefined {
       "Для чтения старых файлов требуется Supabase Storage",
     );
   }
-  return new R2FileStorage(
+  return new S3FileStorage(
     `https://${accountId}.r2.cloudflarestorage.com`,
     new AwsClient({
       accessKeyId: requireEnv(env, "R2_ACCESS_KEY_ID"),

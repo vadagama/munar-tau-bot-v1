@@ -313,7 +313,8 @@ export function StaffPage() {
             saving={saving}
             finding={finding}
             candidates={candidates}
-            availableRoles={data.available_roles}
+            availableRoles={card?.available_roles ?? data.available_roles}
+            chairmanOccupied={data.chairman_occupied === true}
             onSave={save}
             onFind={findCandidates}
             onChoose={choosePerson}

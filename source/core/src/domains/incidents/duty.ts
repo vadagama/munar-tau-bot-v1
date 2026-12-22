@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import { t } from "../../templates/store.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import type { Actor } from "../../pdp/types.ts";
@@ -227,7 +228,7 @@ export async function signalEmergency(
         await notifySignal(exec, s!, responsible, `signal:${s!.id}:primary`);
       }
       const managers = await exec.query<{ person_id: string }>(
-        `select distinct a.person_id from staff_assignment a join person p on p.id=a.person_id where p.is_test=$1 and p.status='active' and a.status='active' and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and a.role in ('chairman','administrator','deputy')`,
+        `select distinct a.person_id from staff_assignment a join person p on p.id=a.person_id where p.is_test=$1 and p.status='active' and a.status='active' and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) and a.role in ('root_admin','chairman','administrator','deputy')`,
         [actor.person.isTest],
       );
       for (const m of managers) {
@@ -423,7 +424,7 @@ export async function incidentContext(deps: RegistryDeps, actor: Actor) {
   ];
   if (scope?.length === 0) throw new ApiError("FORBIDDEN");
   const persons = await deps.db.query<{ id: string; full_name: string }>(
-    `select distinct p.id,p.full_name from person p join staff_assignment a on a.person_id=p.id where p.is_test=$1 and p.status='active' and a.status='active' and a.role in ('chairman','administrator','deputy','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) order by p.full_name`,
+    `select distinct p.id,p.full_name from person p join staff_assignment a on a.person_id=p.id where p.is_test=$1 and p.status='active' and a.status='active' and a.role in ('root_admin','chairman','administrator','deputy','duty') and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now()) order by p.full_name`,
     [actor.person.isTest],
   );
   const buildings = await deps.db.query(
@@ -434,5 +435,9 @@ export async function incidentContext(deps: RegistryDeps, actor: Actor) {
     "select id,building_id,kind,number from premises where building_id in (select id from building_with_address) and is_test=$1 and ($2::uuid[] is null or building_id=any($2::uuid[])) order by building_id,number",
     [actor.person.isTest, scope],
   );
-  return { persons, buildings, premises };
+  return {
+    persons,
+    buildings: sortAddressRows(buildings, "code"),
+    premises: sortAddressRows(premises, "building_id", "number"),
+  };
 }

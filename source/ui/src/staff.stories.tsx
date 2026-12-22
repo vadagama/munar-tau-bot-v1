@@ -30,7 +30,7 @@ function StaffEditor() {
     <Drawer title="Добавить сотрудника" open={open} onClose={() => setOpen(false)} width="min(590px, 100vw)">
       <StaffRoleForm form={form} mode="create" card={selected ? candidate : null}
         candidates={candidate.full_name.toLowerCase().includes(query.toLowerCase()) ? [candidate] : []}
-        availableRoles={["executor", "duty"]} saving={false} finding={false}
+        availableRoles={["executor", "duty"]} chairmanOccupied={false} saving={false} finding={false}
         onFind={async value => setQuery(value)} onChoose={async id => setSelected(id === candidate.id)}
         onChange={() => {}} onSave={async () => { setSaved(true); setOpen(false); }} />
     </Drawer>

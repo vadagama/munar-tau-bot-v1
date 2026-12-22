@@ -49,6 +49,7 @@ Deno.test("Worker Mini App разделяет подписи ботов, при�
   let actor = makeTestActor("executor", []);
   const started_at = new Date().toISOString();
   let hash: unknown;
+  let touches = 0;
   const db: DbClient = {
     close: async () => {},
     transaction: (job) => job(db),
@@ -70,6 +71,7 @@ Deno.test("Worker Mini App разделяет подписи ботов, при�
         return Promise.resolve([]);
       }
       if (sql.includes("worker_telegram_session")) {
+        if (sql.startsWith("update worker_telegram_session set last_activity_at")) touches++;
         return Promise.resolve(hash && hash === params[0] ? [result as T] : []);
       }
       return Promise.resolve([]);
@@ -103,6 +105,10 @@ Deno.test("Worker Mini App разделяет подписи ботов, при�
   assertEquals((await open(workerToken, "b".repeat(64))).status, 401);
   assertEquals((await send("/v1/meta/me", auth)).status, 200);
   assertEquals((await send("/v1/requests", auth)).status, 404);
+  assertEquals((await send("/v1/meta/session", auth)).status, 200);
+  assertEquals(touches, 0);
+  assertEquals((await send("/v1/meta/session", { ...auth, method: "POST" })).status, 200);
+  assertEquals(touches, 1);
   assertEquals((await send("/v1/incidents", auth)).status, 404);
   actor = { ...actor, assignments: [] };
   assertEquals((await send("/v1/meta/me", auth)).status, 401);

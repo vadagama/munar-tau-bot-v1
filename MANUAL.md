@@ -1,5 +1,9 @@
 # Разработка приложений ОСИ
 
+Для разработки и приёмки новой фичи или исправления выполните `npm run stand` из `source/`. Команда обновляет локальную копию Frankfurt в OrbStack и запускает три кабинета. Адреса, права на чтение источника, запуск Telegram и путь релиза приведены в [руководстве стенда](docs/guides/local-stand.md).
+
+## Клиенты с облачным бэкендом
+
 Оба клиента собираются на компьютере разработчика. Auth, PostgreSQL, Storage и Edge Functions работают в облачном проекте Supabase Frankfurt. Для сборки используйте существующий source/admin/.env.local с VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. При необходимости задайте VITE_SUPABASE_FUNCTION_REGION. Веб и нативные сборки обоих продуктов используют эти публичные параметры.
 
 ## Веб
@@ -24,7 +28,7 @@ npm run dev --prefix source -w resident
 
 ## macOS и Android
 
-Нужны Node.js 22+, Python 3, Go 1.26+, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio.
+Нужны Node.js 22+, Python 3, Go не ниже 1.26.12, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio. Для воспроизведения сборок на Go 1.26.12 задайте `GOTOOLCHAIN=go1.26.12` перед командами сборки.
 
 ```sh
 python3 source/native/build.py resident macos
@@ -40,6 +44,42 @@ adb install -r source/native/bin/staff.apk
 
 Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
 
+Проверяйте версию компилятора в самом Go-бинарнике командой `go version -m <файл>`, затем запускайте `govulncheck -mode=binary <файл>`. В macOS бинарник находится в `Contents/MacOS/` пакета `.app`. Для Android извлеките `lib/arm64-v8a/libwails.so` из APK. Для iOS проверьте исполняемый файл в `.xcarchive/Products/Applications/<приложение>.app/`. Если формат или метаданные файла не поддерживаются сканером, отдельно зафиксируйте результат проверки исходников или промежуточной сборки для той же платформы.
+
+В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
+Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
+Список с адресами, историей и статистикой загружается из `GET /v1/tasks/mine/workspace`.
+Операции используют действующие API заданий, визитов, файлов и Telegram OIDC.
+Проверка APK на тестовой учётной записи и развёртывание API выполняются отдельно.
+
+## Тестовые сборки для iPhone и Android
+
+Для жителя используется `kz.munartau.resident`, для сотрудника — `kz.munartau.staff`. Оба клиента работают с облаком Frankfurt. Для тестирования используйте выделенные профили. Перед каждой следующей загрузкой увеличивайте номер сборки соответствующего приложения.
+
+### iPhone и TestFlight
+
+Войдите в Xcode → Settings → Accounts с доступом к команде Apple Developer. Команды с `--team` разрешают Xcode зарегистрировать идентификатор и создать профиль подписи. Без этого параметра получается только локальный архив с суффиксом `-unsigned`.
+
+```sh
+python3 source/native/build.py resident ios --build-number 1 --team 8URK32RQDL
+python3 source/native/build.py staff ios --build-number 1 --team 8URK32RQDL
+```
+
+В [App Store Connect](https://appstoreconnect.apple.com/apps) создайте отдельную карточку для каждого Bundle ID. Откройте подписанный архив `source/native/bin/<приложение>-<номер>.xcarchive` в Xcode Organizer. Выберите Distribute App → App Store Connect и загрузите сборку. После обработки проверьте сведения об экспортном контроле и добавьте сборку в группу [внутреннего тестирования TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/). Для жителей без роли App Store Connect используйте внешнее тестирование с Beta App Review. Не выдавайте им служебный доступ.
+
+### Android и Google Play
+
+```sh
+python3 source/native/build.py resident play --build-number 1
+python3 source/native/build.py staff play --build-number 1
+```
+
+Сборка читает ключ загрузки из `~/Library/Application Support/MunarTau/upload/<идентификатор>.p12` и пароль из связки ключей macOS (служба `<идентификатор>.play-upload`, учётная запись `upload`). Храните защищённую резервную копию ключей и паролей отдельно. На другой машине можно задать все четыре переменные `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` через хранилище секретов.
+
+В [Google Play Console](https://play.google.com/console/) создайте две карточки. Для каждой откройте «Внутреннее тестирование», выберите список тестировщиков, создайте выпуск и загрузите соответствующий `source/native/bin/<приложение>-<номер>.aab`. При первой загрузке настройте Play App Signing. После выпуска во внутреннем канале проверьте ссылку подключения с разрешённого аккаунта. [Инструкция Google](https://support.google.com/googleplay/android-developer/answer/9845334?hl=ru)
+
+На обеих платформах проверьте одновременную установку, вход через Telegram, возврат в нужное приложение и разделение сеансов. При проблеме остановите раздачу в соответствующей группе и загрузите исправление с новым номером.
+
 ## Telegram
 
 Обе кнопки входа используют действующий облачный провайдер custom:telegram и PKCE. Подтверждение личности и полномочия профиля описаны в ADR-001 и ADR-004. Боты жителя и сотрудника используют отдельные токены для webhook и уведомлений. Токены ботов и OIDC Client Secret хранятся на сервере.
@@ -54,11 +94,27 @@ Callback, зарегистрированный у провайдера, — http
 npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
 ```
 
-В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS.
+В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
 
-[Настройка облачного Telegram OIDC](docs/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+[Настройка облачного Telegram OIDC](docs/guides/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
+
+### Кабинет жителя в Mini App
+
+Функция `resident-telegram` использует миграцию `resident_telegram_session` и секреты Supabase `TELEGRAM_BOT_TOKEN`, `RESIDENT_TELEGRAM_SESSION_SECRET` и `RESIDENT_TELEGRAM_ORIGIN`. Для ключа сеанса используйте отдельные 32 случайных байта в hex-представлении. Origin задаётся точным HTTPS-адресом кабинета жителя. [Контракт сеанса и ограничения](docs/decisions/026-resident-mini-app-session.md).
+
+На демонстрационной среде сначала примените миграцию и опубликуйте `resident-telegram` с настройками из `source/supabase/config.toml`. Соберите workspace `resident` с публичными параметрами нужного Supabase и опубликуйте его на Pages. Добавьте origin кабинета жителя в `CABINET_ORIGIN` для обычного OIDC API и в разрешённые адреса возврата Supabase Auth. В BotFather настройте Main Mini App бота жителя на этот HTTPS-адрес, затем назначьте ссылку в кнопке меню.
+
+Проверьте запуск из меню, переход с подписанной целью, недоступность пересланной карточки второму профилю, выход и повторное открытие. Только после этого на той же среде задайте `RESIDENT_TELEGRAM_LINKS_ENABLED=true` и имя бота в `TELEGRAM_BOT_USERNAME` без `@`. Новые поддерживаемые уведомления будут открывать карточки внутри Telegram. Уточнения и результаты обращений поддерживают действие из карточки. Кнопка **Открыть приложение** в уведомлении **Решение по анкете** открывает профиль текущего пользователя. Уточнение анкеты, раздел доступов и события визита используют чатовые переходы. Для возврата новых уведомлений к чатовым кнопкам выключите флаг. [Настройка запуска Mini App в Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app)
 
 ## Проверки
+
+В CI сборки кабинетов проверяются в задаче Node и передаются как артефакт
+`pages-static`. При отправке в `main` сборка получает публичные переменные
+`VITE_*` из GitHub Actions Variables. При проверке PR параметры целевой
+среды не передаются. Supabase и Cloudflare Pages публикуются отдельными
+задачами. Секреты каждого провайдера доступны только шагам публикации
+этого провайдера. Cloudflare повторно проверяет полученный артефакт и
+загружает статику без повторной сборки.
 
 - Установка: `npm ci --prefix source`
 - Линт: `npm run lint` (из `source/`)
@@ -67,10 +123,12 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Сборка: `npm run build` (из `source/`)
 - Storybook: `npm run storybook` и `npm run build-storybook` (из `source/`)
 - Сборка кабинета: `npm run build -w admin`
-- Функции Deno: `deno task check`, `deno task lint`, `deno task test` (из `source/`)
+- Функции Deno из `source/`: `export DENO_NO_PACKAGE_JSON=1`, `deno install --frozen --lockfile-only`, затем `deno task check`, `deno task lint`, `deno task test`
+- Аудит зависимостей из `source/`: `npm audit`, `DENO_NO_PACKAGE_JSON=1 deno audit --frozen-lockfile`. В `deno.lock` фиксируется дерево Edge Functions. При обновлении ExcelJS сверяйте `archiver`, `unzipper`, `uuid` и `glob` в обоих lock-файлах и проверяйте чтение и запись XLSX.
 - Секреты в сборке: `sh tools/scripts/check-build-secrets.sh admin/dist`
+- Тест сканера запускается из `source/` командой `sh tools/scripts/check-build-secrets.test.sh`. При совпадении сканер завершается с кодом 1, при ошибке чтения с кодом 2. В журнал попадает только общий статус без совпавших строк и имён файлов.
 - Интеграционные тесты: `RUN_INTEGRATION_TESTS=1 npm run test:integration` — только по явному запросу, нужен `TEST_DATABASE_URL`
-- Playwright: не установлен (см. `docs/agent-policy.md`); браузерные сценарии — jsdom
+- Playwright: не установлен (см. `docs/guides/agent-policy.md`); браузерные сценарии — jsdom
 
 ## Чек-лист готовности
 
@@ -103,6 +161,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 - Дизайн-система — ADR-023 (токены: `#244c43`, `#2e5f54`, `#f6f7f8`, `#24292f`); `docs/ui/DESIGN.md` пока не создан.
 - Эксперименты — `prototypes/dashboard-library` (`PROTOTYPE-0001`, status `testing`); единый стек — React + TypeScript + Vite.
 - Impeccable — глобальный навык; результаты ревью — `.impeccable/`.
+- Мобильный кабинет жителя на вымышленных данных — [прототип и запуск](prototypes/resident-prototype/README.md). Вариант для исполнителя описан в [прототипе исполнителя](prototypes/worker-prototype/README.md).
 
 ## ADE, модели и харнесы
 
@@ -112,7 +171,7 @@ npx wrangler@4 pages deploy source/native/android-return --project-name osi-admi
 
 ## Проектные исключения
 
-Отклонения от платформы (стек, документы, проверки, модели) — `docs/agent-policy.md`.
+Отклонения от платформы (стек, документы, проверки, модели) — `docs/guides/agent-policy.md`.
 
 ## Результаты проверки (2026-12-05)
 

@@ -1,9 +1,10 @@
 // Эндпоинты assistant (ADR-021, план S0.3): настройки (GET/PUT), свой доступ
-// (settings/me), расход (usage), выдача runtime-token. Токен провайдера в
-// ответах не возвращается — только маска; расшифрованное значение отдаёт
-// POST /v1/assistant/runtime-token держателю валидного JWT с assistant.use.
+// (settings/me), расход (usage), выдача runtime-token только Worker (ADR-029).
 
+import { timingSafeEqual } from "node:crypto";
 import type { Route } from "./handlers.ts";
+import { ApiError } from "../../core/src/errors/api.ts";
+import { ASSISTANT_RUNTIME_HEADER, isRuntimeSecret } from "../../core/src/domains/assistant/runtime-auth.ts";
 import {
   assistantSettingsView,
   assistantUsage,
@@ -82,7 +83,20 @@ export const ASSISTANT_ROUTES: Route[] = [
     path: "/v1/assistant/runtime-token",
     action: "assistant.use",
     evaluateAs: "effective",
-    handler: async (c) => ({ body: await issueRuntimeToken(c.deps, c.actor) }),
+    handler: async (c) => {
+      // JWT и PDP уже проверены. До расшифровки дополнительно проверяем Worker.
+      const expected = c.deps.assistantRuntimeSecret;
+      const supplied = c.request.headers.get(ASSISTANT_RUNTIME_HEADER);
+      const encoder = new TextEncoder();
+      if (
+        !isRuntimeSecret(expected, c.deps.assistantSecret) ||
+        !isRuntimeSecret(supplied) ||
+        !timingSafeEqual(encoder.encode(expected), encoder.encode(supplied))
+      ) {
+        throw new ApiError("FORBIDDEN");
+      }
+      return { body: await issueRuntimeToken(c.deps, c.actor) };
+    },
   },
   {
     method: "POST",

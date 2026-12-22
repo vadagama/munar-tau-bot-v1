@@ -1,4 +1,5 @@
 import { processReportExports } from "../../core/src/domains/reports/jobs.ts";
+import { expireDemoTechAdmins } from "../../core/src/domains/admin/demo-tech-admin.ts";
 import { sweepGateReactions } from "../../core/src/domains/access-applications/gate-reaction.ts";
 import { sweepApplicationReminders } from "../../core/src/domains/access-applications/application-reminders.ts";
 import { captureReportKpi } from "../../core/src/domains/reports/history.ts";
@@ -6,7 +7,6 @@ import { reconcileInitiativeSupport } from "../../core/src/domains/initiatives/r
 import { reconcileOpenPolls } from "../../core/src/domains/polls/reconcile.ts";
 import { closeDuePolls } from "../../core/src/domains/polls/jobs.ts";
 import { publishScheduled } from "../../core/src/domains/publications/jobs.ts";
-import { sweepDocumentObligations } from "../../core/src/domains/documents/jobs.ts";
 import { reopenFinancialObligations, sweepFinancialObligations } from "../../core/src/domains/publications/financial-jobs.ts";
 import { sweepEmergencies } from "../../core/src/domains/incidents/jobs.ts";
 import { fanoutBroadcasts } from "../../core/src/domains/incidents/broadcast.ts";
@@ -25,7 +25,7 @@ import { createFileStorage } from "../_shared/file-storage.ts";
 import { processImportBatches } from "../../core/src/domains/registry/import.ts";
 import { createDbClient } from "../../core/src/db/client.ts";
 import { SqlAuditRepo } from "../../core/src/domains/audit/repo.ts";
-import { requireEnv } from "../../core/src/config/env.ts";
+import { isFrankfurtDemo, requireEnv } from "../../core/src/config/env.ts";
 import {
   sendNotifications,
   sweepRegistrations,
@@ -225,6 +225,11 @@ export async function handle(
         ));
     const residentMiniAppBot = env("RESIDENT_TELEGRAM_LINKS_ENABLED") === "true"
       ? env("TELEGRAM_BOT_USERNAME") : undefined;
+    const launchUrl = env("RESIDENT_TELEGRAM_LAUNCH_URL");
+    const residentMiniAppUrl = launchUrl && (
+      /^https:\/\/t\.me\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/i.test(launchUrl) ||
+      launchUrl === "https://osi-resident.pages.dev"
+    ) ? launchUrl : undefined;
     const workerMiniAppOrigin = env("WORKER_TELEGRAM_ORIGIN");
     try {
       if (url.searchParams.get("lane") === "access-applications") {
@@ -236,7 +241,7 @@ export async function handle(
           const deadline = Date.now() + 10000;
           const processed = await sweepGateReactions(actual, deadline - 5000) +
             await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppBot, workerMiniAppOrigin);
+          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppUrl, workerMiniAppOrigin, residentMiniAppBot);
           return { status: "ok", processed, sent };
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
@@ -253,6 +258,7 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
+        const expiredDemoRoles = isFrankfurtDemo(env) ? await expireDemoTechAdmins(actual) : 0;
         const storage = deps ? undefined : createFileStorage(env);
         const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
         const files =
@@ -270,14 +276,13 @@ export async function handle(
               backgroundDeadline,
             )
             : 0;
-        const processed = gateReactions + files +
+        const processed = expiredDemoRoles + gateReactions + files +
           (await sweepEmergencies(actual,new Date(),backgroundDeadline)) +
           (await closeDuePolls(actual,backgroundDeadline)) +
           (await reconcileOpenPolls(actual,backgroundDeadline)) +
           (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
           (await captureReportKpi(actual.db,backgroundDeadline)) +
           (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
-          (await sweepDocumentObligations(actual,backgroundDeadline)) +
           (await reopenFinancialObligations(actual,backgroundDeadline)) +
           (await sweepFinancialObligations(actual,backgroundDeadline)) +
           (await publishScheduled(actual,backgroundDeadline)) +
@@ -314,8 +319,9 @@ export async function handle(
             send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
           } : undefined,
           false,
-          residentMiniAppBot,
+          residentMiniAppUrl,
           workerMiniAppOrigin,
+          residentMiniAppBot,
         );
         return new Response(JSON.stringify({ status: "ok", processed, sent }), {
           status: 200,

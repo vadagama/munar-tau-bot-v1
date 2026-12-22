@@ -23,3 +23,10 @@ it("до включения флага, для старых форм и опро
   expect(residentMiniAppMarkup("name?x=evil", card, { request: id })).toBe(card);
   expect(residentMiniAppMarkup(name, pollChoice, { poll: id })).toBe(pollChoice);
 });
+
+it("обращение с ожидаемым действием открывает экран ответа", () => {
+  const markup = keyboard("/request З-26-1");
+  expect(residentMiniAppMarkup(name, markup, { request: id, requestAction: true })).toEqual({
+    inline_keyboard: [[{ text: "Открыть", url: `https://t.me/${name}?startapp=request-action_${id}` }]],
+  });
+});

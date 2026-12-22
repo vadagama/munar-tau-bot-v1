@@ -35,3 +35,8 @@ export function optionalEnv(source: EnvSource, name: string): string | undefined
 export function envFromRecord(record: Record<string, string | undefined>): EnvSource {
   return (name: string) => record[name];
 }
+/** Системные операции для демонстрационного проекта Supabase во Frankfurt. */
+export function isFrankfurtDemo(env: EnvSource): boolean {
+  return optionalEnv(env, "SUPABASE_URL")?.replace(/\/$/, "") ===
+    "https://ohpjqsudibkcymjjuedy.supabase.co";
+}

@@ -1,3 +1,4 @@
+import { sortAddressRows } from "../../locales/registry.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { can } from "../../pdp/evaluate.ts";
@@ -33,11 +34,10 @@ export async function listAvailableBarriers(exec: DbExecutor, actor: Actor, vari
   if (actor.person.status !== "active") throw new ApiError("FORBIDDEN");
   return exec.query<Pick<Barrier, "id" | "name" | "location">>(
     `select b.id,b.name,b.location from access_barrier b where b.active and
-       (case when cardinality($2::uuid[])>0 then b.id=any($2::uuid[]) else b.kind='barrier' end) and ($3 or exists (
-       select 1 from access_application_assignment a where a.kind='gate_opening' and a.is_test=$1
-     )) order by b.name,b.id`,
-    [actor.person.isTest, variant?.barrier_ids ?? [], !!variant],
-  );
+       (case when cardinality($1::uuid[])>0 then b.id=any($1::uuid[]) else b.kind='barrier' end)
+       order by b.name,b.id`,
+    [variant?.barrier_ids ?? []],
+  ).then(rows => sortAddressRows(rows, "name"));
 }
 
 export async function listGateSettings(deps: RegistryDeps, actor: Actor) {
@@ -46,7 +46,13 @@ export async function listGateSettings(deps: RegistryDeps, actor: Actor) {
     deps.db.query<Barrier>(`select ${barrierColumns} from access_barrier order by name,id`),
     deps.db.query<{ id: string; name: string }>("select id,coalesce(nullif(trim(name),''),code) as name from building_with_address order by name,id"),
   ]);
-  return { barriers, buildings, supports_coordinates: true, supports_description: true, supports_editing: true };
+  return {
+    barriers: sortAddressRows(barriers, "name"),
+    buildings: sortAddressRows(buildings, "name"),
+    supports_coordinates: true,
+    supports_description: true,
+    supports_editing: true,
+  };
 }
 
 export async function listGateStaff(exec: DbExecutor) {
@@ -54,7 +60,7 @@ export async function listGateStaff(exec: DbExecutor) {
     `select n.id,n.full_name,n.is_test from person n where n.status='active'
       and exists(select 1 from profile p where p.person_id=n.id and p.archived_at is null and p.is_test=n.is_test)
       and exists(select 1 from staff_assignment a where a.person_id=n.id and a.status='active'
-        and a.role in ('chairman','administrator','deputy','duty','executor')
+        and a.role in ('root_admin','chairman','administrator','deputy','duty','executor')
         and (a.valid_from is null or a.valid_from <= now())
         and (a.valid_until is null or a.valid_until > now()))
       order by n.full_name,n.id`,

@@ -1,4 +1,3 @@
-import { staffGuidePreview } from "./staff-guide-preview";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
@@ -12,8 +11,8 @@ import { defineConfig, loadEnv } from "vite";
 // на прод: браузер ходит на свой origin, и CORS не возникает (функция api
 // знает только origin кабинета из секрета CABINET_ORIGIN). strictPort не даёт
 // Vite уйти на соседний порт и разорвать пару с VITE_SUPABASE_URL.
-export default defineConfig(({ mode }) => {
-  const configured = loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
+export default defineConfig(({ mode, command, isPreview }) => {
+  const configured = mode === "stand" ? undefined : loadEnv(mode, process.cwd(), "ADMIN_").ADMIN_UPSTREAM_URL
     ?? process.env.ADMIN_UPSTREAM_URL;
   const upstream = configured?.trim().replace(/\/$/, "");
   const proxy = upstream
@@ -23,14 +22,12 @@ export default defineConfig(({ mode }) => {
       }
     : undefined;
   return {
-    plugins: [react(), tailwind(), staffGuidePreview(
-      upstream || loadEnv(mode, process.cwd(), "VITE_").VITE_SUPABASE_URL,
-      new URL("../functions/api/staff-guide/", import.meta.url),
-    )],
-    server: {
-      ...(proxy ? { strictPort: true, proxy } : {}),
-      fs: { deny: [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**", "**/staff-guide/**"] },
+    // Кабинет и адаптер Refine должны читать один контекст Router.
+    resolve: { dedupe: ["react-router"] },
+    plugins: [react(), tailwind()],
+    define: {
+      "import.meta.env.VITE_LOCAL_API_PROXY": JSON.stringify(command === "serve" && !isPreview && upstream ? "true" : "false"),
     },
-    preview: { proxy },
+    ...(proxy !== undefined ? { server: { strictPort: true, proxy }, preview: { proxy } } : {}),
   };
 });

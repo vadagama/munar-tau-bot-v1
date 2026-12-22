@@ -165,3 +165,11 @@ export function residentDeepLink(
 ): string {
   return `https://t.me/${residentUsername(botUsername)}?start=${payload}`;
 }
+
+export function residentInviteToken(payload: string | null): string | undefined {
+  return /^invite_([a-f0-9]{32})$/.exec(payload ?? "")?.[1];
+}
+
+export function residentMiniAppInviteLink(token: string, botUsername: string | undefined): string {
+  return `https://t.me/${residentUsername(botUsername)}?startapp=invite_${token}`;
+}

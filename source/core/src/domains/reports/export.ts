@@ -79,7 +79,7 @@ export async function exportResourcesAllowed(exec:DbExecutor,actor:Actor,job:Rep
  const ids=job.object_ids??[];if(!ids.length)return;
  if (job.kind === "applications") {
   const rows = await exec.query<Row>(
-   "select id,state,is_test,building_id,assigned_person_id from access_application where id=any($1::uuid[])", [ids]);
+   "select id,state,kind,is_test,building_id,assigned_person_id from access_application where id=any($1::uuid[])", [ids]);
   if (rows.length !== new Set(ids).size || rows.some(row => !applicationReportAccess(actor, row))) throw new ApiError("FORBIDDEN");
   return;
  }

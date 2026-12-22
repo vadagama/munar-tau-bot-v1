@@ -23,6 +23,8 @@ export interface JwtClaims {
   sessionId: string | null;
   /** Срок токена (секунды с эпохи) — дублирует проверку платформы. */
   exp: number | null;
+  /** Supabase Auth подтверждает второй фактор в подписанном claim aal. */
+  mfa?: true;
 }
 
 /** Подготовленный публичный ключ проверки подписи (из JWKS). */
@@ -154,5 +156,7 @@ export async function verifyJwt(
   const sessionId = typeof payload.session_id === "string" && payload.session_id !== ""
     ? payload.session_id
     : null;
-  return { sub, sessionId, exp };
+  return payload.aal === "aal2"
+    ? { sub, sessionId, exp, mfa: true }
+    : { sub, sessionId, exp };
 }

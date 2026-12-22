@@ -10,8 +10,8 @@ export type ActionKey =
   | "report.requests" | "report.tasks" | "report.incidents" | "report.payments" | "report.applications" | "report.export" | "report.configure"
   | "initiative.attach" | "initiative.use" | "initiative.create" | "initiative.read" | "initiative.manage" | "initiative.support" | "initiative.comment" | "initiative.moderate"
   | "poll.use" | "poll.read" | "poll.manage" | "poll.answer" | "poll.results"
-  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage" | "document.obligations"
-  | "staff.read" | "staff.edit"
+  | "document.use" | "document.read" | "document.prepare" | "document.review" | "document.manage"
+  | "staff.read" | "staff.edit" | "staff.system_roles" | "staff.demo_tech_admin.grant"
   | "assistant.use" | "assistant.settings.read" | "assistant.settings.edit" | "assistant.usage.read"
   | "settings.cabinet_appearance.read" | "settings.cabinet_appearance.edit"
   | "settings.templates.read" | "settings.templates.edit"
@@ -19,7 +19,6 @@ export type ActionKey =
   | "publication.read" | "publication.manage" | "publication.approve"
   | "notification.preferences"
   | "notification.failures"
-  | "staff_guide.read"
   | "task.use"
   | "task.read"
   | "task.manage"
@@ -43,6 +42,7 @@ export type ActionKey =
   | "registration.review"
   | "registration.manage"
   | "privacy.request"
+  | "staff_guide.read"
   | "meta.me"
   | "meta.dictionary"
   | "audit.read"
@@ -51,13 +51,7 @@ export type ActionKey =
   | "admin.assignment.create"
   | "admin.assignment.update"
   | "admin.session.list"
-  | "admin.session.revoke"
-  | "emulation.person.list"
-  | "emulation.person.create"
-  | "emulation.person.role.revoke"
-  | "emulation.session.start"
-  | "emulation.session.end"
-  | "emulation.simulate";
+  | "admin.session.revoke";
 
 export interface ActionSpec {
   /** AUTH-03: кабинет-only; после пилота — дополнительно TOTP (AQ-02). */
@@ -95,13 +89,14 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "poll.answer": { privileged: false },
   "poll.results": { privileged: false },
   "document.use": { privileged: false },
-  "document.obligations": { privileged: false },
   "document.read": { privileged: false },
   "document.prepare": { privileged: false },
   "document.review": { privileged: false },
   "document.manage": { privileged: false },
-  "staff.read": { privileged:false, roles:["chairman","administrator","deputy"] },
-  "staff.edit": { privileged:true, roles:["chairman","administrator","deputy"] },
+  "staff.read": { privileged:false, roles:["chairman","administrator","deputy","tech_admin"] },
+  "staff.edit": { privileged:true, roles:["chairman","administrator","deputy","tech_admin"] },
+  "staff.system_roles": { privileged: true },
+  "staff.demo_tech_admin.grant": { privileged: true, roles: ["tech_admin"] },
   // AI-ассистент (ADR-021): privileged — в эмуляции недоступен целиком (условие 3
   // ADR). Пилот — роли chairman/administrator, у каждого выключен по умолчанию
   // (kill switch в assistant_user_config — проверяет сервис при выдаче токена).
@@ -124,7 +119,6 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "publication.approve": { privileged: false },
   "notification.preferences": { privileged: false },
   "notification.failures": { privileged: false, roles: ["chairman", "administrator", "deputy"] },
-  "staff_guide.read": { privileged: false, roles: STAFF_ROLES },
   "task.use": { privileged: false, roles: STAFF_ROLES },
   "task.read": { privileged: false },
   "task.manage": { privileged: false },
@@ -149,6 +143,7 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "registration.manage": { privileged: true, roles: ["chairman", "administrator", "deputy", "tech_admin"] },
   // PRV-02: запрос удаления профиля/отзыва согласия подаёт сам житель.
   "privacy.request": { privileged: false },
+  "staff_guide.read": { privileged: false, roles: STAFF_ROLES },
   "meta.me": { privileged: false },
   "meta.dictionary": { privileged: false },
 
@@ -167,15 +162,6 @@ export const ACTIONS: Readonly<Record<ActionKey, ActionSpec>> = {
   "admin.session.list": { privileged: false, roles: ["chairman", "tech_admin"] },
   "admin.session.revoke": { privileged: false, roles: ["chairman", "tech_admin"], allowOwn: true },
 
-  // Эмуляция — только техадмин, только тестовые персоны (HLD 10.8).
-  "emulation.person.list": { privileged: false, roles: ["tech_admin"] },
-  "emulation.person.create": { privileged: false, roles: ["tech_admin"] },
-  // Снятие роли с тестовой персоны — управление пилотом эмуляции реальным
-  // техадмином (не эмулированной персоной); выдача ролей остаётся у председателя.
-  "emulation.person.role.revoke": { privileged: false, roles: ["tech_admin"] },
-  "emulation.session.start": { privileged: false, roles: ["tech_admin"] },
-  "emulation.session.end": { privileged: false, roles: ["tech_admin"] },
-  "emulation.simulate": { privileged: false, roles: ["tech_admin"] },
 };
 
 export function isActionKey(value: string): value is ActionKey {

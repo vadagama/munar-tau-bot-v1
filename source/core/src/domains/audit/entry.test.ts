@@ -41,7 +41,7 @@ describe("buildAuditInput", () => {
     expect(input.entityId).toBe("a-1");
     expect(input.reason).toBe("Новый сотрудник");
     expect(input.scopeBuildings).toEqual([B1]);
-    expect(input.meta).toEqual({});
+    expect(input.meta).toEqual({ staff_at_event: true });
   });
 
   it("без указанных домов — область назначений актора (тег AUD-02)", () => {

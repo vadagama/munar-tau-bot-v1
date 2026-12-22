@@ -8,7 +8,7 @@ import { documentResources, documentVersionReadable } from "./access.ts";
 /** Каталог выбора возвращает только проверенные и доступные конкретные версии. */
 export async function listDocumentVersionOptions(deps: RegistryDeps, actor: Actor, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) invalid("Некорректная страница версий");
-  const documents = await deps.db.query<DocumentRow>("select * from document where is_test=$1 order by created_at desc,id", [actor.person.isTest]);
+  const documents = await deps.db.query<DocumentRow>("select * from document where is_test=$1 and deleted_at is null order by created_at desc,id", [actor.person.isTest]);
   const resources = await documentResources(deps.db, actor, documents);
   const allowed = documents.flatMap((document, i) => can(actor, "document.read", resources[i]).allow ? [{ document, resource: resources[i]! }] : []);
   const versions = allowed.length ? await deps.db.query<DocumentVersionRow>(`select v.* from document_version v join attachment a on a.id=v.attachment_id

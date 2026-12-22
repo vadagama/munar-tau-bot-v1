@@ -6,9 +6,9 @@ describe("подсказки процесса", () => {
   expect(requestGuidance({state:"reviewing",kind:"request"},true,false).primary).toBe("start_work");
   expect(requestGuidance({state:"reviewing",kind:"question"},true,false).primary).toBe("start_work");
  });
- it("при невыполненном обязательном задании не предлагает итоговый ответ", () => {
+ it("при открытом задании выделяет итоговый ответ и показывает число заданий", () => {
   const g=requestGuidance({state:"in_work",tasks:[{state:"in_progress",is_required:true}]},true,false);
-  expect(g.primary).toBeUndefined(); expect(g.description).toContain("1");
+  expect(g.primary).toBe("submit_result"); expect(g.description).toContain("1");
  });
  it("житель подтверждает результат, управляющий ожидает жителя", () => {
   expect(requestGuidance({state:"awaiting_confirmation"},false,true).primary).toBe("confirm_result");

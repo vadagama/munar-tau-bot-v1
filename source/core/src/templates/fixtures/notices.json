@@ -151,18 +151,18 @@
   },
   {
     "key": "notices.publications_service_broadcast_publication_1",
-    "ru": "{row_title}\n{row_body}",
-    "kk": "{row_title}\n{row_body}"
+    "ru": "{row_title}\n{row_body}\n\nДата публикации: {published_at}",
+    "kk": "{row_title}\n{row_body}\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_pending",
-    "ru": "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.",
-    "kk": "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады."
+    "ru": "<b>{row_title}</b>\nДома: {buildings}\nПлановый интервал: {interval}\n{row_body}\nВосстановление пока не подтверждено.\n\nДата публикации: {published_at}",
+    "kk": "<b>{row_title}</b>\nҮйлер: {buildings}\nЖоспарланған уақыт: {interval}\n{row_body}\nҚалпына келтіру әлі расталмады.\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.publications_service_broadcast_publication_1_restored",
-    "ru": "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}",
-    "kk": "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}"
+    "ru": "<b>Восстановление подтверждено</b>\nДома: {buildings}\n{row_title}\nФактическое время: {restored_at}\n{row_body}\n\nДата публикации: {published_at}",
+    "kk": "<b>Қалпына келтіру расталды</b>\nҮйлер: {buildings}\n{row_title}\nНақты уақыт: {restored_at}\n{row_body}\n\nЖарияланған күні: {published_at}"
   },
   {
     "key": "notices.locales_notifications_author_reminder_1",

@@ -4,7 +4,7 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { Row } from "../registry/validation.ts";
 import { initiativeUuid } from "../initiatives/input.ts";
-import { isGateStaffRole } from "../access-applications/gate-access.ts";
+import { listStaffApplicationBuildings } from "../access-applications/gate-queries.ts";
 export type ReportKind="requests"|"tasks"|"incidents"|"payments"|"applications";
 export interface ReportScope {building_ids:string[];selected_building_ids:string[]|null;include_addressless:boolean;own_only:boolean;assignee_id:string|null;is_test:boolean;buildings:{id:string;label:string}[]}
 export function reportManager(actor:Actor){return actor.assignments.some(a=>["chairman","administrator","deputy"].includes(a.role));}
@@ -14,14 +14,16 @@ export async function reportScope(exec:DbExecutor,actor:Actor,kind:ReportKind,in
  const selected=input.building_ids===undefined?null:input.building_ids;
  if(selected!==null&&(!Array.isArray(selected)||!selected.length||selected.length>100))throw new ApiError("VALIDATION_FAILED","Выберите от 1 до 100 домов");
  const ids=selected===null?null:[...new Set((selected as unknown[]).map(id=>initiativeUuid(id,"дом")))];
- const buildings=await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building_with_address order by code");
+ const buildings=kind==="applications"
+  ? (await listStaffApplicationBuildings(exec,actor)).map(b=>({id:b.id,label:b.name??`Дом ${b.code}`}))
+  : await exec.query<{id:string;label:string}>("select id,coalesce(name,'Дом '||code) as label from building_with_address order by code");
  const chairman=actor.assignments.some(a=>a.role==="chairman"),roles=kind==="payments"?["administrator","deputy","finance"]:kind==="incidents"?["administrator","deputy","duty"]:["administrator","deputy"];
- const allowed=buildings.map(b=>b.id).filter(id=>chairman||actor.assignments.some(a=>
-  (kind==="applications"?isGateStaffRole(a.role):roles.includes(a.role))&&(a.scopeBuildingIds??[]).includes(id)));
+ const allowed=buildings.map(b=>b.id).filter(id=>kind==="applications"||chairman||actor.assignments.some(a=>
+  roles.includes(a.role)&&(a.scopeBuildingIds??[]).includes(id)));
  if(ids&&(!ids.every(id=>buildings.some(b=>b.id===id))||(kind!=="tasks"&&!ids.every(id=>allowed.includes(id)))))throw new ApiError("FORBIDDEN");
  const assignee=input.assignee_id===undefined?null:initiativeUuid(input.assignee_id,"исполнитель");
  if(assignee&&assignee!==actor.person.id&&!reportManager(actor))throw new ApiError("FORBIDDEN");
- return {building_ids:allowed,selected_building_ids:ids,include_addressless:ids===null&&(kind==="applications"?chairman:reportManager(actor)),own_only:(kind==="tasks"||kind==="applications")&&!reportManager(actor),assignee_id:assignee,is_test:actor.person.isTest,buildings:buildings.filter(b=>allowed.includes(b.id))};
+ return {building_ids:allowed,selected_building_ids:ids,include_addressless:ids===null&&(kind==="applications"||reportManager(actor)),own_only:(kind==="tasks"||kind==="applications")&&!reportManager(actor),assignee_id:assignee,is_test:actor.person.isTest,buildings:buildings.filter(b=>allowed.includes(b.id))};
 }
 export async function queryRequestReport(exec:DbExecutor,actor:Actor,scope:ReportScope,from:string,asOf:string){
  const chairman=actor.assignments.some(a=>a.role==="chairman");

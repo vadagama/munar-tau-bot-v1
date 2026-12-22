@@ -1,21 +1,17 @@
-// Shared by the authenticated Edge route and the local cabinet preview.
-// Only these authored files are read. The directory is outside the public web root.
-import { readFile } from "node:fs/promises";
+import { Buffer } from "node:buffer";
+import { ApiError } from "../../core/src/errors/api.ts";
+import { articles } from "./staff-guide/articles.ts";
+import markers from "./staff-guide/markers.json" with { type: "json" };
 
-export async function staffGuideResource(directory: URL, photo: string | null) {
-  if (photo !== null) {
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(photo) || photo.length > 80) return null;
-    try {
-      const bytes = await readFile(new URL("assets/" + photo + ".webp", directory));
-      return { image: "data:image/webp;base64," + bytes.toString("base64") };
-    } catch (error) {
-      if ((error as { code?: string }).code === "ENOENT") return null;
-      throw error;
-    }
+export async function staffGuideResource(photo: string | null, readPhoto?: (name: string) => Promise<Response>) {
+  if (photo === null) return { articles, markers };
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(photo) || !Object.hasOwn(markers, photo)) return null;
+  if (!readPhoto) throw new ApiError("INTERNAL", "Хранилище снимков недоступно");
+  const response = await readPhoto(photo);
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new ApiError("INTERNAL", "Не удалось загрузить снимок");
   }
-  const [articles, markers] = await Promise.all([
-    readFile(new URL("articles.html", directory), "utf8"),
-    readFile(new URL("markers.json", directory), "utf8"),
-  ]);
-  return { articles, markers: JSON.parse(markers) };
+  return { image: "data:image/webp;base64," + Buffer.from(await response.arrayBuffer()).toString("base64") };
 }

@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import {
-  Bell, BellOff, BookOpen, Blocks, Building2, CalendarClock, ChartNoAxesCombined, ClipboardCheck,
+  BookOpen, Bell, BellOff, Blocks, Building2, CalendarClock, ChartNoAxesCombined, ClipboardCheck,
   ClipboardList, ContactRound, DoorOpen, FileStack, Files, Fingerprint, House,
   Import, Link2, ListChecks, MailPlus, Map, Megaphone, MessagesSquare, Palette,
   PanelsTopLeft, Settings, ShieldAlert, Sparkles, UserRoundCog, UsersRound, Vote,
@@ -49,7 +49,6 @@ export const cabinetSections = {
   "/settings/assistant": { label: "AI-ассистент", icon: Sparkles },
   "/time-rules": { label: "Регламенты", icon: CalendarClock },
   "/templates": { label: "Шаблоны сообщений", icon: FileStack },
-  "/emulation": { label: "Эмуляция ролей (пилот)", icon: UserRoundCog },
 } satisfies Record<string, { label: string; icon: LucideIcon }>;
 
 export function cabinetSection(path: string) {

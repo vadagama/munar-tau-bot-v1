@@ -11,7 +11,7 @@ platform:
 profile: custom
 
 policy:
-  file: "docs/agent-policy.md"
+  file: "docs/guides/agent-policy.md"
 
 deployment:
   local_runtime: none

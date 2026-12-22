@@ -1,3 +1,4 @@
+import { residentFeed } from "../../core/src/domains/publications/resident-feed.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { publicationProblem } from "../../core/src/domains/publications/problems.ts";
 import {
@@ -13,7 +14,7 @@ import { recordFinancialPlacement } from "../../core/src/domains/publications/fi
 import {
   getOutageUpdates,
   getPublication,
-  listPublications,
+  listPublicationPage,
   savePublication,
   transitionPublication,
 } from "../../core/src/domains/publications/service.ts";
@@ -44,6 +45,13 @@ export const FINANCIAL_ROUTES: Route[] = [
 ];
 export const PUBLICATION_ROUTES: Route[] = [
   ...FINANCIAL_ROUTES,
+  route("GET", "/v1/resident/community/publications", async c => ({
+    body: { items: await residentFeed(c.deps.db, c.actor) },
+  })),
+  route("GET", "/v1/resident/community/outages", async c => {
+    const page = await listPublicationPage(deps(c), { ...c.actor, assignments: [] }, Number(c.url.searchParams.get("offset") ?? 0));
+    return { body: { ...page, items: page.items.filter(item => item.kind === "outage") } };
+  }),
   route(
     "POST",
     "/v1/publications/:id/problems",
@@ -81,7 +89,7 @@ export const PUBLICATION_ROUTES: Route[] = [
     "GET",
     "/v1/publications",
     async (c) => ({
-      body: { items: await listPublications(deps(c), c.actor) },
+      body: await listPublicationPage(deps(c), c.actor, Number(c.url.searchParams.get("offset") ?? 0)),
     }),
   ),
   route(

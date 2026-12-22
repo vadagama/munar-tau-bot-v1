@@ -12,13 +12,15 @@ import { ASSISTANT_ROUTES } from "./assistant-handlers.ts";
 import { PUBLICATION_ROUTES } from "./publication-handlers.ts";
 import { INCIDENT_ROUTES } from "./incident-handlers.ts";
 import { NOTIFICATION_ROUTES } from "./notification-handlers.ts";
+import { FAVORITE_ROUTES } from "./resident-favorites.ts";
 import { REQUEST_ROUTES } from "./request-handlers.ts";
 import { ACCESS_APPLICATION_ROUTES } from "./access-application-handlers.ts";
 import { TASK_ROUTES } from "./task-handlers.ts";
+import { RESIDENT_ACCESS_ROUTES } from "./resident-accesses.ts";
+import { RESIDENT_PREMISES_ROUTES } from "./resident-premises.ts";
 import { REGISTRY_ROUTES } from "./registry-handlers.ts";
 // Маршруты VS-1 (LLD-03 §3.1, §3.13–3.14, §3.16). Каждому маршруту — действие
-// PDP и актор оценки: effective — бизнес-действия (под эмуляцией — персона),
-// real — управление эмуляцией (всегда техадминистратор). Привилегированные
+// PDP. Проверки используют профиль вошедшего пользователя. Привилегированные
 // действия пишут журнал в сервисах; отказы PDP и чтение журнала — в конвейере.
 
 import {
@@ -43,15 +45,7 @@ import {
   revokeAssignment,
   updateAssignment,
 } from "../../core/src/domains/admin/service.ts";
-import {
-  createTestPerson,
-  endEmulation,
-  revokeTestPersonRole,
-  simulate,
-  startEmulation,
-} from "../../core/src/domains/emulation/service.ts";
 import type { AssignmentListRecord } from "../../core/src/domains/admin/port.ts";
-import type { EmulationSessionRecord } from "../../core/src/domains/emulation/port.ts";
 import type { ApiDeps } from "./deps.ts";
 import {
   limitParam,
@@ -66,12 +60,13 @@ export interface RouteContext {
   request: Request;
   url: URL;
   deps: ApiDeps;
-  /** Эффективный актор (эмулированная персона, если эмуляция активна). */
+  /** Актор операции. */
   actor: Actor;
   /** Реальный актор (владелец JWT). */
   realActor: Actor;
   /** Сеанс JWT (access_session) — пределы AUTH-06 считаются по нему. */
   session: AccessSessionRecord;
+  mfa?: boolean;
   params: Record<string, string>;
   body: Record<string, unknown>;
 }
@@ -81,7 +76,7 @@ export interface Route {
   /** Шаблон пути с параметрами :name (после нормализации к /v1/...). */
   path: string;
   action: ActionKey;
-  /** Чей Actor оценивает PDP: effective (бизнес) или real (управление эмуляцией). */
+  /** Маркер маршрута для отбора доступных операций в кабинете сотрудника. */
   evaluateAs: "effective" | "real";
   /** Ресурс для PDP; по умолчанию — без свойств. */
   resource?: (ctx: RouteContext) => Promise<ResourceRef> | ResourceRef;
@@ -129,17 +124,6 @@ function serializeSession(record: AccessSessionRecord): Record<string, unknown> 
     last_activity_kind: record.lastActivityKind,
     revoked_at: record.revokedAt,
     revoked_reason: record.revokedReason ?? null,
-  };
-}
-
-function serializeEmulationSession(record: EmulationSessionRecord): Record<string, unknown> {
-  return {
-    id: record.id,
-    tech_admin_profile_id: record.techAdminProfileId,
-    emulated_profile_id: record.emulatedProfileId,
-    started_at: record.startedAt,
-    ended_at: record.endedAt,
-    state: record.state,
   };
 }
 
@@ -209,15 +193,7 @@ function handleMetaMe(ctx: RouteContext): RouteResult {
         total_limit_seconds: SESSION_TOTAL_LIMIT_MS / 1000,
         idle_limit_seconds: SESSION_IDLE_LIMIT_MS / 1000,
       },
-      emulation: actor.emulation
-        ? {
-            session_id: actor.emulation.sessionId,
-            real_person_id: actor.emulation.realPersonId,
-            real_profile_id: actor.emulation.realProfileId,
-            // Имя реального актора — для баннера режима эмуляции (HLD 10.8).
-            real_person_full_name: ctx.realActor.person.fullName,
-          }
-        : null,
+      emulation: null,
     },
   };
 }
@@ -238,6 +214,7 @@ async function handleAuditList(ctx: RouteContext): Promise<RouteResult> {
   // Защита в глубину: PDP уже пустил только три роли.
   const visibility = auditVisibilityForActor(actor);
   const filter: AuditListFilter = {
+    staffActivity: url.searchParams.get("view") === "staff_activity",
     entityType: url.searchParams.get("entity_type") ?? undefined,
     entityId: url.searchParams.get("entity_id") ?? undefined,
     actorPersonId: url.searchParams.get("actor_person_id") ?? undefined,
@@ -247,8 +224,7 @@ async function handleAuditList(ctx: RouteContext): Promise<RouteResult> {
     cursor: url.searchParams.get("cursor") ?? undefined,
   };
   const page = await deps.audit.list(deps.db, filter, visibility);
-  // Чтение журнала — само событие журнала (план VS-1); под эмуляцией запись
-  // получит реального актора и эмулируемую персону (критерий среза).
+  // Чтение журнала также фиксируется в аудите.
   await deps.audit.append(deps.db, buildAuditInput(actor, {
     action: "audit.read",
     entityType: "audit",
@@ -430,114 +406,31 @@ async function assignmentRevokeResource(ctx: RouteContext): Promise<ResourceRef>
   };
 }
 
-// ── emulation (HLD 10.8) — PDP всегда по реальному актору ──────────────────
-
-async function handleEmulationPersonsList(ctx: RouteContext): Promise<RouteResult> {
-  const { deps } = ctx;
-  const persons = await deps.emulation.listTestPersons(deps.db);
-  const enriched = await Promise.all(
-    persons.map(async (record) => {
-      const assignments = await deps.admin.listActiveAssignments(deps.db, record.person.id);
-      return {
-        person: {
-          id: record.person.id,
-          full_name: record.person.fullName,
-          phone_e164: record.person.phoneE164,
-          status: record.person.status,
-        },
-        profile: {
-          id: record.profile.id,
-          telegram_user_id: record.profile.telegramUserId,
-          language: record.profile.language,
-        },
-        assignments: assignments.map(serializeAssignmentRow),
-      };
-    }),
-  );
-  return { body: { persons: enriched } };
-}
-
-async function handleEmulationPersonCreate(ctx: RouteContext): Promise<RouteResult> {
-  const { deps, realActor, body } = ctx;
-  const record = await createTestPerson(
-    { admin: deps.admin, emulation: deps.emulation, audit: deps.audit, tx: deps.db },
-    realActor,
-    { fullName: requireString(body, "full_name") },
-  );
-  return {
-    status: 201,
-    body: {
-      person: {
-        id: record.person.id,
-        full_name: record.person.fullName,
-        phone_e164: record.person.phoneE164,
-        is_test: record.person.isTest,
-      },
-      profile: {
-        id: record.profile.id,
-        telegram_user_id: record.profile.telegramUserId,
-        is_test: record.profile.isTest,
-      },
-    },
-  };
-}
-
-async function handleEmulationStart(ctx: RouteContext): Promise<RouteResult> {
-  const { deps, realActor, body } = ctx;
-  const session = await startEmulation(
-    { admin: deps.admin, emulation: deps.emulation, audit: deps.audit, tx: deps.db },
-    realActor,
-    { emulatedProfileId: requireString(body, "emulated_profile_id") },
-    new Date(),
-  );
-  return { status: 201, body: { session: serializeEmulationSession(session) } };
-}
-
-async function handleEmulationEnd(ctx: RouteContext): Promise<RouteResult> {
-  const { deps, realActor, params } = ctx;
-  const session = await endEmulation(
-    { admin: deps.admin, emulation: deps.emulation, audit: deps.audit, tx: deps.db },
-    realActor,
-    params.id!,
-    new Date(),
-  );
-  return { body: { session: serializeEmulationSession(session) } };
-}
-
-async function handleEmulationAssignmentRevoke(ctx: RouteContext): Promise<RouteResult> {
-  const { deps, realActor, body, params } = ctx;
-  const revoked = await revokeTestPersonRole(
-    { admin: deps.admin, emulation: deps.emulation, audit: deps.audit, tx: deps.db },
-    realActor,
-    params.id!,
-    requireString(body, "reason"),
-  );
-  return { body: { assignment: serializeAssignment(revoked) } };
-}
-
-async function handleEmulationSimulate(ctx: RouteContext): Promise<RouteResult> {
-  const { deps, actor, body } = ctx;
-  // Шаг исполняется под эффективным актором (персоной); PDP проверил роль
-  // реального актора (техадмин), сервис требует активный сеанс эмуляции.
-  const result = await simulate(
-    {
-      admin: deps.admin,
-      emulation: deps.emulation,
-      audit: deps.audit,
-      tx: deps.db,
-      scenarios: deps.scenarios,
-    },
-    actor,
-    {
-      scenarioId: requireString(body, "scenario"),
-      bot: optionalString(body,"bot"),
-      text: optionalString(body, "input"),
-    },
-  );
-  return { body: { scenario_id: result.scenarioId, bot:result.bot, reply: result.reply, buttons: result.buttons, menu: result.menu } };
-}
-
 // ── Таблица маршрутов VS-1 ─────────────────────────────────────────────────
+
+const communityPaths = new Set([
+  "GET /v1/publications/:id",
+  "GET /v1/publications/:id/files/:fileId/url",
+  "GET /v1/documents/:id",
+  "GET /v1/polls/:id",
+  "POST /v1/polls/:id/answer",
+  "PATCH /v1/polls/:id/answer",
+  "GET /v1/polls/:id/results",
+  "GET /v1/polls",
+  "GET /v1/initiatives/:id",
+  "GET /v1/incidents/:id",
+  "GET /v1/incidents",
+  "GET /v1/incidents/:id/updates",
+  "GET /v1/publications/:id/updates",
+]);
+
+const residentCommunityRoutes = [
+  ...PUBLICATION_ROUTES, ...DOCUMENT_ROUTES, ...POLL_ROUTES, ...INITIATIVE_ROUTES, ...INCIDENT_ROUTES,
+].filter(route => communityPaths.has(`${route.method} ${route.path}`)).map((route): Route => ({
+  ...route,
+  path: route.path.replace("/v1/", "/v1/resident/community/"),
+  handler: (ctx) => route.handler({ ...ctx, actor: { ...ctx.actor, assignments: [] } }),
+}));
 
 export const ROUTES: readonly Route[] = [
   {
@@ -545,12 +438,14 @@ export const ROUTES: readonly Route[] = [
     path: "/v1/staff-guide",
     action: "staff_guide.read",
     evaluateAs: "effective",
-    handler: async ({ url }) => {
-      const body = await staffGuideResource(new URL("./staff-guide/", import.meta.url), url.searchParams.get("photo"));
+    handler: async ({ url, deps }) => {
+      const body = await staffGuideResource(url.searchParams.get("photo"), deps.readGuidePhoto);
       if (!body) throw new ApiError("NOT_FOUND", "Изображение не найдено");
       return { body };
     },
   },
+
+  ...residentCommunityRoutes,
   ...DASHBOARD_ROUTES,
   ...DOCUMENT_ROUTES,
   ...POLL_ROUTES,
@@ -561,7 +456,10 @@ export const ROUTES: readonly Route[] = [
   ...NOTIFICATION_ROUTES,
   ...TEMPLATE_ROUTES,
   ...REGISTRY_ROUTES,
+  ...RESIDENT_PREMISES_ROUTES,
+  ...RESIDENT_ACCESS_ROUTES,
   ...REQUEST_ROUTES,
+  ...FAVORITE_ROUTES,
   ...ACCESS_APPLICATION_ROUTES,
   ...CABINET_APPEARANCE_ROUTES,
   ...TASK_ROUTES,
@@ -655,48 +553,6 @@ export const ROUTES: readonly Route[] = [
     evaluateAs: "effective",
     resource: sessionRevokeResource,
     handler: handleSessionRevoke,
-  },
-  {
-    method: "GET",
-    path: "/v1/emulation/persons",
-    action: "emulation.person.list",
-    evaluateAs: "real",
-    handler: handleEmulationPersonsList,
-  },
-  {
-    method: "POST",
-    path: "/v1/emulation/persons",
-    action: "emulation.person.create",
-    evaluateAs: "real",
-    handler: handleEmulationPersonCreate,
-  },
-  {
-    method: "POST",
-    path: "/v1/emulation/sessions",
-    action: "emulation.session.start",
-    evaluateAs: "real",
-    handler: handleEmulationStart,
-  },
-  {
-    method: "POST",
-    path: "/v1/emulation/assignments/:id/revoke",
-    action: "emulation.person.role.revoke",
-    evaluateAs: "real",
-    handler: handleEmulationAssignmentRevoke,
-  },
-  {
-    method: "DELETE",
-    path: "/v1/emulation/sessions/:id",
-    action: "emulation.session.end",
-    evaluateAs: "real",
-    handler: handleEmulationEnd,
-  },
-  {
-    method: "POST",
-    path: "/v1/emulation/simulate",
-    action: "emulation.simulate",
-    evaluateAs: "real",
-    handler: handleEmulationSimulate,
   },
 ];
 

@@ -1,3 +1,37 @@
+.ui-accordion.template-sections {
+  display: grid;
+  gap: 8px;
+  border: 0;
+}
+.template-sections > [data-state] {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.template-sections h3 > button {
+  min-height: 44px;
+  border-radius: var(--radius);
+}
+.template-sections h3 > button:hover {
+  background: var(--muted);
+}
+.template-count {
+  margin-inline-start: auto;
+  font-size: .8em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.template-count + .ui-chevron { margin-inline-start: 0; }
+.template-scenarios > [data-state] + [data-state] { border-top: 1px solid var(--border); }
+button.template-title {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 .template-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -58,7 +92,7 @@
     padding: 0 12px 12px;
   }
   .template-scenarios > [data-state] > h3 > button {
-    padding-inline: 0;
+    padding-inline: 10px;
   }
   .template-scenarios > [data-state] > .ui-accordion-content {
     padding: 0;

@@ -30,6 +30,7 @@ export class ApiClientError extends Error {
 export interface ApiRequest {
   signal?: AbortSignal;
   idempotencyKey?: string;
+  redirectOnUnauthorized?: boolean;
   file?: File;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
@@ -63,9 +64,17 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     throw new ApiClientError("UNAUTHENTICATED", "Нет активного сеанса", 401);
   }
 
-  // A local Vite host serves the guide with the same cabinet session check.
-  const localGuide = path === "/v1/staff-guide" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  const url = new URL((localGuide ? location.origin : appEnv.apiUrl) + path);
+  return requestJson<T>(appEnv.apiUrl, path, request, token, signOutAndRedirect);
+}
+
+export async function requestJson<T>(
+  baseUrl: string,
+  path: string,
+  request: ApiRequest,
+  token: string | null = null,
+  onUnauthorized?: () => Promise<void>,
+): Promise<T> {
+  const url = new URL(baseUrl + path);
   for (const [key, value] of Object.entries(request.query ?? {})) {
     if (value !== undefined && value !== "") {
       url.searchParams.set(key, value);
@@ -81,15 +90,15 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     signal: request.signal,
     method: request.method ?? "GET",
     headers: {
-      "authorization": `Bearer ${token}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(request.file ? {"content-type":"application/octet-stream"} : request.body === undefined ? {} : { "content-type": "application/json" }),
       ...(request.idempotencyKey ? {"idempotency-key":request.idempotencyKey} : {}),
     },
     body: request.file ?? (request.body === undefined ? undefined : JSON.stringify(request.body)),
   });
 
-  if (response.status === 401) {
-    await signOutAndRedirect();
+  if (response.status === 401 && onUnauthorized && request.redirectOnUnauthorized !== false) {
+    await onUnauthorized();
     throw new ApiClientError("UNAUTHENTICATED", "Сеанс истёк, выполните вход заново", 401);
   }
 

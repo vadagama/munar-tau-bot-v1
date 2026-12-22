@@ -58,6 +58,14 @@ describe("verifyJwt", () => {
     expect(claims.sessionId).toBeNull();
   });
 
+  it("второй фактор определяется подписанным aal, а не метаданными профиля", async () => {
+    const pair = await createTestJwtKeyPair();
+    const keys = await buildJwtKeys(pair.jwksJson());
+    const payload = { sub: "u-1", exp: 10_000_000_000, user_metadata: { aal: "aal2" } };
+    expect((await verifyJwt(await pair.sign(payload), keys, NOW)).mfa).toBeUndefined();
+    expect((await verifyJwt(await pair.sign({ ...payload, aal: "aal2" }), keys, NOW)).mfa).toBe(true);
+  });
+
   it("подпись чужим ключом (не из JWKS) отклоняется", async () => {
     const pair = await createTestJwtKeyPair();
     const foreign = await createTestJwtKeyPair("foreign-key");

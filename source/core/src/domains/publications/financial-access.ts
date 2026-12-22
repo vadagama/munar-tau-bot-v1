@@ -23,7 +23,7 @@ interface Version extends Row {
 export async function publicFinancialHeads(exec: DbExecutor, actor: Actor, ids: string[]) {
   if (!ids.length) return [];
   const owners = await financialOwnerBuildings(exec, actor);
-  return exec.query<{ id: string; publication_id: string; version: number; title: string; body: string; building_ids: string[]; needs_fix: boolean }>(`select distinct on(f.publication_id) f.id,f.publication_id,f.version,f.title,f.body,f.building_ids,
+  return exec.query<{ id: string; publication_id: string; version: number; title: string; body: string; building_ids: string[]; published_at: string; needs_fix: boolean }>(`select distinct on(f.publication_id) f.id,f.publication_id,f.version,f.title,f.body,f.building_ids,f.published_at,
     exists(select 1 from financial_package_document p join document_version d on d.id=p.document_version_id where p.financial_version_id=f.id and d.state='needs_fix') as needs_fix
     from financial_publication_version f
     join publication p on p.id=f.publication_id where f.publication_id=any($1::uuid[]) and p.is_test=$2
@@ -48,7 +48,10 @@ export async function financialArchive(exec: DbExecutor, actor: Actor, id: strin
   const documents = parts.length ? await exec.query<DocumentRow>("select d.* from document d where id in (select document_id from document_version where id=any($1::uuid[]))", [parts.map(p => p.document_version_id)]) : [];
   const resources = await documentResources(exec, actor, documents);
   const accessByDocument = new Map(documents.map((d, i) => [d.id, resources[i]!]));
-  const versions = parts.length ? await exec.query<{ id: string; document_id: string; state: string; was_published: boolean; attachment_id: string; signed_attachment_id: string | null }>("select id,document_id,state,was_published,attachment_id,signed_attachment_id from document_version where id=any($1::uuid[])", [parts.map(p => p.document_version_id)]) : [];
+  const versions = parts.length ? await exec.query<{ id: string; document_id: string; state: string; was_published: boolean; attachment_id: string; signed_attachment_id: string | null; mime: string | null }>(
+    `select v.id,v.document_id,v.state,v.was_published,v.attachment_id,v.signed_attachment_id,a.mime
+     from document_version v left join attachment a on a.id=coalesce(v.signed_attachment_id,v.attachment_id)
+     where v.id=any($1::uuid[])`, [parts.map(p => p.document_version_id)]) : [];
   return allowed.map(({ row, internal }) => ({
     id: row.id, version: row.version, title: row.title, body: row.body, building_ids: row.building_ids,
     ...(internal ? { obligation_id: row.obligation_id } : {}),
@@ -61,7 +64,7 @@ export async function financialArchive(exec: DbExecutor, actor: Actor, id: strin
       if (!doc || !version || !access || !can(actor, "document.read", access).allow || !documentVersionReadable(actor, access, version)) return [];
       const pinned = jsonValue<{ documents: { id: string; title: string }[] }>(row.package_snapshot).documents.find(d => d.id === version.id);
       return [{ document_id: doc.id, document_version_id: version.id, title: pinned?.title ?? doc.title, code: p.code, disclosed: p.disclosed, state: version.state,
-        attachment_id: version.attachment_id, signed_attachment_id: version.signed_attachment_id }];
+        mime: version.mime, attachment_id: version.attachment_id, signed_attachment_id: version.signed_attachment_id }];
     }),
   }));
 }

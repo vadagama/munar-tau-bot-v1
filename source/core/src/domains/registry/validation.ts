@@ -76,7 +76,7 @@ export function validateConnectionRole(
   if (!CONNECTION_ROLES.includes(role as ConnectionRole))
     invalid("Неизвестная роль связи");
   if (kind !== "apartment" && role === "resident")
-    invalid("Для нежилого объекта выберите арендатора или пользователя");
+    invalid("Для нежилого объекта выберите арендатора или родственника");
 }
 
 /** Session pooler может вернуть JSONB текстом (см. также audit/repo.ts). */

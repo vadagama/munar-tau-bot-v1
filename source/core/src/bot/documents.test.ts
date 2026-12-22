@@ -4,12 +4,10 @@ import { replyText } from "./keyboard.ts";
 import { B1, makeTestActor } from "../testing/actors.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
 import type { Row } from "../domains/registry/validation.ts";
-import { listObligations } from "../domains/documents/obligations.ts";
 import { actorForTelegram } from "./registration.ts";
 import { prepareFile } from "../domains/requests/files.ts";
 vi.mock("./registration.ts", () => ({ actorForTelegram: vi.fn() }));
 vi.mock("../domains/requests/files.ts", () => ({ prepareFile: vi.fn(async () => ({ attachment_id: "staged-file" })), fileUrl: vi.fn() }));
-vi.mock("../domains/documents/obligations.ts", () => ({ listObligations: vi.fn() }));
 vi.mock("../domains/documents/service.ts", () => ({
   listDocuments: async () => ({ items: [{ id: "d", title: "<b>Акт & проверка</b>" }], total: 1 }),
   getDocument: async () => ({ id: "d", title: "<b>Акт & проверка</b>", version: 3, can_prepare: true, can_review: true, can_manage: true, versions: [{ id: "v", version: 1, state: "on_review", attachment_id: "f" }] }),
@@ -57,15 +55,6 @@ it("бот жителей не принимает служебное решен�
   const reply = await documentStep(s.deps, "123", "/doc d", actor);
   expect(typeof reply !== "string" && reply.buttons?.flat().some(b => b.data.endsWith("approve"))).toBe(false);
   await expect(documentStep(s.deps, "123", `/dc ${s.state().document_token} approve`, actor)).rejects.toMatchObject({ code: "FORBIDDEN" });
-});
-it("все обязанности доступны по страницам без молчаливого обрезания", async () => {
-  const s = fixture(), actor = makeTestActor("administrator", [B1]);
-  vi.mocked(listObligations).mockResolvedValue({ items: Array.from({ length: 31 }, (_, i) => ({ prepared_by: actor.person.id, completed_at: null, source_number: `ОБ-${i}`, basis: "Подготовить акт", due_at: "2026-10-23T12:00:00Z" })) });
-  const first = await documentStep(s.deps, "123", "/docduties", actor);
-  expect(typeof first !== "string" && first.buttons?.flat().some(b => b.data === "/docduties 10")).toBe(true);
-  const last = await documentStep(s.deps, "123", "/docduties 30", actor);
-  expect(replyText(last)).toContain("ОБ-30");
-  expect(replyText(last)).not.toContain("ОБ-29");
 });
 it.each([{ language: "ru", state: "На проверке", prompt: "Укажите причину" }, { language: "kk", state: "Тексеруде", prompt: "Әрекеттің себебін" }])("карточка и форма используют один язык $language в общем сценарии симулятора", async ({ language, state, prompt }) => {
   const s = fixture(), actor = makeTestActor("administrator", [B1]);

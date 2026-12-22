@@ -106,7 +106,7 @@ export const dashboardPeriodOptions: { value: DashboardPeriod; label: string }[]
   { value: "year", label: "Год" },
 ];
 export interface DashboardPreferences { order: string[]; hidden: string[]; limits: Record<string, number>; period: DashboardPeriod }
-export const dashboardDefaults = (): DashboardPreferences => ({ order: ["new", "action", "registrations", "bindings", "tasks", "incidents", "flow", "kinds", "task-flow", "task-states", "lead", "overdue", "rating", "task-load", "incident-flow", "registrations-flow"], hidden: [], limits: {}, period: "month" });
+export const dashboardDefaults = (): DashboardPreferences => ({ order: ["new", "action", "registrations", "bindings", "tasks", "incidents", "flow", "kinds", "application-flow", "application-states", "task-flow", "task-states", "lead", "overdue", "rating", "task-load", "incident-flow", "registrations-flow"], hidden: [], limits: {}, period: "month" });
 export function parseDashboardPreferences(raw: string | null): DashboardPreferences {
   const base = dashboardDefaults();
   try {

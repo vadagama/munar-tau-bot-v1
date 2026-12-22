@@ -27,6 +27,32 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
     }
   }
 
+  if (action === "staff.system_roles") {
+    const access = resource.systemRoleAccess;
+    if (!access || actor.person.status !== "active" ||
+        actor.profile.isTest !== actor.person.isTest ||
+        access.ownerPersonId === access.operatorPersonId ||
+        access.targetPersonId === access.operatorPersonId ||
+        (!access.demo && (!access.mfa || actor.person.isTest))) {
+      return deny("Системная операция с ролями недоступна");
+    }
+    const authorized = access.phase === "approve"
+      ? actor.person.id === access.ownerPersonId
+      : actor.person.id === access.operatorPersonId &&
+        actor.assignments.some((a) => a.role === "tech_admin" && !a.inherited);
+    return authorized ? ALLOW : deny("Требуется уполномоченный участник системной операции");
+  }
+
+  if (action === "staff.demo_tech_admin.grant") {
+    const grant = resource.demoTechAdminGrant;
+    return grant && actor.person.status === "active" &&
+        actor.person.isTest === actor.profile.isTest &&
+        grant.ownerId === actor.person.id && grant.targetId !== actor.person.id &&
+        actor.assignments.some((a) => a.role === "tech_admin" && !a.inherited)
+      ? ALLOW
+      : deny("Требуется владелец демостенда с назначением технического администратора");
+  }
+
   if(action.startsWith("moderation."))return moderationDecision(actor,action,resource);
   if(action==="initiative.use")return actor.person.status==="active"?ALLOW:deny("Учётная запись недоступна");
   if (action === "access_application.use") return actor.person.status === "active" ? ALLOW : deny("Учётная запись недоступна");
@@ -74,7 +100,9 @@ export function can(actor: Actor, action: ActionKey, resource: ResourceRef = {})
     const r = resource.taskAccess;
     if (!r || r.isTest !== actor.person.isTest || actor.person.status !== "active") return deny("Задание недоступно");
     const inScope = (a: Actor["assignments"][number]) => r.buildingIds.length > 0 && r.buildingIds.every(id => a.scopeBuildingIds?.includes(id));
-    const manager = actor.assignments.some(a => a.role === "chairman" || (["administrator", "deputy"].includes(a.role) && inScope(a)));
+    const manager = r.buildingIds.length === 0 && resource.requestAccess?.buildingId === null
+      ? can(actor, "request.manage", resource).allow
+      : actor.assignments.some(a => a.role === "chairman" || (["administrator", "deputy"].includes(a.role) && inScope(a)));
     const executor = r.assigneeId === actor.person.id && actor.assignments.length > 0;
     if (action === "task.manage") return manager ? ALLOW : deny("Нет полномочий управления заданием");
     if (action === "task.execute") return executor ? ALLOW : deny("Нужно действующее назначение исполнителя");
@@ -128,6 +156,9 @@ function hasRequiredRights(
  * в пределах своей области; спецправа выдаёт только председатель.
  */
 function checkAssignmentMutation(actor: Actor, resource: ResourceRef): Decision {
+  if (resource.targetRole === "root_admin") {
+    return deny("Root Admin назначается отдельной системной операцией");
+  }
   if (actor.assignments.some((a) => a.role === "chairman")) {
     return checkChairmanTarget(resource);
   }

@@ -20,10 +20,10 @@ export interface AssignmentRow {
 }
 
 /** Роли, для которых пустая область означает весь ОСИ (согласовано 16.10.2026). */
-const WHOLE_OSI_ROLES: readonly StaffRole[] = ["chairman", "tech_admin"];
+const WHOLE_OSI_ROLES: readonly StaffRole[] = ["chairman", "tech_admin", "root_admin"];
 
 export const SESSION_TOTAL_LIMIT_MS = 12 * 60 * 60 * 1000; // AUTH-06: 12 часов
-export const SESSION_IDLE_LIMIT_MS = 30 * 60 * 1000; // AUTH-06: 30 минут бездействия
+export const SESSION_IDLE_LIMIT_MS = 30 * 60 * 1000; // AUTH-06
 
 export function isAssignmentEffective(
   row: AssignmentRow,

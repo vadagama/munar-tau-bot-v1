@@ -1,6 +1,6 @@
 import { Button } from "./button";
-import { FileText, Image, Music, Video, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, Image, Music, Video, X } from "lucide-react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 function mediaKind(mime: string) {
   if (mime.startsWith("image/")) return "image";
@@ -38,32 +38,41 @@ function Thumbnail({ kind, url }: { kind: ReturnType<typeof mediaKind>; url?: st
 
 const previewError = (kk: boolean) => kk ? "Алдын ала қарау қолжетімсіз." : "Предпросмотр недоступен.";
 
-function FilePreview({ file, kk }: { file: File; kk: boolean }) {
+function FilePreview({ file, kk, fullscreen }: { file: File; kk: boolean; fullscreen?: boolean }) {
   const url = useFileUrl(file);
-  return url ? <MediaPreview name={file.name} mime={file.type} url={url} kk={kk} /> : null;
+  return url ? <MediaPreview fullscreen={fullscreen} name={file.name} mime={file.type} url={url} kk={kk} /> : null;
 }
 
-function MediaPreview({ name, mime, url, kk, remote }: {
-  name: string; mime: string; url: string; kk: boolean; remote?: boolean;
+function MediaPreview({ name, mime, url, kk, remote, fullscreen }: {
+  name: string; mime: string; url: string; kk: boolean; remote?: boolean; fullscreen?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const kind = mediaKind(mime);
   const failedPreview = () => setFailed(true);
+  const pdf = mime === "application/pdf" && (remote || fullscreen);
+  const canOpen = remote || pdf || /^(image\/(jpeg|png|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime)|audio\/(mpeg|ogg|wav|mp4))$/i.test(mime);
+  const openLabel = kk ? "Жаңа қойындыда ашу" : "Открыть в новой вкладке";
   return <>
     {!failed && kind === "image" && <img src={url} alt={name} onError={failedPreview} />}
     {!failed && kind === "video" && <video controls playsInline src={url} aria-label={name} onError={failedPreview} />}
     {!failed && kind === "audio" && <audio controls src={url} aria-label={name} onError={failedPreview} />}
-    {(failed || kind === "file") && <p>{previewError(kk)}</p>}
-    <div className="actions">
+    {pdf && <iframe src={url} title={name} className="w-full h-[60vh]" />}
+    {(failed || (kind === "file" && !pdf)) && <p>{previewError(kk)}</p>}
+    {fullscreen && canOpen ? <Button asChild variant="ghost" size="icon" className="media-viewer-open">
+      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel} title={openLabel}>
+        <ExternalLink aria-hidden="true" />
+      </a>
+    </Button> : <div className="actions">
       <Button asChild variant="outline">{remote
         ? <a href={url} target="_blank" rel="noopener noreferrer">{kk ? "Файлды ашу" : "Открыть файл"}</a>
         : <a href={url} download={name}>{kk ? "Жүктеп алу" : "Скачать файл"}</a>}
       </Button>
-    </div>
+    </div>}
   </>;
 }
 
-export function LocalMediaGallery({ files, kk, busy, onRemove }: {
+export function LocalMediaGallery({ files, kk, busy, onRemove, fullscreen }: {
+  fullscreen?: boolean;
   files: readonly File[];
   kk: boolean;
   busy: boolean;
@@ -71,8 +80,8 @@ export function LocalMediaGallery({ files, kk, busy, onRemove }: {
 }) {
   return <FileGallery files={files} kk={kk} label={kk ? "Таңдалған файлдар" : "Выбранные файлы"}
     name={file => file.name} fileKey={(file, index) => `${file.name}:${file.size}:${file.lastModified}:${index}`}
-    thumbnail={file => <span className="media-file-thumbnail"><FileThumbnail file={file} /></span>} previewContent={file => <FilePreview file={file} kk={kk} />}
-    busy={busy} onRemove={onRemove} />;
+    thumbnail={file => <span className="media-file-thumbnail"><FileThumbnail file={file} /></span>} previewContent={file => <FilePreview file={file} kk={kk} fullscreen={fullscreen} />}
+    fullscreen={fullscreen} busy={busy} onRemove={onRemove} />;
 }
 
 interface SavedFile { id: string; filename: string; mime?: string }
@@ -104,7 +113,7 @@ function SavedFileThumbnail({ file, resolveUrl }: { file: SavedFile; resolveUrl:
   return <span ref={anchor} className="media-file-thumbnail"><Thumbnail kind={kind} url={url} /></span>;
 }
 
-function SavedFilePreview({ file, kk, resolveUrl }: { file: SavedFile; kk: boolean; resolveUrl: ResolveFileUrl }) {
+function SavedFilePreview({ file, kk, resolveUrl, fullscreen }: { file: SavedFile; fullscreen?: boolean; kk: boolean; resolveUrl: ResolveFileUrl }) {
   const [result, setResult] = useState<{ url: string } | { error: true }>();
   useEffect(() => {
     let active = true;
@@ -115,16 +124,17 @@ function SavedFilePreview({ file, kk, resolveUrl }: { file: SavedFile; kk: boole
 
   if (!result) return <p role="status">{kk ? "Жүктелуде…" : "Загрузка…"}</p>;
   if ("error" in result) return <p role="status">{kk ? "Файл қолжетімсіз." : "Файл недоступен."}</p>;
-  return <MediaPreview name={file.filename} mime={file.mime ?? ""} url={result.url} kk={kk} remote />;
+  return <MediaPreview name={file.filename} mime={file.mime ?? ""} url={result.url} kk={kk} remote fullscreen={fullscreen} />;
 }
 
-export function SavedMediaGallery({ files, kk, resolveUrl }: { files: readonly SavedFile[]; kk: boolean; resolveUrl: ResolveFileUrl }) {
-  return <FileGallery files={files} kk={kk} label={kk ? "Тіркемелер" : "Вложения"}
+export function SavedMediaGallery({ files, kk, resolveUrl, fullscreen }: { fullscreen?: boolean; files: readonly SavedFile[]; kk: boolean; resolveUrl: ResolveFileUrl }) {
+  return <FileGallery files={files} kk={kk} fullscreen={fullscreen} label={kk ? "Тіркемелер" : "Вложения"}
     name={file => file.filename} fileKey={file => file.id}
-    thumbnail={file => <SavedFileThumbnail file={file} resolveUrl={resolveUrl} />} previewContent={file => <SavedFilePreview file={file} kk={kk} resolveUrl={resolveUrl} />} />;
+    thumbnail={file => <SavedFileThumbnail file={file} resolveUrl={resolveUrl} />} previewContent={file => <SavedFilePreview fullscreen={fullscreen} file={file} kk={kk} resolveUrl={resolveUrl} />} />;
 }
 
-function FileGallery<T>({ files, kk, label, name, fileKey, thumbnail, previewContent, busy, onRemove }: {
+function FileGallery<T>({ files, kk, label, name, fileKey, thumbnail, previewContent, busy, onRemove, fullscreen }: {
+  fullscreen?: boolean;
   files: readonly T[];
   kk: boolean;
   label: string;
@@ -135,7 +145,13 @@ function FileGallery<T>({ files, kk, label, name, fileKey, thumbnail, previewCon
   busy?: boolean;
   onRemove?: (index: number) => void;
 }) {
-  const [preview, setPreview] = useState<T>();
+  const [index, setIndex] = useState<number>();
+  const preview = index === undefined ? undefined : files[index];
+  const multiple = fullscreen && files.length > 1;
+  const touch = useRef<{ x: number; y: number }>();
+  function move(step: number) {
+    setIndex(current => current === undefined ? undefined : (current + step + files.length) % files.length);
+  }
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   if (!files.length) return null;
@@ -144,11 +160,11 @@ function FileGallery<T>({ files, kk, label, name, fileKey, thumbnail, previewCon
     <ul className="media-file-gallery" aria-label={label}>
       {files.map((file, index) => <li key={fileKey(file, index)}>
         <button type="button" className="media-file-tile" onClick={() => {
-          setPreview(file);
+          setIndex(index);
           dialog.current?.showModal();
         }} aria-label={`${kk ? "Қарау" : "Просмотреть"}: ${name(file)}`}>
           {thumbnail(file)}
-          <span className="media-file-name" title={name(file)}>{name(file)}</span>
+          {!fullscreen && <span className="media-file-name" title={name(file)}>{name(file)}</span>}
         </button>
         {onRemove && <Button variant="outline" size="icon" type="button" className="media-file-remove" disabled={busy}
           aria-label={`${kk ? "Алып тастау" : "Убрать"}: ${name(file)}`} onClick={() => onRemove(index)}>
@@ -156,15 +172,45 @@ function FileGallery<T>({ files, kk, label, name, fileKey, thumbnail, previewCon
         </Button>}
       </li>)}
     </ul>
-    <dialog ref={dialog} className="media-file-preview" aria-labelledby={titleId} onClose={event => { if (!event.currentTarget.open) setPreview(undefined); }}>
+    <dialog ref={dialog} className={fullscreen ? "media-viewer" : "media-file-preview"} aria-labelledby={titleId}
+      onClose={event => { if (!event.currentTarget.open) setIndex(undefined); }}
+      onKeyDown={event => {
+        if (!multiple || event.target instanceof HTMLMediaElement) return;
+        if (event.key === "ArrowLeft") move(-1);
+        if (event.key === "ArrowRight") move(1);
+      }}
+      onTouchStart={event => {
+        const point = event.touches[0];
+        touch.current = point && multiple && event.target instanceof HTMLImageElement && event.touches.length === 1
+          ? { x: point.clientX, y: point.clientY } : undefined;
+      }}
+      onTouchEnd={event => {
+        const end = event.changedTouches[0];
+        if (!touch.current || !end || (window.visualViewport?.scale ?? 1) > 1) return;
+        const dx = end.clientX - touch.current.x;
+        const dy = end.clientY - touch.current.y;
+        touch.current = undefined;
+        if (Math.abs(dx) > Math.max(50, Math.abs(dy))) move(dx < 0 ? 1 : -1);
+      }}>
       <div className="media-file-preview-header">
-        <h2 id={titleId}>{preview !== undefined && name(preview)}</h2>
-        <Button variant="outline" size="icon" type="button"
+        <h2 id={titleId} hidden={fullscreen}>{preview !== undefined && name(preview)}</h2>
+        <Button variant={fullscreen ? "ghost" : "outline"} size="icon" type="button"
           aria-label={kk ? "Жабу" : "Закрыть просмотр"} onClick={() => dialog.current?.close()}>
           <X size={16} aria-hidden="true" />
         </Button>
       </div>
-      {preview !== undefined && previewContent(preview)}
+      {preview !== undefined && index !== undefined && <Fragment key={fileKey(preview, index)}>
+        {previewContent(preview)}
+      </Fragment>}
+      {multiple && index !== undefined && <div className="media-viewer-controls">
+        <Button type="button" variant="ghost" size="icon" aria-label={kk ? "Алдыңғы файл" : "Предыдущий файл"} onClick={() => move(-1)}>
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <span role="status">{index + 1} / {files.length}</span>
+        <Button type="button" variant="ghost" size="icon" aria-label={kk ? "Келесі файл" : "Следующий файл"} onClick={() => move(1)}>
+          <ChevronRight aria-hidden="true" />
+        </Button>
+      </div>}
     </dialog>
   </>;
 }
