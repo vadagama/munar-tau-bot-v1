@@ -30,7 +30,7 @@ function chat(db: DbClient, telegramId: number = SEED.testExecutorTelegramId) {
     await expect(repeat()).resolves.toBe(true);
     const replies = await db.query<Reply>(
       "select text,channel,reply_markup from notification where bot='resident' and dedup_key=$1",
-      [`update:${id}:reply`],
+      [`telegram:resident:${id}:reply`],
     );
     expect(replies).toHaveLength(1);
     last = replies[0]!;

@@ -40,7 +40,10 @@ function harness(opts: { profile?: boolean; language?: "kk"; failUsernameSync?: 
       }
       if (sql.startsWith("select id,code,construction_phase,")) return Promise.resolve([{id:"00000000-0000-4000-8000-000000000001",code:"102/1",construction_phase:1}] as T[]);
       if (sql.startsWith("insert into notification")) {
-        notifications.push({ sql, params });
+        // notification.dedup_key уникален сразу для обоих ботов.
+        if (!notifications.some(n => n.params?.[2] === params?.[2])) {
+          notifications.push({ sql, params });
+        }
         return Promise.resolve([] as T[]);
       }
       if (sql.startsWith("update bot_dialog_channel set state")) {
@@ -197,6 +200,24 @@ describe("processInbound: callback_query (срез UX B)", () => {
     expect(await processInbound(h.deps, helpUpdate(4), "resident")).toBe(true);
     expect(await processInbound(h.deps, helpUpdate(4), "resident")).toBe(false);
     expect(h.notifications.length).toBe(1);
+  });
+
+  it("одинаковый update_id разных ботов даёт два независимых ответа", async () => {
+    const h = harness();
+    for (const bot of ["resident", "worker"] as const) {
+      expect(await processInbound(h.deps, helpUpdate(42), bot)).toBe(true);
+      expect(await processInbound(h.deps, helpUpdate(42), bot)).toBe(false);
+    }
+    expect(h.notifications.map(n => n.params?.[3])).toEqual(["resident", "worker"]);
+  });
+
+  it.each(["/approve 1", "/reject 1", "/dispute 1"])("отклоняет старую кнопку %s до выбора строки", async data => {
+    const h = harness({ profile: true });
+    const update = helpCallback(18);
+    (update.callback_query as Row).data = data;
+    expect(await processInbound(h.deps, update, "resident")).toBe(true);
+    expect(h.notifications[0]?.params?.[1]).toContain("Откройте заново");
+    expect(h.dialogSaves).toHaveLength(0);
   });
 
   it("некорректный update_id отклоняется до записи в bot_inbound", async () => {

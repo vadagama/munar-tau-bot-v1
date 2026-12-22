@@ -184,6 +184,47 @@ function health(): Response {
   );
 }
 
+type Stage = () => number | Promise<number>;
+
+/** Этапы используют свои транзакции. Внешняя транзакция только удерживает
+ * блокировку запуска. Ошибка одного этапа не отменяет готовую доставку. */
+async function runStages(
+  background: Record<string, Stage>,
+  backgroundDeadline: number,
+  preparation: Record<string, Stage>,
+  preparationDeadline: number,
+  deliver: Stage,
+) {
+  const failed: string[] = [];
+  async function run(name: string, stage: Stage) {
+    const started = Date.now();
+    try {
+      return await stage();
+    } catch {
+      failed.push(name);
+      // Исключения могут содержать SQL, адреса и данные получателя.
+      console.error("jobs.stage_failed", { stage: name, elapsed_ms: Date.now() - started });
+      return null;
+    }
+  }
+
+  let processed = 0;
+  for (const [stages, deadline] of [
+    [background, backgroundDeadline],
+    [preparation, preparationDeadline],
+  ] as const) {
+    for (const [name, stage] of Object.entries(stages)) {
+      if (Date.now() >= deadline) break;
+      processed += (await run(name, stage)) ?? 0;
+    }
+  }
+  const sent = await run("delivery", deliver);
+  if (failed.length) {
+    throw new ApiError("INTERNAL", undefined, { failed_stages: failed, processed, sent });
+  }
+  return { status: "ok", processed, sent };
+}
+
 // Ограниченный бюджет одного запуска; необработанные записи остаются в БД.
 export async function handle(
   request: Request,
@@ -239,10 +280,14 @@ export async function handle(
           );
           if (!lock?.acquired) return { status: "ok", processed: 0, sent: 0, busy: true };
           const deadline = Date.now() + 10000;
-          const processed = await sweepGateReactions(actual, deadline - 5000) +
-            await dispatchNotices(actual, deadline - 3000, true);
-          const sent = await sendNotifications(actual, send, deadline, undefined, undefined, true, residentMiniAppUrl, workerMiniAppOrigin, residentMiniAppBot);
-          return { status: "ok", processed, sent };
+          return runStages(
+            { gateReactions: () => sweepGateReactions(actual, deadline - 5000) },
+            deadline - 5000,
+            { outbox: () => dispatchNotices(actual, deadline - 3000, true) },
+            deadline - 3000,
+            () => sendNotifications(actual, send, deadline, undefined, undefined, true,
+              residentMiniAppUrl, workerMiniAppOrigin, residentMiniAppBot),
+          );
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
       }
@@ -258,50 +303,43 @@ export async function handle(
         }
         const deadline = Date.now() + 45000;
         const backgroundDeadline = deadline - 15000;
-        const expiredDemoRoles = isFrankfurtDemo(env) ? await expireDemoTechAdmins(actual) : 0;
-        const storage = deps ? undefined : createFileStorage(env);
-        const gateReactions = await sweepGateReactions(actual, backgroundDeadline);
-        const files =
-          storage &&
-            // Загрузка файлов требует оба токена: file_id привязан к боту,
-            // принявшему файл, — без worker-токена его задания не обработать.
-            env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_WORKER_BOT_TOKEN")
-            ? await processRequestUploads(
-              actual,
-              storage,
-              {
-                resident: requireEnv(env, "TELEGRAM_BOT_TOKEN"),
-                worker: requireEnv(env, "TELEGRAM_WORKER_BOT_TOKEN"),
-              },
-              backgroundDeadline,
-            )
-            : 0;
-        const processed = expiredDemoRoles + gateReactions + files +
-          (await sweepEmergencies(actual,new Date(),backgroundDeadline)) +
-          (await closeDuePolls(actual,backgroundDeadline)) +
-          (await reconcileOpenPolls(actual,backgroundDeadline)) +
-          (await reconcileInitiativeSupport(actual,backgroundDeadline)) +
-          (await captureReportKpi(actual.db,backgroundDeadline)) +
-          (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0) +
-          (await reopenFinancialObligations(actual,backgroundDeadline)) +
-          (await sweepFinancialObligations(actual,backgroundDeadline)) +
-          (await publishScheduled(actual,backgroundDeadline)) +
-          (await sweepRegistrations(actual, new Date(), backgroundDeadline)) +
-          (await processImportBatches(actual, backgroundDeadline)) +
-          (await sweepRequests(actual, backgroundDeadline)) +
-          (await sweepApplicationReminders(actual, backgroundDeadline)) +
-          (await sweepTaskTimers(actual, new Date(), backgroundDeadline)) +
-          (await enqueueSchedules(actual, new Date(), backgroundDeadline)) +
-          (await processScheduledJobs(actual, backgroundDeadline)) +
-          (await sweepConfirmationTimers(
-            actual,
-            new Date(),
-            backgroundDeadline,
-          )) +
-          (await fanoutBroadcasts(actual, backgroundDeadline)) +
-          (await dispatchNotices(actual, deadline - 10000)) +
-          (await sweepDigests(actual, new Date(), deadline - 10000));
-        const sent = await sendNotifications(
+        const preparationDeadline = deadline - 10000;
+        let storage: ReturnType<typeof createFileStorage>;
+        const result = await runStages({
+          ...(isFrankfurtDemo(env) && { demoRoles: () => expireDemoTechAdmins(actual) }),
+          gateReactions: () => sweepGateReactions(actual, backgroundDeadline),
+          storage: () => {
+            storage = createFileStorage(env);
+            return 0;
+          },
+          uploads: () => {
+            // file_id привязан к принявшему боту. Нужны оба токена.
+            const resident = env("TELEGRAM_BOT_TOKEN"), worker = env("TELEGRAM_WORKER_BOT_TOKEN");
+            if (!storage || !resident || !worker) return 0;
+            return processRequestUploads(actual, storage, { resident, worker }, backgroundDeadline);
+          },
+          emergencies: () => sweepEmergencies(actual, new Date(), backgroundDeadline),
+          polls: async () => await closeDuePolls(actual, backgroundDeadline) +
+            await reconcileOpenPolls(actual, backgroundDeadline),
+          initiatives: () => reconcileInitiativeSupport(actual, backgroundDeadline),
+          reports: async () => await captureReportKpi(actual.db, backgroundDeadline) +
+            (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0),
+          financial: async () => await reopenFinancialObligations(actual, backgroundDeadline) +
+            await sweepFinancialObligations(actual, backgroundDeadline),
+          publications: () => publishScheduled(actual, backgroundDeadline),
+          registrations: () => sweepRegistrations(actual, new Date(), backgroundDeadline),
+          imports: () => processImportBatches(actual, backgroundDeadline),
+          requests: () => sweepRequests(actual, backgroundDeadline),
+          applicationReminders: () => sweepApplicationReminders(actual, backgroundDeadline),
+          taskTimers: () => sweepTaskTimers(actual, new Date(), backgroundDeadline),
+          schedules: async () => await enqueueSchedules(actual, new Date(), backgroundDeadline) +
+            await processScheduledJobs(actual, backgroundDeadline),
+          confirmations: () => sweepConfirmationTimers(actual, new Date(), backgroundDeadline),
+          broadcasts: () => fanoutBroadcasts(actual, backgroundDeadline),
+        }, backgroundDeadline, {
+          outbox: () => dispatchNotices(actual, preparationDeadline),
+          digests: () => sweepDigests(actual, new Date(), preparationDeadline),
+        }, preparationDeadline, () => sendNotifications(
           actual,
           send,
           deadline,
@@ -322,8 +360,8 @@ export async function handle(
           residentMiniAppUrl,
           workerMiniAppOrigin,
           residentMiniAppBot,
-        );
-        return new Response(JSON.stringify({ status: "ok", processed, sent }), {
+        ));
+        return new Response(JSON.stringify(result), {
           status: 200,
           headers: JSON_HEADERS,
         });

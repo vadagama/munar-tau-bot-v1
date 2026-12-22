@@ -3,7 +3,8 @@
 // очередь обновлений блокировалась — «бот не выполняет команды».
 // Проверки: валидация номера в find(), пометка bot_inbound.status='error'
 // для неожиданных ошибок сценария (LLD-02), идемпотентность повторной доставки.
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { handle } from "../../../functions/bot-webhook/index.ts";
 import { describeWithDb } from "./with-db.ts";
 import { SEED } from "./helpers.ts";
 import { SqlAuditRepo } from "../../src/domains/audit/repo.ts";
@@ -73,45 +74,35 @@ describeWithDb("бот: ошибка сценария не блокирует о
     expect(row!.error).toBeNull();
     const [reply] = await db.query<{ text: string; channel: string }>(
       "select text,channel from notification where dedup_key=$1",
-      [`update:${updateId}:reply`],
+      [`telegram:resident:${updateId}:reply`],
     );
     expect(reply!.text).toContain("Укажите номер обращения");
     // тестовая персона — канал simulator, наружу не отправляется
     expect(reply!.channel).toBe("simulator");
   });
 
-  it("неожиданная ошибка сценария: status='error', извинение жителю, повтор доставки игнорируется", async () => {
+  it("после сбоя webhook сохраняет ошибку, успешный повтор создаёт один ответ", async () => {
     const db = getDb();
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const updateId = 910000000002;
-    try {
-      await expect(
-        processInbound(
-          depsWithPoisonedDialogSelect(db),
-          privateUpdate(updateId, SEED.testExecutorTelegramId, "/help"),
-        ),
-      ).resolves.toBe(true);
-      const [row] = await db.query<{ status: string; error: string | null }>(
-        "select status,error from bot_inbound where update_id=$1",
-        [updateId],
-      );
-      expect(row!.status).toBe("error");
-      expect(row!.error).toContain("имитация сбоя сценария");
-      const [reply] = await db.query<{ text: string }>(
-        "select text from notification where dedup_key=$1",
-        [`update:${updateId}:reply`],
-      );
-      expect(reply!.text).toContain("Не удалось обработать сообщение");
-      expect(errorSpy).toHaveBeenCalled();
-      // идемпотентность (REQ-05): повторная доставка не обрабатывается снова
-      await expect(
-        processInbound(
-          depsWithPoisonedDialogSelect(db),
-          privateUpdate(updateId, SEED.testExecutorTelegramId, "/help"),
-        ),
-      ).resolves.toBe(false);
-    } finally {
-      errorSpy.mockRestore();
-    }
+    const update = privateUpdate(updateId, SEED.testExecutorTelegramId, "/help");
+    const failed = await handle(new Request("https://example.invalid/bot-webhook/resident", {
+      method: "POST",
+      headers: { "X-Telegram-Bot-Api-Secret-Token": "stub" },
+      body: JSON.stringify(update),
+    }), name => name === "TELEGRAM_WEBHOOK_SECRET" ? "stub" : undefined, depsWithPoisonedDialogSelect(db));
+    expect(failed.status).toBe(500);
+    const status = async () => (await db.query<{ status: string; error: string | null }>(
+      "select status,error from bot_inbound where bot='resident' and update_id=$1", [updateId],
+    ))[0];
+    const replies = () => db.query(
+      "select id from notification where dedup_key=$1", [`telegram:resident:${updateId}:reply`],
+    );
+    expect(await status()).toMatchObject({ status: "error", error: expect.stringContaining("имитация сбоя сценария") });
+    expect(await replies()).toHaveLength(0);
+    const deps = { db, audit: new SqlAuditRepo() };
+    expect(await processInbound(deps, update)).toBe(true);
+    expect(await processInbound(deps, update)).toBe(false);
+    expect(await status()).toMatchObject({ status: "processed", error: null });
+    expect(await replies()).toHaveLength(1);
   });
 });

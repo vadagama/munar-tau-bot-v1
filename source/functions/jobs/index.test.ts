@@ -139,6 +139,70 @@ Deno.test("занятый advisory lock завершает jobs без обра�
   assertEquals(queries, 1);
 });
 
+for (const [stage, queryFragment, fast] of [
+  ["storage", null, false],
+  ["polls", "select id from poll where state='open' and closes_at", false],
+  ["outbox", "select id,payload from outbox", false],
+  ["digests", "where r.key='work_schedule'", false],
+  ["gateReactions", "reaction_due_at <= statement_timestamp()", true],
+  ["outbox", "select id,payload from outbox", true],
+] as const) {
+  Deno.test(`NTF-02: сбой ${stage} не мешает готовой доставке (${fast ? "заявки" : "общая очередь"})`, async () => {
+    const calls: string[] = [];
+    const sent: string[] = [];
+    let queued = true;
+    const query = <T>(sql: string): Promise<T[]> => {
+      calls.push(sql);
+      if (queryFragment && sql.includes(queryFragment)) return Promise.reject(new Error("private database error"));
+      if (sql.includes("pg_try_advisory_xact_lock")) return Promise.resolve([{ acquired: true }] as T[]);
+      if (queued && sql.startsWith("select * from notification where state='queued'")) {
+        queued = false;
+        return Promise.resolve([{
+          id: "n1", attempts: 0, text: "Готово", telegram_user_id: "123", channel: "telegram",
+          event_type: fast ? "access_application" : "personal",
+        }] as T[]);
+      }
+      return Promise.resolve([]);
+    };
+    const response = await handle(new Request("https://example.functions/jobs" +
+      (fast ? "?lane=access-applications" : ""), {
+      method: "POST", headers: { "x-jobs-secret": "stub-secret" },
+    }), name => stage === "storage" && name === "FILE_STORAGE_BACKEND" ? "r2" : envWithSecret(name), {
+      db: { query, transaction: fn => fn({ query }), close: () => Promise.resolve() },
+      audit: { append: () => Promise.reject(new Error("unused")), list: () => Promise.reject(new Error("unused")) },
+    }, (_chatId, text) => { sent.push(text); return Promise.resolve(); });
+
+    if (queryFragment) assertEquals(calls.some(sql => sql.includes(queryFragment)), true);
+    if (stage === "storage") {
+      assertEquals(calls.some(sql => sql.includes("event_ref->>'publicationAttachmentId' is null")), true);
+    }
+    assertEquals(calls.some(sql => sql.includes("select id,payload from outbox")), true);
+    assertEquals(sent, ["Готово"]);
+    assertEquals(calls.some(sql => sql.startsWith("update notification set state='sent'")), true);
+    assertEquals(response.status, 500);
+    const body = await response.json();
+    assertEquals(body.error.code, "INTERNAL");
+    assertEquals(body.error.details.failed_stages, [stage]);
+    assertEquals(body.error.details.sent, 1);
+    assertEquals(JSON.stringify(body).includes("private database error"), false);
+  });
+}
+
+Deno.test("NTF-02: при сбое самой доставки число отправок неизвестно", async () => {
+  const query = <T>(sql: string): Promise<T[]> => {
+    if (sql.includes("insert into notification_followup")) return Promise.reject(new Error("failed followup"));
+    return Promise.resolve((sql.includes("pg_try_advisory_xact_lock") ? [{ acquired: true }] : []) as T[]);
+  };
+  const response = await handle(post({ "x-jobs-secret": "stub-secret" }), envWithSecret, {
+    db: { query, transaction: fn => fn({ query }), close: () => Promise.resolve() },
+    audit: { append: () => Promise.reject(new Error("unused")), list: () => Promise.reject(new Error("unused")) },
+  });
+  assertEquals(response.status, 500);
+  const body = await response.json();
+  assertEquals(body.error.details.failed_stages, ["delivery"]);
+  assertEquals(body.error.details.sent, null);
+});
+
 function stubFetch(responses: { status: number; body: unknown }[]) {
   const calls: Record<string, unknown>[] = [];
   const urls: string[] = [];
