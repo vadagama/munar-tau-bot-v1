@@ -203,6 +203,7 @@ export async function processInbound(
         menuCommand(callbackData ?? String(message.text ?? ""), templates) ??
           callbackData ?? String(message.text ?? "");
       const command = text.split(/\s+/)[0] ?? "";
+      const operationId = `telegram:${bot}:${update.update_id}`;
       await exec.query("savepoint bot_scenario");
       let reply: BotReply = "";
       try {
@@ -219,7 +220,7 @@ export async function processInbound(
           { ...message, text },
           state,
           command,
-          `telegram:${bot}:${update.update_id}`,
+          operationId,
           update.update_id,
         );
       } catch (error) {
@@ -246,7 +247,7 @@ export async function processInbound(
           exec,
           from.id,
           reply,
-          `update:${update.update_id}:reply`,
+          `${operationId}:reply`,
           bot,
           templates,
           callbackData && Number.isSafeInteger(message.message_id) && Number(message.message_id) > 0

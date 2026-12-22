@@ -73,7 +73,7 @@ describeWithDb("бот: ошибка сценария не блокирует о
     expect(row!.error).toBeNull();
     const [reply] = await db.query<{ text: string; channel: string }>(
       "select text,channel from notification where dedup_key=$1",
-      [`update:${updateId}:reply`],
+      [`telegram:resident:${updateId}:reply`],
     );
     expect(reply!.text).toContain("Укажите номер обращения");
     // тестовая персона — канал simulator, наружу не отправляется
@@ -99,7 +99,7 @@ describeWithDb("бот: ошибка сценария не блокирует о
       expect(row!.error).toContain("имитация сбоя сценария");
       const [reply] = await db.query<{ text: string }>(
         "select text from notification where dedup_key=$1",
-        [`update:${updateId}:reply`],
+        [`telegram:resident:${updateId}:reply`],
       );
       expect(reply!.text).toContain("Не удалось обработать сообщение");
       expect(errorSpy).toHaveBeenCalled();

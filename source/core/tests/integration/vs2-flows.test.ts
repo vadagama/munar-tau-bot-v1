@@ -181,7 +181,7 @@ describeWithDb("VS-2 сквозные REG/IMP", (getDb) => {
     expect(await processInbound(deps, update)).toBe(false);
     expect(
       await getDb().query(
-        "select * from notification where dedup_key='update:12345:reply'",
+        "select * from notification where dedup_key='telegram:resident:12345:reply'",
       ),
     ).toHaveLength(1);
     expect(
