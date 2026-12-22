@@ -8,7 +8,8 @@
 Отличия для Claude Code:
 
 - проектные навыки автоматически обнаруживаются в `.claude/skills/`;
-  собственный навык продукта — `.agents/skills/bot-message-templates`;
+  собственные навыки продукта — `.agents/skills/` (в том числе
+  `bot-message-templates`, `switch-environment`);
 - общие навыки и справочники разрешаются через глобальный каталог Claude Code
   (`~/.claude/skills/`), проектные пути — из `engineering.yaml`.
 

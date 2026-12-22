@@ -10,10 +10,12 @@
 ## Руководства
 
 - [Локальный тестовый стенд](guides/local-stand.md) — копирование Frankfurt в OrbStack, три localhost-кабинета, закрытые S3-бакеты, Telegram и перенос изменений.
-
+- **Руководство сотрудника** доступно после входа в кабинет ОСИ через последний пункт меню «Руководство».
 - [Как работает ОСИ: процессы в схемах](guides/process-guide.md) — обзор процессов простыми словами и в схемах.
 - [Матрица прав](guides/access-matrix.md) — модель доступа: роль, область домов, связь с помещением, аудитория данных.
 - [Настройка Telegram OIDC](guides/setup-telegram-oidc.md) — BotFather, провайдер `custom:telegram` в Supabase, привязка профиля и проверка входа (ADR-001).
+- [Облачный и локальный режим (переключатель среды)](guides/environments.md) — `environment.mode`, Supabase Cloud/Cloudflare и локальный стенд OrbStack/localhost, порядок переключения.
+- [Резервные копии и восстановление (OPS-03)](ops/backups/README.md) — реестр копий в Git, правила ведения и шаблон пробного восстановления.
 - [Проектные исключения платформы](guides/agent-policy.md).
 - [Доменные инварианты и заметки](guides/domain-invariants.md) — подробные правила по доменам, вынесенные из `AGENTS.md`; читать перед изменением соответствующего домена.
 
@@ -51,6 +53,7 @@
 - [ADR-030. Локальная копия Frankfurt для разработки](decisions/030-local-development-stand.md)
 - [ADR-031. Назначение председателя при свободной роли](decisions/031-chairman-appointment.md)
 - [ADR-032. Прикладная роль Root Admin](decisions/032-root-admin-system-role.md)
+- [ADR-033. Переключатель облачного и локального режимов](decisions/033-cloud-local-mode-switch.md)
 
 ## Спецификации
 
@@ -58,7 +61,7 @@
 
 - [SPEC-0001. Первый локальный срез](specs/SPEC-0001-local-clients/requirements.md) — [устройство](specs/SPEC-0001-local-clients/design.md), [план](specs/SPEC-0001-local-clients/plan.md), [приёмка](specs/SPEC-0001-local-clients/tasks.md), [проверки](specs/SPEC-0001-local-clients/verification.md), [ревью](specs/SPEC-0001-local-clients/review.md).
 - [SPEC-0002. Функциональное соответствие APK боту жителя](specs/SPEC-0002-resident-apk-parity/capability-map.md) — [требования: регистрация и профиль в APK](specs/SPEC-0002-resident-apk-parity/requirements.md).
-- [SPEC-0003. Кабинет жителя в браузере и Telegram](specs/SPEC-0003-resident-web-telegram/requirements.md) — [карта выпуска](specs/SPEC-0003-resident-web-telegram/capability-map.md), [техническое решение](specs/SPEC-0003-resident-web-telegram/design.md), [план](specs/SPEC-0003-resident-web-telegram/plan.md), [задачи](specs/SPEC-0003-resident-web-telegram/tasks.md).
+- [SPEC-0003. Кабинет жителя в браузере и Telegram](specs/SPEC-0003-resident-web-telegram/requirements.md) — [карта выпуска](specs/SPEC-0003-resident-web-telegram/capability-map.md), [техническое решение](specs/SPEC-0003-resident-web-telegram/design.md), [план](specs/SPEC-0003-resident-web-telegram/plan.md), [задачи](specs/SPEC-0003-resident-web-telegram/tasks.md), [матрица покрытия и сквозные сценарии](specs/SPEC-0003-resident-web-telegram/verification.md).
 - [SPEC-0004. Сообщения бота жителя](specs/SPEC-0004-resident-bot-messages/capability-map.md) — [требования](specs/SPEC-0004-resident-bot-messages/requirements.md), [проверка](specs/SPEC-0004-resident-bot-messages/verification.md).
 - [SPEC-0005. Кабинет сотрудника в Telegram](specs/SPEC-0005-worker-web-telegram/capability-map.md) — [требования](specs/SPEC-0005-worker-web-telegram/requirements.md), [проверка](specs/SPEC-0005-worker-web-telegram/verification.md).
 
@@ -91,4 +94,3 @@
 - [INIT-0005. Инфраструктура продакшена: пилот Cloudflare → SmartCloud IaaS + S3](initiatives/INIT-0005-production-infrastructure-smartcloud.md)
 - [INIT-0006. Регистрация с уточнением помещения и новый сценарий обращения](initiatives/INIT-0006-registration-and-request-flow.md)
 - [INIT-0007. Набор скиллов «Управление сервисом»](initiatives/INIT-0007-service-management-skills.md)
-

@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { ApiError } from "../../core/src/errors/api.ts";
 import { articles } from "./staff-guide/articles.ts";
-import markers from "./staff-guide/markers.json" with { type: "json" };
+import { markers } from "./staff-guide/markers.ts";
 
 export async function staffGuideResource(photo: string | null, readPhoto?: (name: string) => Promise<Response>) {
   if (photo === null) return { articles, markers };

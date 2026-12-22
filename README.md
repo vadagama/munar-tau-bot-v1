@@ -106,6 +106,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) запускается
 
 ## Среды и выпуск
 
+- **Режим среды** — одна строка в корневом [`environment.mode`](environment.mode): `cloud` (Supabase Cloud + Cloudflare) или `local` (Supabase CLI в Docker OrbStack + localhost). Порядок действий и команды — в [docs/guides/environments.md](docs/guides/environments.md).
 - **Демонстрационный стенд** — облачный Supabase во Франкфурте (`eu-central-1`), [кабинет сотрудника](https://osi-worker.pages.dev/). Вход — через Telegram (OIDC и Telegram Mini App).
 - **Рабочая среда** — self-hosted Supabase в Казахстане;
 - **Клиенты жителя.** Веб-клиент `source/resident` и Telegram Mini App (целевой адрес `osi-resident.pages.dev`). Лендинг — отдельная статика для Cloudflare Pages-проекта `munar-tau-residents`.
