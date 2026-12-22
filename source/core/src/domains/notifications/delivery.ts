@@ -102,9 +102,11 @@ export async function sendNotifications(
   for (let i = 0; i < 20 && Date.now() + 1000 < deadline; i++) {
     const token = crypto.randomUUID();
     const row = await deps.db.transaction(async (exec) => {
+      // При недоступном хранилище оставляем вложения в очереди без расхода попыток.
       const [n] = await exec.query<Row>(
         `select * from notification where state='queued' and next_attempt_at<=now()
          ${accessApplicationsOnly ? "and event_type='access_application'" : ""}
+         ${publicationFiles ? "" : "and (channel='simulator' or event_ref->>'publicationAttachmentId' is null)"}
          order by priority,created_at for update skip locked limit 1`,
       );
       if (n) {
