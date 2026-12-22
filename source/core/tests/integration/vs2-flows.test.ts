@@ -179,14 +179,19 @@ describeWithDb("VS-2 сквозные REG/IMP", (getDb) => {
     };
     expect(await processInbound(deps, update)).toBe(true);
     expect(await processInbound(deps, update)).toBe(false);
+    const worker = { ...update, message: { ...update.message, text: "/help" } };
+    expect(await processInbound(deps, worker, "worker")).toBe(true);
+    expect(await processInbound(deps, worker, "worker")).toBe(false);
+    expect(await getDb().query(
+      "select bot,dedup_key from notification where dedup_key in ($1,$2) order by bot",
+      ["telegram:resident:12345:reply", "telegram:worker:12345:reply"],
+    )).toEqual([
+      { bot: "resident", dedup_key: "telegram:resident:12345:reply" },
+      { bot: "worker", dedup_key: "telegram:worker:12345:reply" },
+    ]);
     expect(
       await getDb().query(
-        "select * from notification where dedup_key='telegram:resident:12345:reply'",
-      ),
-    ).toHaveLength(1);
-    expect(
-      await getDb().query(
-        "select * from bot_dialog where telegram_user_id=12345",
+        "select * from bot_dialog_channel where telegram_user_id=12345 and bot='resident'",
       ),
     ).toHaveLength(1);
   });
