@@ -151,8 +151,10 @@
 ## Два Telegram-бота (ADR-009)
 
 - Бот жителей `@munar_tau_user_bot` (`TELEGRAM_BOT_TOKEN`): анкета регистрации, обращения, уведомления жителям. Бот сотрудников `@munar_tau_worker_bot` (`TELEGRAM_WORKER_BOT_TOKEN`): работа с обращениями, задания (WRK), файлы заданий, служебные уведомления. Бизнес-правила REQ/WRK/REG, PDP и аудит общие.
-- Webhook различает ботов по суффиксу пути: `/bot-webhook/resident` и `/bot-webhook/worker`; у каждого свой секрет (`TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_WORKER_WEBHOOK_SECRET`); дедупликация `bot_inbound` — по ключу `(bot, update_id)`.
+- Webhook различает ботов по суффиксу пути: `/bot-webhook/resident` и `/bot-webhook/worker`; у каждого свой секрет (`TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_WORKER_WEBHOOK_SECRET`); дедупликация `bot_inbound` — по ключу `(bot, update_id)`. Ключ ответа `telegram:<bot>:<update_id>:reply` также различает ботов.
 - Диапазон `telegram_user_id ≥ 900000000000` — зарезервированные сид-заглушки (`TELEGRAM_PLACEHOLDER_ID_MIN`): профиль обязан быть `is_test`, реальная отправка запрещена.
+- В `/pending` кнопки решений собственника передают идентификатор и версию анкеты. Версия сохраняется до ввода причины. Старые кнопки с номером строки отклоняются.
+- В `jobs` ошибка отдельного этапа не отменяет попытку доставки готовых уведомлений. При HTTP 500 проверяйте `error.details.failed_stages` и `sent` по [руководству](docs/guides/domain-invariants.md).
 - Упавшее обновление webhook фиксируется в `bot_inbound` (`status='error'`), `processed` остаётся дубликатом. Проверка здоровья обоих ботов — `tools/scripts/check-bot-health.ts`.
 
 Последний пункт меню кабинета — «Руководство». Раздел открывается как обычная страница кабинета с общей прокруткой. Текст и снимки экрана доступны после входа с ролью сотрудника и загружаются с проверкой прав на каждый запрос. Команда локального предпросмотра описана в [README кабинета](source/admin/README.md).
