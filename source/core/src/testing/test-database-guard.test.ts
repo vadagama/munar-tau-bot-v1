@@ -21,6 +21,16 @@ it("разрешён только session pooler тестового проект
   process.env.TEST_DATABASE_URL = session.replace(":5432/", ":6543/");
   expect(() => testDatabaseUrl()).toThrow("session pooler");
 });
+it("локальная БД тестового стенда допустима", () => {
+  for (const url of [
+    "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    "postgresql://postgres:postgres@localhost:54322/postgres",
+    "postgresql://postgres:postgres@[::1]:54322/postgres",
+  ]) {
+    process.env.TEST_DATABASE_URL = url;
+    expect(testDatabaseUrl()).toBe(url);
+  }
+});
 
 it("занятая БД ожидается короткими попытками без запуска тестов", async () => {
   vi.useFakeTimers();

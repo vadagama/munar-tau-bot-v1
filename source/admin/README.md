@@ -40,6 +40,8 @@ ADMIN_UPSTREAM_URL=https://YOUR-SUPABASE-HOST \
 npm run dev -w admin
 ```
 
+Режим среды задаётся в корневом `environment.mode` (`cloud`/`local`, см. [docs/guides/environments.md](../../docs/guides/environments.md)). Для локального стенда (OrbStack + Supabase CLI) укажите `VITE_SUPABASE_URL=http://127.0.0.1:54321`, локальный publishable key из `supabase status -o env` и пустой `VITE_SUPABASE_FUNCTION_REGION`.
+
 Запрещено помещать сюда секреты: service-role key, токен бота, OIDC Client Secret.
 Они живут только в секретах среды на сервере (см. `AGENTS.md`, «Границы и безопасность»).
 Сборка проверяется автоматикой на отсутствие секретов (Task 7, VS-0).
