@@ -9,7 +9,7 @@ import { residentDate } from "./record-date";
 import { apiFetch } from "./api";
 import { getResidentMediaUrl, uploadResidentFile, type ResidentFileTransfer } from "./file-transfer";
 import type { ApplicationVariant } from "../../core/src/domains/access-applications/settings-catalog";
-import { usePageRefresh } from "../../admin/src/lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 
 type Lang = "ru" | "kk";
 type Kind = "gate_opening" | "permanent_vehicle" | "parking_access" | "entrance_pass" | "cleaning";

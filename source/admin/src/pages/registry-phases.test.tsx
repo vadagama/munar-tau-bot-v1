@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistryPhasesPage } from "./registry-phases";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", async importOriginal => ({ ...await importOriginal<typeof import("../lib/api")>(), apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", async importOriginal => ({ ...await importOriginal<typeof import("@munar/client/api")>(), apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 const phases = [1, 2, 3, 4, 5].map(id => ({ id, name: `${id}-я очередь` }));
 it("ищет очереди по зданию, фильтрует по составу и сохраняет поиск после обновления", async () => {

@@ -10,9 +10,9 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IncidentsPage } from "./incidents";
 import { PublicationsPage } from "./publications";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { findButton } from "../test/buttons";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock(
   "../lib/identity",
   () => ({ useCabinetIdentity: () => ({ identity: { id: "dispatcher" }, roles: ["administrator"] }) }),

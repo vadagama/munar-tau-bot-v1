@@ -11,9 +11,9 @@ import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { LEGACY_CONSTRUCTION_PHASES, loadConstructionPhaseCatalog } from "../lib/construction-phases";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { matchesPhase, phaseOptions, type PhaseFilter, type RegistryRow } from "./registry-filters";
 
 export function summarizePhases(phases: ConstructionPhase[], buildings: RegistryRow[], premises: RegistryRow[]) {

@@ -3,7 +3,7 @@ import { ResidentHeading, ResidentLink } from "./presentation";
 import { Alert, AlertDescription, Badge, Button, LoadingPlaceholder } from "@munar/ui";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { communityLabels, type CommunityKind } from "./community";
+import { communityLabels, type CommunityKind } from "./community-labels";
 import type { Lang } from "./premises-model";
 
 interface Notice {

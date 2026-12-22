@@ -3,7 +3,7 @@ import { initiativeDeadline } from "./initiative-values";
 import { useEffect,useRef,useState } from "react";
 import { Form, Input } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { DeadlineDatePicker } from "../components/deadline-input";
 import { isVersionConflict } from "./version-conflict";

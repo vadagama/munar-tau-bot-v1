@@ -38,6 +38,8 @@ jobs:
       - run: npm ci
       - name: Тест сканера секретов
         run: sh tools/scripts/check-build-secrets.test.sh
+      - name: Проверить границы зависимостей
+        run: npm run test:architecture
       - run: npm run lint
       - run: npm run typecheck
       # Тесты кабинета вынесены в параллельные шарды (job admin-tests).

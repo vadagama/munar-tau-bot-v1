@@ -60,12 +60,42 @@ function preferredRegistration(row: Row, prev: Row): boolean {
   return isLaterRegistration(row, prev);
 }
 
+export function registrationReviewScope(actor: Actor) {
+  if (!can(actor, "registration.review").allow) throw new ApiError("FORBIDDEN");
+  return actor.assignments.some(a => a.role === "tech_admin") ? null : registryScope(actor);
+}
+
+/** REG-01/02а, ADR-028. Активные анкеты не схлопываются по человеку.
+ * Считаем обе очереди до ограничения выдачи, в одном снимке данных.
+ * Точность времени совпадает с Date в dedupeRegistrations. */
+export async function registrationReviewQueues(deps: RegistryDeps, actor: Actor) {
+  const scope = registrationReviewScope(actor);
+  const rows = await deps.db.query<Row>(`with ranked as (
+      select r.id,r.state,r.premises_id,p.building_id,p.kind,p.number,
+        r.draft->>'full_name' as full_name,
+        count(*) over (partition by (r.premises_id is not null)) as queue_total,
+        row_number() over (partition by (r.premises_id is not null)
+          order by date_trunc('milliseconds',r.created_at) desc,r.id desc) as position_in_queue
+      from registration r left join premises p on p.id=r.premises_id
+      where ($1::uuid[] is null or r.premises_id is null or p.building_id=any($1::uuid[]))
+        and r.is_test=$2 and r.superseded_by is null and r.state=any($3::text[])
+    )
+    select q.*,b.code as building_code,b.name as building_name
+    from ranked q left join building_with_address b on b.id=q.building_id
+    where q.position_in_queue<=20 order by q.position_in_queue`,
+    [scope, actor.person.isTest, [...ACTIVE_REVIEW_STATES]]);
+  function queue(binding: boolean) {
+    const items = rows.filter(row => (row.premises_id != null) === binding);
+    return { total: Number(items[0]?.queue_total ?? 0), items };
+  }
+  return { primary: queue(false), bindings: queue(true) };
+}
+
 export async function listRegistrations(
   deps: RegistryDeps,
   actor: Actor,
 ): Promise<Row[]> {
-  if (!can(actor, "registration.review").allow) throw new ApiError("FORBIDDEN");
-  const scope = actor.assignments.some(a => a.role === "tech_admin") ? null : registryScope(actor);
+  const scope = registrationReviewScope(actor);
   const rows = await deps.db.query<Row>(
     `select r.*,p.building_id,p.kind,p.number,b.code as building_code,b.name as building_name,
     (select pr.telegram_username from profile pr where pr.person_id=r.person_id and pr.archived_at is null order by pr.id desc limit 1) as profile_telegram_username

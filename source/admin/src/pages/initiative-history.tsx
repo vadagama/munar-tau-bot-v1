@@ -2,7 +2,7 @@ import { Alert, List, Space } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
 
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { DetailSection } from "../components/detail-section";
 import { transitionNames } from "./initiative-types";
 import { pollDate } from "./poll-types";

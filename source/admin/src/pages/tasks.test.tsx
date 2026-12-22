@@ -1,12 +1,12 @@
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { act } from "@testing-library/react";
-import { PAGE_REFRESH_EVENT } from "../lib/use-page-refresh";
+import { PAGE_REFRESH_EVENT } from "@munar/client/use-page-refresh";
 import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {TasksPage} from "./tasks";
-import {ApiClientError, apiFetch} from "../lib/api";
-vi.mock("../lib/api",async importOriginal=>({
-  ...await importOriginal<typeof import("../lib/api")>(),
+import {ApiClientError, apiFetch} from "@munar/client/api";
+vi.mock("@munar/client/api",async importOriginal=>({
+  ...await importOriginal<typeof import("@munar/client/api")>(),
   apiFetch:vi.fn(),
 }));
 const roleHarness = vi.hoisted(() => ({ roles: ["executor"] }));

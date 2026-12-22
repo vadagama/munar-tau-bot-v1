@@ -2,10 +2,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { TaskToolsPage } from "./task-tools";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 const session = vi.hoisted(() => ({ roles: ["chairman"] }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: session.roles }) }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({items:[]}) }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn().mockResolvedValue({items:[]}) }));
 beforeEach(() => { session.roles = ["chairman"]; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 it.each([false,true])("страница управления templates=%s открывается без кнопки К заданиям", templates => {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { DashboardWidget } from "../../../core/src/domains/dashboard/service";
 import type { DashboardPeriod, PeriodBucket } from "../../../core/src/domains/dashboard/period";
-import { ApiClientError, apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "./identity";
-import { usePageRefresh } from "./use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 export type { DashboardWidget, DashboardPeriod };
 export interface DashboardResponse {
   widgets: DashboardWidget[]; analytics: boolean; registration_analytics?: boolean;

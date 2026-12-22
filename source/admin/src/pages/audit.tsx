@@ -1,17 +1,17 @@
 import { useCabinetIdentity } from "../lib/identity";
 import { staffActionLabels } from "../../../core/src/domains/audit/staff-actions";
 import { Button } from "../components/cabinet-button";
-import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { mergeRowBatch, readRowWindow } from "@munar/client/row-window";
 import { Space, Tag, Typography, Alert } from "../display-ui";
 import { ListFilter } from "lucide-react";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker, Select, Switch } from "../forms-ui";
 import type { ColumnsType } from "../interactive-ui";
 
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import type { AuditEntryJson, AuditListResponse } from "../lib/types";
 
 const PAGE_SIZE = 50;

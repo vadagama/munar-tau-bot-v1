@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./supabase", () => ({
+vi.mock("@munar/client/supabase", () => ({
   getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "test-token" } } }) } }),
 }));
 
@@ -17,7 +17,7 @@ describe("API region routing", () => {
     vi.stubEnv("VITE_SUPABASE_FUNCTION_REGION", region);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ entries: [] })));
     vi.stubGlobal("fetch", fetchMock);
-    const { apiFetch } = await import("./api");
+    const { apiFetch } = await import("@munar/client/api");
     await apiFetch("/v1/audit", { query: { limit: "50", entity_type: "person" } });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url.pathname).toBe("/functions/v1/api/v1/audit");
@@ -34,7 +34,7 @@ it("позволяет экрану регистрации обработать 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
     error: { code: "NO_PROFILE", message: "Профиль не найден" },
   }), { status: 401 })));
-  const { apiFetch } = await import("./api");
+  const { apiFetch } = await import("@munar/client/api");
   await expect(apiFetch("/v1/resident/registration", { redirectOnUnauthorized: false }))
     .rejects.toMatchObject({ code: "NO_PROFILE", status: 401 });
 });

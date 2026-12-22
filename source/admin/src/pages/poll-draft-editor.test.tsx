@@ -2,10 +2,10 @@ import { getButton,findButton } from "../test/buttons";
 import { cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
 import { afterEach,expect,it,vi } from "vitest";
 import { PollDraftEditor } from "./poll-draft-editor";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import type { PollView } from "./poll-types";
-vi.mock("../lib/api",async importOriginal=>({
-  ...await importOriginal<typeof import("../lib/api")>(),apiFetch:vi.fn(),
+vi.mock("@munar/client/api",async importOriginal=>({
+  ...await importOriginal<typeof import("@munar/client/api")>(),apiFetch:vi.fn(),
 }));
 const poll:PollView={id:"poll",question:"Старый вопрос",options:[{key:"stable_a",label:"Да"},{key:"stable_b",label:"Нет"}],building_ids:["house"],buildings:[{id:"house",label:"Дом 1"}],closes_at:"2026-11-01T10:00:00Z",state:"draft",version:1,cancel_reason:null,informational:true,can_manage:true,can_answer:false,can_results:false,deadline_passed:false};
 afterEach(()=>{cleanup();vi.clearAllMocks();vi.restoreAllMocks();});

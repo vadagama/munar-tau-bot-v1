@@ -2,7 +2,7 @@ import { Alert, Space, LoadingPlaceholder, Typography } from "../display-ui";
 import { useEffect, useState } from "react";
 import { Form, Input, Select, type FormInstance } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 type Row = Record<string, unknown>;
 export interface DocumentVersionOption { id: string; document_id: string; title: string; kind: string; audience: string; version: number; signed: boolean; label?: string; available?: boolean }
 interface Agreement { code: string; label: string; kind: string; signed_required: boolean }

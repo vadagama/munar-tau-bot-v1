@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialRuleEditor } from "./financial-rule-editor";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 const row = { id: "rule", version: 7, active: true, definition: { name: "Месячный отчёт", form: "monthly", form_description: "Внешняя форма", building_ids: ["house"], prepared_by: "preparer", reviewer_id: "reviewer", publisher_id: "publisher", required_agreements: [{ code: "audit_basis", label: "Заключение", kind: "decision_basis", signed_required: true }], channels: ["Стенд"], report_signed_required: true } };
 it("сохраняет исходный код основания и версию; конфликт оставляет введённую причину", async () => {

@@ -2,7 +2,7 @@ import { Button } from "@munar/ui";
 import "./demo.css";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrandLogo } from "../admin/src/components/brand-logo";
+import { BrandLogo } from "@munar/client/brand-logo";
 import { taskRequests } from "./demo-requests";
 import { WorkerApp } from "./worker-app";
 

@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RequestSettingsPage } from "./request-settings";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 const state = vi.hoisted(() => ({ roles: ["chairman"], identity: { me: { emulation: null as object | null } } }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/identity", () => ({ useCabinetIdentity: () => state }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it("настройки открываются страницей и сохраняют категории прежним API", async () => {

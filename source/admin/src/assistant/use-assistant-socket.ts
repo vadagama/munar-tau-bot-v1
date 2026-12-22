@@ -9,11 +9,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ApiClientError, apiFetch } from "../lib/api";
-import { appEnv } from "../lib/env";
+import { ApiClientError, apiFetch } from "@munar/client/api";
+import { appEnv } from "@munar/client/env";
 import { useCabinetIdentity } from "../lib/identity";
-import { getSupabase } from "../lib/supabase";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { getSupabase } from "@munar/client/supabase";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import type { AssistantTableData } from "./assistant-table";
 
 /** Ответ GET /v1/assistant/settings/me (S0 + поля эпохи из S1.3). */

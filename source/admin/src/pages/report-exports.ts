@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import type { ReportKind } from "./report-types";
 
 interface ExportJob {

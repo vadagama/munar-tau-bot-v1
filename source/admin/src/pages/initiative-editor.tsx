@@ -6,7 +6,7 @@ import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import dayjs from "dayjs";
 import { DeadlineDatePicker } from "../components/deadline-input";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { ActionPanel } from "./action-panel";
 import { isVersionConflict } from "./version-conflict";
 import { InitiativeDocumentPicker } from "./initiative-document-picker";

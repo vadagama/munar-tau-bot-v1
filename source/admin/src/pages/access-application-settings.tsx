@@ -5,7 +5,7 @@ import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { Alert, Space } from "../display-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { CardDrawer } from "./card-drawer";
 
 interface Assignment {

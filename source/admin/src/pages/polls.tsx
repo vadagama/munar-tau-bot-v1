@@ -1,4 +1,4 @@
-import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { mergeRowBatch, readRowWindow } from "@munar/client/row-window";
 import { Alert, Empty, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { ListFilter } from "lucide-react";
 import { useEffect,useRef,useState } from "react";
@@ -7,9 +7,9 @@ import { Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { PageLayout } from "../components/page-layout";
 import { ConfigurableTable } from "../components/configurable-table";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { CardDrawer } from "./card-drawer";
 import { PollDetails } from "./poll-details";
 import { PollResults } from "./poll-results";

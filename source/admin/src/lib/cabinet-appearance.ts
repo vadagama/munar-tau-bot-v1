@@ -2,8 +2,8 @@ import { createContext, useEffect, useLayoutEffect, useState } from "react";
 import {
   DEFAULT_CABINET_APPEARANCE, type CabinetAppearanceSettings,
 } from "../../../core/src/domains/cabinet/appearance";
-import { apiFetch } from "./api";
-import { usePageRefresh } from "./use-page-refresh";
+import { apiFetch } from "@munar/client/api";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 
 export const CABINET_APPEARANCE_PATH = "/v1/settings/cabinet-appearance";
 

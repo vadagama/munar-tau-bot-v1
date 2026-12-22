@@ -39,7 +39,7 @@ body { margin: 0; }
   .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(244px, 310px); gap: 16px; align-items: start; }
   @media (min-width: 1031px) { .home-layout { max-width: 800px; } }
   .hero { min-width: 0; background: var(--primary); color: var(--primary-foreground); border-radius: var(--radius-panel); overflow: hidden; padding: clamp(18px, 3vw, 28px); position: relative; isolation: isolate; }
-  .hero::before { content: ""; position: absolute; inset: 0 0 0 42%; z-index: -1; background: center 48% / cover url("../landing/public/complex-bg.jpg"); opacity: .35; mask-image: linear-gradient(90deg, transparent, #000 75%); }
+  .hero::before { content: ""; position: absolute; inset: 0 0 0 42%; z-index: -1; background: center 48% / cover url("@munar/client/login-bg.jpg"); opacity: .35; mask-image: linear-gradient(90deg, transparent, #000 75%); }
   .hero h2 { font-weight: 630; }
   .hero-actions { margin-top: 16px; }
   .hero [data-slot="button"] { background: var(--card); color: var(--primary); }

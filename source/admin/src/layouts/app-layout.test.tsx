@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import * as features from "../lib/cabinet-features";
 import { AppLayout } from "./app-layout";
 
@@ -25,7 +25,7 @@ vi.mock("../lib/identity", async importOriginal => ({
     } : undefined,
   }),
 }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn().mockResolvedValue({ items: [] }) }));
 afterEach(() => {
   cleanup();
   state.roles = ["chairman", "tech_admin"];
@@ -141,10 +141,10 @@ it("импорт и экспорт раскрывает настройки и в
   expect(screen.queryByRole("menuitem", { name: "Помещения" })).toBeNull();
 });
 
-it("вне эмуляции не показывает выбор роли и не загружает персон", () => {
+it("вне эмуляции каркас не загружает персон и списки обращений, заданий и аварий", () => {
   show();
   expect(screen.queryByRole("combobox", { name: "Роль эмуляции" })).toBeNull();
-  const allowed = ["/v1/requests/search", "/v1/tasks", "/v1/incidents", "/v1/meta/cabinet-appearance"];
+  const allowed = ["/v1/meta/cabinet-appearance"];
   expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => !allowed.includes(path))).toEqual([]);
 });
 it.each([false, true])("профиль показывает инициалы и меню выхода на узком экране: %s", narrow => {

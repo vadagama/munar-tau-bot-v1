@@ -5,15 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
 import type { Lang } from "./premises-model";
 import { residentDate } from "./record-date";
-
-export const communityLabels = {
-  publications: ["Публикация", "Жарияланым"],
-  documents: ["Документ", "Құжат"],
-  polls: ["Опрос", "Сауалнама"],
-  initiatives: ["Инициатива", "Бастама"],
-  incidents: ["Инцидент", "Оқиға"],
-} as const;
-export type CommunityKind = keyof typeof communityLabels;
+import { communityLabels, type CommunityKind } from "./community-labels";
 
 interface CardData {
   title?: string;

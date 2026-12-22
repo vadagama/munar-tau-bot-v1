@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { CabinetAppearance } from "../../../../core/src/domains/cabinet/appearance";
-import { BrandLogo } from "../brand-logo";
+import { BrandLogo } from "@munar/client/brand-logo";
 import { Menu } from "../../interactive-ui/navigation";
 import evening from "./artwork/evening.webp";
 import winter from "./artwork/winter.webp";

@@ -1,6 +1,6 @@
 import { residentCardRoute } from "../../core/src/bot/resident-card-route";
-import { ApiClientError, apiFetch as oidcFetch, requestJson, type ApiRequest } from "../../admin/src/lib/api";
-import { appEnv } from "../../admin/src/lib/env";
+import { ApiClientError, apiFetch as oidcFetch, requestJson, type ApiRequest } from "@munar/client/api";
+import { appEnv } from "@munar/client/env";
 
 export { ApiClientError };
 

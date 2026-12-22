@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { PAGE_REFRESH_EVENT, usePageRefresh } from "./use-page-refresh";
+import { PAGE_REFRESH_EVENT, usePageRefresh } from "@munar/client/use-page-refresh";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 

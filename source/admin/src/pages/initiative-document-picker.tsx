@@ -2,7 +2,7 @@ import { Alert, Space, LoadingPlaceholder } from "../display-ui";
 import { useEffect,useRef,useState } from "react";
 import { Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 interface Doc {id:string;title:string;kind:string}
 export function InitiativeDocumentPicker({value,onChange,disabled}:{value?:string;onChange?:(value:string|undefined)=>void;disabled?:boolean}){
  const [docs,setDocs]=useState<Doc[]>([]),[offset,setOffset]=useState(0),[total,setTotal]=useState(0),[selected,setSelected]=useState<string>();

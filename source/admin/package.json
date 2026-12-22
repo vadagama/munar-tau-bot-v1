@@ -11,11 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@munar/client": "0.0.0",
     "@munar/ui": "0.0.0",
     "@refinedev/core": "^4.0.0",
     "@refinedev/react-router": "^1.0.1",
     "@supabase/supabase-js": "^2.47.0",
-    "@wailsio/runtime": "3.1.0",
     "dayjs": "^1.11.23",
     "lucide-react": "^1.88.0",
     "radix-ui": "^1.8.2",

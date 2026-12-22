@@ -6,7 +6,7 @@ import { RegistryPage } from "../registry";
 import { mapBuildings, resolveMapBuilding } from "./buildings";
 
 vi.mock("../../lib/identity", () => ({ useCabinetIdentity: () => ({ roles: ["chairman"] }) }));
-vi.mock("../../lib/api", () => ({
+vi.mock("@munar/client/api", () => ({
   apiFetch: async (path: string) => path.endsWith("/barriers")
     ? { barriers: [{ kind: "barrier", name: "Въезд", latitude: 43.191046, longitude: 76.853246 }] }
     : ({ items: path.endsWith("premises")

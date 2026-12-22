@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { AccessApplicationsPage } from "./access-applications";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers(); });
 
 it("показывает дату подачи по Алматы, текущее назначение и действия из карточки", async () => {

@@ -2,7 +2,7 @@
 import React from "../../source/node_modules/react";
 import {renderToStaticMarkup} from "../../source/node_modules/react-dom/server";
 import {Map, Plus, Minus, Maximize, ArrowLeft, Search, ChevronRight, Building2} from "../../source/node_modules/lucide-react";
-import {BrandLogo} from "../../source/admin/src/components/brand-logo";
+import {BrandLogo} from "../../source/client/src/brand-logo";
 import {Button} from "../../source/ui/src/components/ui/button";
 import {Input} from "../../source/ui/src/components/ui/input";
 import {Badge} from "../../source/ui/src/components/ui/badge";

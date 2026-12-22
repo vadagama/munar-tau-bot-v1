@@ -1,6 +1,6 @@
 import { sortBuildingOptions } from "../lib/building-options";
 import { formatPremisesAddress } from "../../../core/src/locales/registry";
-import { mergeRowBatch, readRowWindow } from "../lib/row-window";
+import { mergeRowBatch, readRowWindow } from "@munar/client/row-window";
 import { Alert, Card, Empty, Space, LoadingPlaceholder, Tag, Typography } from "../display-ui";
 import { PageSearch } from "../components/page-controls";
 import { ListFilters } from "../components/list-filters";
@@ -19,7 +19,7 @@ import { PageLayout } from "../components/page-layout";
 import { requestOverdue, requestOverdueDetails } from "./request-overdue";
 import { formatDateTime } from "../lib/format-date";
 import "./requests.css";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { ActionPanel } from "./action-panel";
 import { BoardView, ViewToggle, useBoardView } from "./board";
@@ -32,7 +32,7 @@ import { RequestKind, RequestUrgency, REQUEST_KINDS, REQUEST_URGENCIES } from ".
 import { OpenTasksNotice, type RelatedTask } from "./open-tasks-notice";
 import { Form, Input, InputNumber, Select, type FormInstance } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { useCabinetIdentity } from "../lib/identity";
 type Row = Record<string, unknown>;
 export const REQUEST_STATES: Record<string, string> = {

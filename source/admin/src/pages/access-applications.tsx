@@ -7,7 +7,7 @@ import { PageSearch } from "../components/page-controls";
 import { PageLayout } from "../components/page-layout";
 import { Alert, Space, Tag } from "../display-ui";
 import { Segmented, type TableColumnsType } from "../interactive-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { sortBuildingOptions } from "../lib/building-options";
 import { formatDateTime } from "../lib/format-date";
 import { AccessApplicationDrawer } from "./access-application-drawer";

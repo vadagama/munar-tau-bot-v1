@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, Skeleton } from "@munar/ui";
-import { BrandLogo } from "../../admin/src/components/brand-logo";
+import { BrandLogo } from "@munar/client/brand-logo";
 import { ArrowLeft, ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import type { Lang } from "./premises-model";

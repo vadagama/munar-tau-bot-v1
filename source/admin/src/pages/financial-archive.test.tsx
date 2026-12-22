@@ -1,8 +1,8 @@
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialArchive } from "./financial-archive";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it("после создания исправления раскрывает новый комплект", () => {
   const first = { id: "v1", version: 1, title: "Первый отчёт", body: "Прежние данные", period_from: "2026-09-01", period_to: "2026-09-30", published_at: "date", replaced_at: null, approved: true, needs_fix: false, correction_note: "", documents: [] };

@@ -1,6 +1,6 @@
 import { ZoomIn, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { apiFetch } from "../../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 export type Marker = [label: string, left: number, top: number, width: number, height: number];
 export type MarkerMap = Record<string, Marker[]>;

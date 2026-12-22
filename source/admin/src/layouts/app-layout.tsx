@@ -1,14 +1,12 @@
 import { ProfileMenu } from "./profile-menu";
-import { Alert, Badge, LoadingPlaceholder, Space, Typography } from "../display-ui";
-import { PAGE_REFRESH_EVENT, usePageRefresh } from "../lib/use-page-refresh";
-import { useSessionActivity } from "../lib/use-session-activity";
-import { apiFetch } from "../lib/api";
+import { Alert, LoadingPlaceholder, Space, Typography } from "../display-ui";
+import { PAGE_REFRESH_EVENT, usePageRefresh } from "@munar/client/use-page-refresh";
+import { useSessionActivity } from "@munar/client/use-session-activity";
+import { apiFetch } from "@munar/client/api";
 import { SESSION_ACTIVITY_PATH } from "../../../core/src/auth/session";
-import { DayQueueProvider, useDayQueue } from "../lib/day-queue";
 import { Menu as MenuIcon } from "lucide-react";
 import { useMobile } from "../lib/use-mobile";
-import { useEffect, useState } from "react";
-import { cabinetTokens as token } from "../lib/cabinet-theme";
+import { Suspense, useEffect, useState } from "react";
 import { incidentsMenuVisible, initiativesEnabled, worksMenuVisible } from "../lib/cabinet-features";
 import { Drawer, Layout } from "../interactive-ui";
 import { Button } from "../components/cabinet-button";
@@ -22,24 +20,13 @@ import {
   canSeeTemplates,
   useCabinetIdentity,
 } from "../lib/identity";
-import { isAndroidStaff } from "../lib/env";
+import { isAndroidStaff } from "@munar/client/env";
 import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
 import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
 import { CabinetAppearanceContext, useCabinetAppearance } from "../lib/cabinet-appearance";
 import { CABINET_APPEARANCE_EDIT_ROLES, DEFAULT_CABINET_APPEARANCE } from "../../../core/src/domains/cabinet/appearance";
 
 const { Header, Sider, Content } = Layout;
-
-// Бейдж пункта меню: тихий нейтральный счётчик, только когда есть работа.
-export function MenuLabel({ label, count }: { label: string; count: number }) {
-  if (count <= 0) return <>{label}</>;
-  return (
-    <Space size={6}>
-      <span>{label}</span>
-      <Badge count={count} overflowCount={99} color={token.colorTextSecondary} />
-    </Space>
-  );
-}
 
 // Layout кабинета: на узких экранах (<992px) меню становится оверлеем
 // с гамбургером в шапке, затемнением и закрытием по тапу/Esc/переходу.
@@ -52,7 +39,6 @@ export function AppLayout() {
   usePageRefresh(refreshIdentity);
   useSessionActivity(!!identity, method => apiFetch(SESSION_ACTIVITY_PATH, { method }));
   const { mutate: logout } = useLogout();
-  const queue = useDayQueue();
   const appearance = useCabinetAppearance(!!identity && canSeeTasks(roles));
   const canEditAppearance = !identity?.me.person.is_test &&
     CABINET_APPEARANCE_EDIT_ROLES.some(role => roles.includes(role));
@@ -96,17 +82,17 @@ export function AppLayout() {
     ] : []),
   ];
   const items = [
-    { key: "/", label: <MenuLabel label={cabinetSections["/"].label} count={0} /> },
+    { key: "/", label: cabinetSections["/"].label },
     ...(isAndroidStaff && canSeeTasks(roles) ? [{ key: "/work", label: cabinetSections["/work"].label }] : []),
     ...(roles.some(role => ["chairman", "administrator", "deputy", "executor", "duty"].includes(role))
       ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
-    { key: "/requests", label: <MenuLabel label={cabinetSections["/requests"].label} count={queue.requestsNew.length + queue.requestsAction.length} /> },
-    ...(canSeeTasks(roles) ? [{ key: "/tasks", label: <MenuLabel label={cabinetSections["/tasks"].label} count={queue.tasksAccept.length + queue.tasksReview.length} /> }] : []),
+    { key: "/requests", label: cabinetSections["/requests"].label },
+    ...(canSeeTasks(roles) ? [{ key: "/tasks", label: cabinetSections["/tasks"].label }] : []),
     ...(worksMenuVisible && manager ? [{ key: "works", label: cabinetSections["works"].label, children: [
       { key: "/common-works", label: cabinetSections["/common-works"].label },
       { key: "/job-templates", label: cabinetSections["/job-templates"].label },
     ] }] : []),
-    ...(incidentsMenuVisible ? [{ key: "/incidents", label: <MenuLabel label={cabinetSections["/incidents"].label} count={queue.incidentsAction.length} /> }] : []),
+    ...(incidentsMenuVisible ? [{ key: "/incidents", label: cabinetSections["/incidents"].label }] : []),
     { key: "/publications", label: cabinetSections["/publications"].label },
     { key: "/documents", label: cabinetSections["/documents"].label },
     { key: "/polls", label: cabinetSections["/polls"].label },
@@ -151,7 +137,6 @@ export function AppLayout() {
   return (
     <CabinetAppearanceContext.Provider value={{ ...appearance, canEdit: canEditAppearance }}>
     <CabinetSectionContext.Provider value={selectedPath}>
-    <DayQueueProvider>
     <Layout style={{ minHeight: "100vh" }}>
       {narrow ? <Drawer title="Меню кабинета" placement="left" width="min(320px, 100vw)"
         open={menuOpen} rootClassName="cabinet-menu-drawer" onClose={() => setMenuOpen(false)} styles={{ body: { padding: 0 } }}>
@@ -168,11 +153,12 @@ export function AppLayout() {
           </Space>
         </Header>
         <Content className="cabinet-content" style={{ width: "100%", padding: "24px 24px 48px" }}>
-          <Outlet key={identity.me.profile.id} />
+          <Suspense fallback={<LoadingPlaceholder />}>
+            <Outlet key={identity.me.profile.id} />
+          </Suspense>
         </Content>
       </Layout>
     </Layout>
-    </DayQueueProvider>
     </CabinetSectionContext.Provider>
     </CabinetAppearanceContext.Provider>
   );

@@ -8,7 +8,7 @@ import { PageSearch } from "../components/page-controls";
 import { PageLayout } from "../components/page-layout";
 import { Alert, Space, Tag, Typography } from "../display-ui";
 import { Form, Input, Select } from "../forms-ui";
-import { apiFetch, type ApiRequest } from "../lib/api";
+import { apiFetch, type ApiRequest } from "@munar/client/api";
 import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import { CardDrawer } from "./card-drawer";
 

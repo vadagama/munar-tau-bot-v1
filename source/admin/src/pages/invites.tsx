@@ -7,10 +7,10 @@ import { PageSearch } from "../components/page-controls";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { TelegramHandle } from "../components/telegram-handle";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { useEffect, useRef, useState } from "react";
 
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { displayKind, displayRole } from "./registry";
 type Row = Record<string, unknown> & Pick<InviteLink, "id" | "expires_at"> & { link?: string | null };
 export function InvitesPage() {

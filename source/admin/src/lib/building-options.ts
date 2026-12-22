@@ -1,5 +1,5 @@
 import { compareBuildingAddresses, formatBuildingAddress } from "../../../core/src/locales/registry";
-import { ApiClientError, apiFetch } from "./api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 
 export type AudienceBuilding = {
   id: string;

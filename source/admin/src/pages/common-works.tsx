@@ -10,7 +10,7 @@ import { ProcessOverview, ProcessActions, ProcessHistory } from "../components/p
 import { DetailSection } from "../components/detail-section";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { isVersionConflict, VERSION_CONFLICT_MESSAGE } from "./version-conflict";
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { cabinetTokens as token } from "../lib/cabinet-theme";
 import { Checkbox, Form, Input, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 type Row = Record<string, unknown>;
 const required = [{ required: true, message: "Заполните поле" }];
 const labels: Record<string, string> = {

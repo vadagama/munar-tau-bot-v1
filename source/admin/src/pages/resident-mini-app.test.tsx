@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.mock("../lib/supabase", () => ({ getSupabase: () => null }));
+vi.mock("@munar/client/supabase", () => ({ getSupabase: () => null }));
 
 afterEach(() => {
   cleanup();

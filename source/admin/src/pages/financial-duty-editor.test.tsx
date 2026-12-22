@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinancialDutyEditor } from "./financial-duty-editor";
-import { apiFetch } from "../lib/api";
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+import { apiFetch } from "@munar/client/api";
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 it("передача отправляет только ответственных, исходную версию и причину; ошибка сохраняет ввод", async () => {
   vi.mocked(apiFetch).mockImplementation(async (_, request) => { if (request?.method) throw new Error("Нет полномочий"); return { items: ["p", "r", "u"].map(id => ({ id, full_name: id, roles: ["administrator"] })) }; });

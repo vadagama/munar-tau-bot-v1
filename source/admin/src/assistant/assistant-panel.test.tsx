@@ -71,8 +71,8 @@ class FakeWebSocket {
   }
 }
 
-vi.mock("../lib/api", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/api")>(),
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(),
   apiFetch: vi.fn(),
 }));
 vi.mock("../lib/identity", () => ({
@@ -86,7 +86,7 @@ vi.mock("../lib/identity", () => ({
     },
   }),
 }));
-vi.mock("../lib/supabase", () => ({
+vi.mock("@munar/client/supabase", () => ({
   getSupabase: () => ({
     auth: {
       getSession: async () => ({ data: { session: { access_token: state.jwt } } }),
@@ -94,8 +94,8 @@ vi.mock("../lib/supabase", () => ({
     },
   }),
 }));
-vi.mock("../lib/env", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/env")>(),
+vi.mock("@munar/client/env", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/env")>(),
   appEnv: {
     supabaseUrl: "https://supabase.example",
     supabaseKey: "anon",
@@ -111,7 +111,7 @@ vi.mock("../lib/env", async importOriginal => ({
 // WebSocket в jsdom подменяем фейком до импорта панели.
 vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
 
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 
 const accessEnabled = {
   enabled: true,

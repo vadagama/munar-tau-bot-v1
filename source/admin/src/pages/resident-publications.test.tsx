@@ -3,9 +3,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ResidentHome } from "../../../resident/src/shell";
 import { isAllowedFileUrl } from "../../../resident/src/file-url";
 import { ResidentPublications } from "../../../resident/src/publications";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const id = "65f34c43-3ee9-4c6f-9968-fc481fff69ab";

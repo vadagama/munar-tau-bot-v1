@@ -2,7 +2,7 @@ import { FileText, Image, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "../components/cabinet-button";
 import { Modal } from "../interactive-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 const reportFileExtensions = ".jpg,.jpeg,.png,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp";
 

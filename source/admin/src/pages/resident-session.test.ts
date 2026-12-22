@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiClientError, apiFetch as send } from "../lib/api";
+import { ApiClientError, apiFetch as send } from "@munar/client/api";
 import { apiFetch, onSessionExpired } from "../../../resident/src/api";
 
-vi.mock("../lib/api", async importOriginal => ({
-  ...await importOriginal<typeof import("../lib/api")>(), apiFetch: vi.fn(),
+vi.mock("@munar/client/api", async importOriginal => ({
+  ...await importOriginal<typeof import("@munar/client/api")>(), apiFetch: vi.fn(),
 }));
 
 const path = "/v1/resident/registration";

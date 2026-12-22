@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { GateSettingsPage } from "./gate-settings";
 
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("показывает виды ограждений в одной таблице с поиском", async () => {

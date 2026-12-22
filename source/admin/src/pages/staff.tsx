@@ -14,8 +14,8 @@ import { PageLayout } from "../components/page-layout";
 import { TelegramHandle } from "../components/telegram-handle";
 import { CardDrawer } from "./card-drawer";
 import { ActionPanel } from "./action-panel";
-import { apiFetch } from "../lib/api";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { apiFetch } from "@munar/client/api";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import {
   isVersionConflict,
   VERSION_CONFLICT_MESSAGE,

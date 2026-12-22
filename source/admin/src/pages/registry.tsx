@@ -14,7 +14,7 @@ import { REGISTRATION_REVIEWER_ROLES } from "../components/process-guidance";
 import { ConfigurableTable } from "../components/configurable-table";
 import { PageLayout } from "../components/page-layout";
 import { TelegramHandle } from "../components/telegram-handle";
-import { usePageRefresh } from "../lib/use-page-refresh";
+import { usePageRefresh } from "@munar/client/use-page-refresh";
 import { ActionPanel } from "./action-panel";
 import { CardDrawer } from "./card-drawer";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +22,7 @@ import { Modal, Popconfirm } from "../interactive-ui";
 import { Form, Input, InputNumber, Select } from "../forms-ui";
 import { Button } from "../components/cabinet-button";
 import { RowActionButton } from "../components/row-action-button";
-import { ApiClientError, apiFetch } from "../lib/api";
+import { ApiClientError, apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 
 type Row = Record<string, unknown>;

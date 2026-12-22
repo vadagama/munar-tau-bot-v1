@@ -1,8 +1,6 @@
 import type { Actor } from "../../pdp/types.ts";
-import { can } from "../../pdp/evaluate.ts";
-import { ApiError } from "../../errors/api.ts";
 import type { RegistryDeps } from "../registry/service.ts";
-import { registryScope } from "../registry/access.ts";
+import { registrationReviewScope } from "../registrations/queries.ts";
 import type { Row } from "../registry/validation.ts";
 import { dashboardPeriod } from "./period.ts";
 
@@ -12,9 +10,7 @@ import { dashboardPeriod } from "./period.ts";
  * анкеты без помещения видны целиком, привязки — по домовой области.
  */
 export async function dashboardRegistrationsAnalytics(deps: RegistryDeps, actor: Actor, period: unknown) {
-  if (!can(actor, "registration.review").allow) throw new ApiError("FORBIDDEN");
-  const scope = actor.assignments.some(a => a.role === "tech_admin") ? null
-    : registryScope(actor);
+  const scope = registrationReviewScope(actor);
   const range = dashboardPeriod(period);
   const [result] = await deps.db.query<Row>(`with visible as (
       select r.decided_at,(r.premises_id is not null) as binding

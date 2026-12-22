@@ -12,10 +12,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AssistantSettingsPage } from "./assistant-settings";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 
 const identityState = vi.hoisted(() => ({ emulation: false, allowed: true }));
-vi.mock("../lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@munar/client/api", () => ({ apiFetch: vi.fn() }));
 vi.mock(
   "../lib/identity",
   () => ({

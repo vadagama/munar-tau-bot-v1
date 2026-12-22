@@ -5,7 +5,7 @@ import {
 } from "../../../worker-prototype/model";
 import type { RequestDetails } from "../../../worker-prototype/task-request";
 import { TASK_ACTION_TEXT } from "../../../core/src/locales/tasks";
-import { ApiClientError, apiFetch, type ApiRequest } from "../lib/api";
+import { ApiClientError, apiFetch, type ApiRequest } from "@munar/client/api";
 import type { CabinetIdentity } from "../lib/identity";
 
 type StoredFile = { id: string; filename: string; mime: string; status?: string; owner_type?: string; owner_id?: string; bucket?: string };

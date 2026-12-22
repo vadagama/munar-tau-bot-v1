@@ -6,7 +6,7 @@ import { PageLayout } from "../../components/page-layout";
 import { useCabinetIdentity } from "../../lib/identity";
 import { mapBuildings, type MapBuilding } from "./buildings";
 import { Switch } from "../../forms-ui";
-import { apiFetch } from "../../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { labelPosition, registryMarkers, type Layer, type Barrier, type Premise } from "./object-layers";
 import neighborhood from "./neighborhood.webp";
 import { attachMapCamera } from "./map-camera";

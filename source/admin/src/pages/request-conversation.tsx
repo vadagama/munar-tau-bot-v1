@@ -4,7 +4,7 @@ import { Button } from "../components/cabinet-button";
 import { DetailSection } from "../components/detail-section";
 import { Input, Upload } from "../forms-ui";
 import { Tabs } from "../interactive-ui";
-import { apiFetch } from "../lib/api";
+import { apiFetch } from "@munar/client/api";
 import { formatDateTime } from "../lib/format-date";
 import { ActionPanel } from "./action-panel";
 
