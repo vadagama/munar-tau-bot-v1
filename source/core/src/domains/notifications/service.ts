@@ -1,19 +1,19 @@
 import { fmtDate } from "../../bot/text.ts";
 import { publicationButton } from "../../bot/publication-button.ts";
-import { initiativeNoticeAllowed,moderationNoticeAllowed } from "../initiatives/notices.ts";
-import { pollNoticeAllowed, type PollNoticeEvent } from "../polls/notices.ts";
+import { initiativeNoticeAllowed, moderationNoticeAllowed } from "../initiatives/notices.ts";
+import { pollNoticeAllowed } from "../polls/notices.ts";
 import { pollRow } from "../polls/access.ts";
 import { pollOptionRows } from "../../bot/poll-keyboard.ts";
 import { messageButton } from "../../templates/message.ts";
 import { getTemplate } from "../../templates/catalog/index.ts";
 import { btn, inlineMarkup } from "../../bot/keyboard.ts";
-import { type NoticeText, renderNotice } from "../../templates/notice.ts";
+import { renderNotice } from "../../templates/notice.ts";
 import { loadTemplateStore } from "../../templates/store.ts";
 import { financialOwnerBuildings, publicFinancialHeads } from "../publications/financial-access.ts";
 import { financialScope } from "../publications/financial-rules.ts";
 import { financialNoticeAllowed } from "../publications/financial-notices.ts";
 import { requireIncident } from "../incidents/access.ts";
-import { audienceMember, type AudienceScope } from "../incidents/audience.ts";
+import { audienceMember } from "../incidents/audience.ts";
 import { requireTask } from "../tasks/access.ts";
 import { entryMarkup, notificationParts } from "./text.ts";
 import { enqueuePublicationFiles } from "./publication-files.ts";
@@ -23,93 +23,13 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import { jsonValue } from "../registry/validation.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
-import { SqlAdminRepo } from "../admin/repo.ts";
-import { buildActorForProfile } from "../admin/actor-service.ts";
 import { requireRequest } from "../requests/access.ts";
 import { requireDocument } from "../documents/access.ts";
 import { deliveryMode, type EventType, type PreferenceMode } from "./policy.ts";
 import { gateNoticeAllowed } from "../access-applications/gate-access.ts";
-import type { BotKind } from "../../bot/bots.ts";
+import type { NoticeOptions, Notice } from "./outbox.ts";
+import { recipientActor } from "./recipient.ts";
 
-export interface NoticeOptions {
-  accessApplicationId?: string;
-  accessApplicationManager?: boolean;
-  initiativeId?: string;
-  initiativeReview?: boolean;
-  moderationActionId?: string;
-  pollId?: string;
-  pollEvent?: PollNoticeEvent;
-  financialVersionId?: string;
-  financialObligationId?: string;
-  documentId?: string;
-  scope?: AudienceScope[];
-  incidentId?: string;
-  signalId?: string;
-  publicationId?: string;
-  publicationAttachmentId?: string;
-  type?: EventType;
-  requestId?: string;
-  messageId?: string;
-  miniAppRequestAction?: boolean;
-  miniAppAddPremises?: boolean;
-  taskId?: string;
-  registrationAccess?: { premisesId: string | null; role: string };
-  audience?: "personal" | "resident" | "staff" | "publication";
-  /** Канал-бот доставки (ADR-009): по умолчанию — бот жителей. */
-  bot?: BotKind;
-  important?: boolean;
-  buildingIds?: string[];
-  isTest?: boolean;
-}
-export type Notice =
-  & NoticeOptions
-  & {
-    personId: string;
-    key: string;
-  }
-  & (
-    | { text: NoticeText; template?: never; vars?: never }
-    | { template: string; vars: Record<string, unknown>; text?: never }
-  );
-
-/** Вызывается в бизнес-транзакции; сеть выполняется только диспетчером. */
-export async function enqueueNotice(exec: DbExecutor, notice: Notice) {
-  await exec.query(
-    "insert into outbox(event_type,payload,dedup_key) values ('notification.requested',$1::text::jsonb || jsonb_build_object('isTest',coalesce(($1::text::jsonb->>'isTest')::boolean,(select is_test from person where id=$3))),$2) on conflict(dedup_key) where dedup_key is not null do nothing",
-    [
-      JSON.stringify(noticePayload(notice)),
-      notice.key,
-      notice.personId,
-    ],
-  );
-}
-function noticePayload(notice:Notice) {
-  return notice.text && typeof notice.text==="object" && "template" in notice.text
-    ? {...notice,...notice.text,text:undefined}:notice;
-}
-/** Общая атомарная постановка небольшого списка: один SQL roundtrip на всех
- * участников события, а не отдельный запрос на каждого из нескольких сотен. */
-export async function enqueueNoticeBatch(exec:DbExecutor,notices:readonly Notice[]):Promise<void> {
-  if(!notices.length)return;
-  if(notices.some(notice=>!notice.key.trim()))throw new Error("Пустой ключ уведомления");
-  await exec.query(`insert into outbox(event_type,payload,dedup_key)
-    select 'notification.requested',n.value || jsonb_build_object('isTest',coalesce((n.value->>'isTest')::boolean,p.is_test)),n.value->>'key'
-    from jsonb_array_elements($1::text::jsonb) n(value) join person p on p.id=(n.value->>'personId')::uuid
-    on conflict(dedup_key) where dedup_key is not null do nothing`,[JSON.stringify(notices.map(noticePayload))]);
-}
-export async function recipientActor(
-  exec: DbExecutor,
-  personId: string,
-): Promise<Actor | null> {
-  const [row] = await exec.query<{ id: string }>(
-    "select p.id from profile p join person n on n.id=p.person_id where p.person_id=$1 and p.archived_at is null and n.status='active'",
-    [personId],
-  );
-  if (!row) return null;
-  const repo = new SqlAdminRepo(),
-    profile = await repo.getProfile(exec, row.id);
-  return profile ? buildActorForProfile(repo, exec, profile, new Date()) : null;
-}
 export async function noticeAllowed(
   exec: DbExecutor,
   actor: Actor,
@@ -665,3 +585,7 @@ export async function dispatchNotices(
     return count;
   });
 }
+
+export { type NoticeOptions, type Notice, enqueueNotice, enqueueNoticeBatch } from "./outbox.ts";
+
+export { recipientActor } from "./recipient.ts";

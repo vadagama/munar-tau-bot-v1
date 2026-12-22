@@ -15,7 +15,7 @@ import {
   editRegistration,
   submitRegistration,
 } from "../../core/src/domains/registrations/service.ts";
-import { idempotent } from "../../core/src/domains/requests/service.ts";
+import { idempotent } from "../../core/src/db/idempotency.ts";
 import {
   expectedVersion,
   personalFields,

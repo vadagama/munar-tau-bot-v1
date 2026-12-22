@@ -1,4 +1,4 @@
-import { enqueueNoticeBatch, type Notice } from "../notifications/service.ts";
+import { enqueueNoticeBatch, type Notice } from "../notifications/outbox.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { checkTimerContract } from "../timing/contracts.ts";
 

@@ -5,9 +5,9 @@ import { ApiError } from "../../core/src/errors/api.ts";
 import {
   getPreferences,
   noticeAllowed,
-  type NoticeOptions,
   setPreference,
 } from "../../core/src/domains/notifications/service.ts";
+import type { NoticeOptions } from "../../core/src/domains/notifications/outbox.ts";
 import {
   completeFollowup,
   listFailures,

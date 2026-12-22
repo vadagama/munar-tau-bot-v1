@@ -1,6 +1,6 @@
 import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
-import { enqueueNotice } from "../notifications/service.ts";
+import { enqueueNotice } from "../notifications/outbox.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { canHandleGateApplication } from "./gate-access.ts";

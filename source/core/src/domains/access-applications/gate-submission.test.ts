@@ -2,12 +2,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { DbClient } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { MemoryAuditRepo } from "../../testing/memory.ts";
-import { recipientActor } from "../notifications/service.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { submitGateDraft } from "./gate-submission.ts";
 import { gateNoticeAllowed } from "./gate-access.ts";
 
-vi.mock("../notifications/service.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../notifications/service.ts")>(),
+vi.mock("../notifications/recipient.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../notifications/recipient.ts")>(),
   recipientActor: vi.fn(),
 }));
 

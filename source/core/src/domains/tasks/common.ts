@@ -7,7 +7,8 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content, dateInput } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { requireRequest } from "../requests/access.ts";
 import { checkVersion, CLOSED_STATES } from "../requests/fsm.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
@@ -19,7 +20,6 @@ import {
   requiredTasksAccepted,
   type TaskState,
 } from "./fsm.ts";
-import { dateInput } from "./service.ts";
 export interface CommonWorkRow extends Row {
   id: string;
   number: string;

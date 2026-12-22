@@ -3,11 +3,12 @@ import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content, dateInput } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { checkVersion, CLOSED_STATES } from "../requests/fsm.ts";
 import { publicTask, requireTask, TASK_SELECT, type TaskRow } from "./access.ts";
 import { nextTaskState } from "./fsm.ts";
-import { dateInput, taskLog } from "./service.ts";
+import { taskLog } from "./log.ts";
 import {
   type EvidenceRequirement,
   validateReport,

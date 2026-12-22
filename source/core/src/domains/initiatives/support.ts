@@ -4,7 +4,7 @@ import type { DbExecutor } from "../../db/client.ts";
 import { recordAudit,type RegistryDeps } from "../registry/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import { loadAudienceIntervals,audienceContinuous } from "../registry/audience-history.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { type Row } from "../registry/validation.ts";
 import { initiativeFields } from "./input.ts";

@@ -4,7 +4,7 @@ import { invalid, type Row } from "../registry/validation.ts";
 import { ApiError } from "../../errors/api.ts";
 import { fileUrl, type FileStorage } from "../requests/files.ts";
 import { financialArchive } from "./financial-access.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { requireCommon } from "../tasks/common.ts";
 import {
   type Publication,

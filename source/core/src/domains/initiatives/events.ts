@@ -1,5 +1,5 @@
 import type { DbExecutor } from "../../db/client.ts";
-import { enqueueNotice,enqueueNoticeBatch } from "../notifications/service.ts";
+import { enqueueNotice, enqueueNoticeBatch } from "../notifications/outbox.ts";
 import type { InitiativeRow } from "./types.ts";
 /** Область каждого управляющего повторно проверяется диспетчером и доставкой. */
 export async function enqueueInitiativeReview(exec:DbExecutor,row:InitiativeRow) {

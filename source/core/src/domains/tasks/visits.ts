@@ -5,7 +5,8 @@ import { can } from "../../pdp/evaluate.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content, dateInput } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { requestAccess, requireRequest } from "../requests/access.ts";
 import { checkVersion, CLOSED_STATES } from "../requests/fsm.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
@@ -15,7 +16,7 @@ import {
   taskResource,
   type TaskRow,
 } from "./access.ts";
-import { dateInput, taskLog } from "./service.ts";
+import { taskLog } from "./log.ts";
 import { fmtInterval } from "../../bot/text.ts";
 async function residentAccess(exec: DbExecutor, actor: Actor, task: TaskRow) {
   if (!task.request_id) throw new ApiError("FORBIDDEN");

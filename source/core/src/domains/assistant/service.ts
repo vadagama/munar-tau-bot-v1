@@ -11,7 +11,8 @@ import type { DbExecutor } from "../../db/client.ts";
 import type { AdminRepo } from "../admin/port.ts";
 import { buildActorForProfile } from "../admin/actor-service.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { invalid } from "../registry/validation.ts";
 import {
   decodeKeySecret,

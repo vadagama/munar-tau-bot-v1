@@ -1,7 +1,7 @@
 import { templateNotice } from "../../templates/notice.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import { jsonValue, type Row } from "../registry/validation.ts";
-import { enqueueNotice, type NoticeOptions } from "../notifications/service.ts";
+import { enqueueNotice, type NoticeOptions } from "../notifications/outbox.ts";
 /** NTF-02: резерву сообщается о недоставке, принятие сигнала не имитируется. */
 export async function emergencyDeliveryFailure(
   exec: DbExecutor,

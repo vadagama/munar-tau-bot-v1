@@ -15,78 +15,17 @@ import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
 import { ruleDeadline } from "../registry/time.ts";
 import { notifyPerson } from "../registrations/notifications.ts";
-import {
-  isManager,
-  type RequestRow,
-  requireRequest,
-  validateLocation,
-} from "./access.ts";
+import { isManager, type RequestRow, requireRequest, validateLocation } from "./access.ts";
 import { checkVersion, CLOSED_STATES, nextState } from "./fsm.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 
-export function content(value: unknown, label = "текст"): string {
-  if (typeof value !== "string" || !value.trim() || value.length > 10000) {
-    invalid(`Заполните ${label} (до 10000 символов)`);
-  }
-  return value.trim();
-}
 function choice(value: unknown, allowed: string[], fallback: string): string {
   const v = value ?? fallback;
   if (typeof v !== "string" || !allowed.includes(v)) {
     invalid("Недопустимое значение");
   }
   return v;
-}
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${
-      Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map((
-        [k, v],
-      ) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")
-    }}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-export async function idempotent<T>(
-  exec: DbExecutor,
-  actor: Actor,
-  endpoint: string,
-  key: unknown,
-  body: unknown,
-  fn: () => Promise<T>,
-  authorizeReplay?: (response: T) => Promise<unknown>,
-): Promise<T> {
-  if (typeof key !== "string" || !key.trim() || key.length > 200) {
-    invalid("Нужен Idempotency-Key (до 200 символов)");
-  }
-  const scope = `${actor.person.id}:${endpoint}`;
-  await exec.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
-    `${scope}:${key}`,
-  ]);
-  const hash = Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(canonical(body)),
-      ),
-    ),
-  ).map((n) => n.toString(16).padStart(2, "0")).join("");
-  const [old] = await exec.query<{ request_hash: string; response: unknown }>(
-    "select request_hash,response from idempotency_key where key=$1 and endpoint=$2",
-    [key, scope],
-  );
-  if (old) {
-    if (old.request_hash !== hash) throw new ApiError("IDEMPOTENCY_CONFLICT");
-    const response = jsonValue<T>(old.response);
-    await authorizeReplay?.(response);
-    return response;
-  }
-  const response = await fn();
-  await exec.query(
-    "insert into idempotency_key(key,endpoint,request_hash,response,status) values ($1,$2,$3,$4::text::jsonb,200)",
-    [key, scope, hash, JSON.stringify(response)],
-  );
-  return response;
 }
 async function category(exec: DbExecutor, id: unknown): Promise<string | null> {
   if (!id) return null;

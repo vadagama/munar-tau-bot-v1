@@ -5,9 +5,11 @@ import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
 import { requireRequest } from "../requests/access.ts";
 import { checkVersion } from "../requests/fsm.ts";
-import { content, idempotent, transitionRequestInTransaction } from "../requests/service.ts";
+import { content, dateInput } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
+import { transitionRequestInTransaction } from "../requests/service.ts";
 import { requireTask } from "./access.ts";
-import { createTaskInTransaction, dateInput } from "./service.ts";
+import { createTaskInTransaction } from "./service.ts";
 
 /** Задание, переход и outbox фиксируются вместе, включая защиту от повторов. */
 async function startWork(

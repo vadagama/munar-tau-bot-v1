@@ -5,7 +5,7 @@ import type { Actor } from "../../pdp/types.ts";
 import { requireGateCard, type GateCard } from "../access-applications/gate-queries.ts";
 import { APPLICATION_KINDS, type ApplicationKind } from "../access-applications/settings-catalog.ts";
 import { requireRequest, type RequestRow } from "../requests/access.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { jsonValue } from "../registry/validation.ts";
 import type { ApplicationTemplate, FavoriteItem, FavoritePage, FavoriteTemplate, FavoriteType, RequestTemplate } from "./model.ts";
 

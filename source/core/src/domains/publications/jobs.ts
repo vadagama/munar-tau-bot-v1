@@ -1,5 +1,5 @@
 import type { RegistryDeps } from "../registry/service.ts";
-import { recipientActor } from "../notifications/service.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import {
   broadcastPublication,
   type Publication,

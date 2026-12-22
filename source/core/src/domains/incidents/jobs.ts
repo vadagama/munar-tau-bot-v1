@@ -1,6 +1,7 @@
 import { templateNotice } from "../../templates/notice.ts";
 import type { RegistryDeps } from "../registry/service.ts";
-import { enqueueNotice, recipientActor } from "../notifications/service.ts";
+import { enqueueNotice } from "../notifications/outbox.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { startTimer } from "../registry/time.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { Row } from "../registry/validation.ts";

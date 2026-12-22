@@ -7,7 +7,7 @@ import { ApiError } from "../../errors/api.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import { recordAudit,type RegistryDeps } from "../registry/service.ts";
 import type { Row } from "../registry/validation.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { initiativeRow,requireInitiative } from "./access.ts";
 import type { InitiativeRow } from "./types.ts";

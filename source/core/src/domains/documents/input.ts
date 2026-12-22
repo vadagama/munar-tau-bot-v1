@@ -1,4 +1,4 @@
-import { content } from "../requests/service.ts";
+import { content } from "../../validation.ts";
 import { invalid, type Row } from "../registry/validation.ts";
 import { DOCUMENT_AUDIENCES, DOCUMENT_KINDS } from "./types.ts";
 

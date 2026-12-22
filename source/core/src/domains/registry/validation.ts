@@ -1,4 +1,5 @@
 import { ApiError } from "../../errors/api.ts";
+import { invalid } from "../../validation.ts";
 
 export const PREMISES_KINDS = [
   "apartment",
@@ -22,10 +23,6 @@ export const BASES = [
   "other",
 ] as const;
 export type Row = Record<string, unknown>;
-
-export function invalid(message: string): never {
-  throw new ApiError("VALIDATION_FAILED", message);
-}
 
 /** IMP-09: + и 8–15 цифр E.164; национальные 8/7 и 10 цифр — Казахстан. */
 export function normalizePhone(value: unknown): string {
@@ -79,11 +76,6 @@ export function validateConnectionRole(
     invalid("Для нежилого объекта выберите арендатора или родственника");
 }
 
-/** Session pooler может вернуть JSONB текстом (см. также audit/repo.ts). */
-export function jsonValue<T>(value: unknown): T {
-  return (typeof value === "string" ? JSON.parse(value) : value) as T;
-}
-
 export async function databaseValidation<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
@@ -110,3 +102,5 @@ export async function databaseValidation<T>(
     throw error;
   }
 }
+
+export { invalid, jsonValue } from "../../validation.ts";

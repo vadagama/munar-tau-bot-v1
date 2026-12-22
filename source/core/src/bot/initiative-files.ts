@@ -5,7 +5,7 @@ import { actorForTelegram } from "./registration.ts";
 import { loadDialog } from "./dialog.ts";
 import { initiativeStep } from "./initiatives.ts";
 import { prepareFile } from "../domains/requests/files.ts";
-import { idempotent } from "../domains/requests/service.ts";
+import { idempotent } from "../db/idempotency.ts";
 import { lockAudience } from "../domains/registry/audience-lock.ts";
 import { requireInitiative } from "../domains/initiatives/access.ts";
 import { message,messageButton } from "../templates/message.ts";
