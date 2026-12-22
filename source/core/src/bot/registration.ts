@@ -336,8 +336,14 @@ export async function registrationStep(
         );
         // Номер строки допустим только при ручном вводе по текущему списку.
         // Кнопка ссылается на конкретную показанную версию анкеты.
-        for (const key of Object.keys(state)) delete state[key];
-        state.scenario = "registration";
+        delete state.pending_options;
+        delete state.dispute_connection_options;
+        if (state.step === "reason_prompt" && ["reject", "dispute"].includes(String(state.reason_action))) {
+          delete state.step;
+          delete state.reason_action;
+          delete state.reason_id;
+          delete state.reason_version;
+        }
         const reviews = rows.map(r => ({ id: String(r.id), version: Number(r.version) }));
         state.pending_reviews = reviews;
         if (!rows.length) {

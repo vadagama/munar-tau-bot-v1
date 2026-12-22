@@ -599,6 +599,14 @@ describe("бот: подтверждение анкет собственнико
     expect(h.state.reason_id).toBe(REG_ID);
   });
 
+  it("просмотр очереди не сбрасывает исправление своей анкеты", async () => {
+    const h = harness({ profile: true });
+    Object.assign(h.state, { step: "fix_name", registration_id: REG_ID });
+    await registrationStep(h.deps, "100", "Алия");
+    await registrationStep(h.deps, "100", "/pending");
+    expect(h.state).toMatchObject({ step: "fix_phone", full_name: "Алия", registration_id: REG_ID });
+  });
+
   it("пустой обновлённый список отменяет старый выбор", async () => {
     const rows = [pendingRow];
     const h = harness({ profile: true, pendingRows: rows });
