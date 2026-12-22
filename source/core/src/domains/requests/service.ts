@@ -343,6 +343,10 @@ export async function deleteDraft(
   });
 }
 
+// Совместимость с прежними импортами. Внутри ядра используем модули напрямую.
+export { content } from "../../validation.ts";
+export { canonical, idempotent } from "../../db/idempotency.ts";
+
 export { inform, informManagers } from "./lifecycle.ts";
 
 export { listRequests, getRequest } from "./queries.ts";

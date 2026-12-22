@@ -181,6 +181,10 @@ export async function createTaskInTransaction(
 
 }
 
+// Совместимость с прежними импортами. Внутри ядра используем модули напрямую.
+export { dateInput } from "../../validation.ts";
+export { taskLog } from "./log.ts";
+
 export { evidenceInput } from "./input.ts";
 
 export { getTask, listTasks, listWorkerTasks, taskAssignees } from "./queries.ts";
