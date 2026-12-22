@@ -6,7 +6,7 @@
 этому руководству. Пользователь меняет строку в IDE сам либо просит агента —
 навык `switch-environment` и скрипт `environment-mode.mjs` делают то же самое.
 
-Решение зафиксировано в [ADR-029](../decisions/029-cloud-local-mode-switch.md).
+Решение зафиксировано в [ADR-033](../decisions/033-cloud-local-mode-switch.md).
 
 ## Переключатель
 
@@ -239,7 +239,7 @@ webhook'и не регистрируются.
 
 ## Связанные документы
 
-- [ADR-029. Переключатель облачного и локального режимов](../decisions/029-cloud-local-mode-switch.md)
+- [ADR-033. Переключатель облачного и локального режимов](../decisions/033-cloud-local-mode-switch.md)
 - [ADR-003. TypeScript, Edge Functions и разделение сред](../decisions/003-edge-functions-and-environments.md)
 - [ADR-002. Статическая админка на Cloudflare Pages](../decisions/002-admin-cloudflare-pages.md)
 - [ADR-021. AI-ассистент на Cloudflare Worker](../decisions/021-ai-assistant-cloudflare-worker.md)
