@@ -207,6 +207,11 @@ export async function processInbound(
       await exec.query("savepoint bot_scenario");
       let reply: BotReply = "";
       try {
+        // Старые кнопки /pending содержали только позицию. В отличие от
+        // ручного ввода, она относится к неизвестной версии списка.
+        if (bot === "resident" && callbackData && /^\/(approve|reject|dispute) \d+$/.test(callbackData)) {
+          throw new ApiError("CONCURRENT_MODIFICATION");
+        }
         const db = {
           ...deps.db,
           query: exec.query.bind(exec),

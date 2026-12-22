@@ -330,18 +330,19 @@ export async function registrationStep(
       }
       if (cmd === "/pending") {
         const rows = await exec.query<Row>(
-          `select r.id,r.draft,p.kind,p.number from registration r join premises p on p.id=r.premises_id
+          `select r.id,r.draft,p.kind,p.number,r.version from registration r join premises p on p.id=r.premises_id
           where r.review_stage='owner' and r.state in ('pending_review','need_clarification') and r.is_test=$2 and exists(select 1 from connection c where c.person_id=$1 and c.premises_id=r.premises_id and c.status='active' and c.role='owner')`,
           [actor.person.id, actor.person.isTest],
         );
+        // Номер строки допустим только при ручном вводе по текущему списку.
+        // Кнопка ссылается на конкретную показанную версию анкеты.
+        for (const key of Object.keys(state)) delete state[key];
+        state.scenario = "registration";
+        const reviews = rows.map(r => ({ id: String(r.id), version: Number(r.version) }));
+        state.pending_reviews = reviews;
         if (!rows.length) {
-          return message(
-            deps.templates,
-            L,
-            "registration.anket_na_podtverzhdenie_net",
-          );
+          return save(message(deps.templates, L, "registration.anket_na_podtverzhdenie_net"));
         }
-        state.pending_options = rows.map((r) => String(r.id));
         return save({
           text: message(deps.templates, L, "message.registration.pending", {
             registrations: safeBlock(numbered(rows.map((r) => {
@@ -354,7 +355,7 @@ export async function registrationStep(
             }))),
           }),
           // Решение по каждой анкете — кнопкой; отказ и спор спросят причину.
-          buttons: rows.map((r, i) => [
+          buttons: reviews.map((r, i) => [
             btn(
               messageButton(
                 deps.templates,
@@ -363,7 +364,7 @@ export async function registrationStep(
                 "approve",
                 { index: i + 1 },
               ),
-              `/approve ${i + 1}`,
+              `/approve ${r.id}:${r.version}`,
             ),
             btn(
               messageButton(
@@ -373,7 +374,7 @@ export async function registrationStep(
                 "reject",
                 { index: i + 1 },
               ),
-              `/reject ${i + 1}`,
+              `/reject ${r.id}:${r.version}`,
             ),
             btn(
               messageButton(
@@ -383,7 +384,7 @@ export async function registrationStep(
                 "dispute",
                 { index: i + 1 },
               ),
-              `/dispute ${i + 1}`,
+              `/dispute ${r.id}:${r.version}`,
             ),
           ]),
         });
@@ -893,26 +894,28 @@ export async function registrationStep(
         await disputeResidentConnection(d, actor, connectionTarget, reason);
         return save(message(deps.templates, L, "registration.reshenie_sohraneno"));
       }
-      const target = ref([
-        state.pending_options as string[],
-        state.dispute_options as string[],
-        state.status_options as string[],
-      ]);
+      const reviews = (state.pending_reviews ?? []) as { id: string; version: number }[];
+      const reference = parts[1];
+      const manualId = reference.includes(":") ? null : resolveRef(reference, [reviews.map(r => r.id)]);
+      const target = reviews.find(r => r.id === manualId || `${r.id}:${r.version}` === reference);
+      if (!target || !Number.isSafeInteger(target.version)) throw new ApiError("CONCURRENT_MODIFICATION");
       if (decision !== "approve" && !reason) {
         // Отказ и спор требуют основания: номер резолвим сразу, а следующее
         // сообщение собственника станет причиной решения (как в /edit —
         // резолв до очистки состояния).
         state.reason_action = decision;
-        state.reason_id = target;
+        state.reason_id = target.id;
+        state.reason_version = target.version;
         state.step = "reason_prompt";
         return save(reasonPromptText(deps.templates, L));
       }
       await reviewRegistration(
         d,
         actor,
-        target,
+        target.id,
         decision,
         {
+          expected_version: target.version,
           reason: reason ||
             message(deps.templates, L, "registration.reshenie_sobstvennika"),
         },
@@ -1645,6 +1648,7 @@ export async function registrationStep(
         if (!reason) return reasonPromptText(deps.templates, L);
         const action = String(state.reason_action ?? "");
         const target = String(state.reason_id ?? "");
+        const version = state.reason_version;
         if (!target) throw new ApiError("NOT_FOUND");
         for (const key of Object.keys(state)) delete state[key];
         if (action === "revoke") {
@@ -1652,12 +1656,14 @@ export async function registrationStep(
         } else if (action === "connection_dispute") {
           await disputeResidentConnection(d, actor, target, reason);
         } else {
+          // Незавершённые диалоги до введения версии нельзя подтвердить вслепую.
+          if (!Number.isSafeInteger(version)) throw new ApiError("CONCURRENT_MODIFICATION");
           await reviewRegistration(
             d,
             actor,
             target,
             action === "dispute" ? "dispute" : "reject",
-            { reason },
+            { reason, expected_version: version },
             true,
           );
         }

@@ -211,6 +211,15 @@ describe("processInbound: callback_query (срез UX B)", () => {
     expect(h.notifications.map(n => n.params?.[3])).toEqual(["resident", "worker"]);
   });
 
+  it.each(["/approve 1", "/reject 1", "/dispute 1"])("отклоняет старую кнопку %s до выбора строки", async data => {
+    const h = harness({ profile: true });
+    const update = helpCallback(18);
+    (update.callback_query as Row).data = data;
+    expect(await processInbound(h.deps, update, "resident")).toBe(true);
+    expect(h.notifications[0]?.params?.[1]).toContain("Откройте заново");
+    expect(h.dialogSaves).toHaveLength(0);
+  });
+
   it("некорректный update_id отклоняется до записи в bot_inbound", async () => {
     const h = harness();
     await expect(

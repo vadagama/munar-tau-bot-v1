@@ -109,7 +109,7 @@ function harness(
       if (sql.startsWith("select * from registration where id=$1 and telegram_user_id=$2"))
         return Promise.resolve(registrations.filter(row => row.id === params?.[0]) as T[]);
       // /pending: анкеты на подтверждение собственника.
-      if (sql.startsWith("select r.id,r.draft,p.kind,p.number")) {
+      if (sql.startsWith("select r.id,r.draft,p.kind,p.number,r.version")) {
         return Promise.resolve((opts.pendingRows ?? []) as T[]);
       }
       // reviewRegistration: анкета, помещение и активная связь собственника.
@@ -545,6 +545,8 @@ describe("бот: исправление анкеты (/fix)", () => {
 describe("бот: подтверждение анкет собственником (/pending)", () => {
   const pendingRow = {
     id: REG_ID,
+    version: 7,
+    is_test: false,
     state: "pending_review",
     review_stage: "owner",
     draft,
@@ -562,11 +564,82 @@ describe("бот: подтверждение анкет собственнико
     expect(text).not.toContain("/reject");
     expect(reply).toMatchObject({
       buttons: [[
-        { text: "Подтвердить — 1", data: "/approve 1" },
-        { text: "Отказать — 1", data: "/reject 1" },
-        { text: "Спор — 1", data: "/dispute 1" },
+        { text: "Подтвердить — 1", data: `/approve ${REG_ID}:7` },
+        { text: "Отказать — 1", data: `/reject ${REG_ID}:7` },
+        { text: "Спор — 1", data: `/dispute ${REG_ID}:7` },
       ]],
     });
+  });
+
+  async function pendingButton(h: ReturnType<typeof harness>, column: number) {
+    const reply = await registrationStep(h.deps, "100", "/pending");
+    if (typeof reply === "string") throw new Error("Нет списка анкет");
+    return reply.buttons![0]![column]!.data;
+  }
+
+  it("старая кнопка не выбирает следующего заявителя после обновления списка", async () => {
+    const rows = [pendingRow];
+    const h = harness({ profile: true, pendingRows: rows });
+    const old = await pendingButton(h, 1);
+    rows[0] = { ...pendingRow, id: REG_ID_2 };
+    await registrationStep(h.deps, "100", "/pending");
+    await expect(registrationStep(h.deps, "100", old))
+      .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+    expect(h.state.reason_id).toBeUndefined();
+    expect(h.audit).toHaveLength(0);
+  });
+
+  it("перестановка строк не меняет адресата кнопки", async () => {
+    const rows = [pendingRow, { ...pendingRow, id: REG_ID_2 }];
+    const h = harness({ profile: true, pendingRows: rows });
+    const old = await pendingButton(h, 1);
+    rows.reverse();
+    await registrationStep(h.deps, "100", "/pending");
+    await registrationStep(h.deps, "100", old);
+    expect(h.state.reason_id).toBe(REG_ID);
+  });
+
+  it("пустой обновлённый список отменяет старый выбор", async () => {
+    const rows = [pendingRow];
+    const h = harness({ profile: true, pendingRows: rows });
+    const old = await pendingButton(h, 1);
+    rows.pop();
+    await registrationStep(h.deps, "100", "/pending");
+    await expect(registrationStep(h.deps, "100", old))
+      .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+  });
+
+  it("подтверждает показанную версию по кнопке", async () => {
+    const h = harness({ profile: true, pendingRows: [pendingRow], reviewRow: { ...pendingRow } });
+    const approve = await pendingButton(h, 0);
+    await registrationStep(h.deps, "100", approve);
+    expect(h.audit).toContainEqual(expect.objectContaining({ action: "registration.approve", entityId: REG_ID }));
+  });
+
+  it("отклоняет ввод причины из старого диалога без версии", async () => {
+    const h = harness({ profile: true, reviewRow: { ...pendingRow } });
+    Object.assign(h.state, { step: "reason_prompt", reason_id: REG_ID, reason_action: "reject" });
+    await expect(registrationStep(h.deps, "100", "Отказ"))
+      .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+    expect(h.audit).toHaveLength(0);
+  });
+
+  it("проверяет версию под блокировкой при подтверждении", async () => {
+    const h = harness({ profile: true, pendingRows: [pendingRow], reviewRow: { ...pendingRow, version: 8 } });
+    const approve = await pendingButton(h, 0);
+    await expect(registrationStep(h.deps, "100", approve))
+      .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+    expect(h.audit).toHaveLength(0);
+  });
+
+  it.each([1, 2])("проверяет версию после ввода причины для кнопки %i", async column => {
+    const reviewRow = { ...pendingRow };
+    const h = harness({ profile: true, pendingRows: [pendingRow], reviewRow });
+    await registrationStep(h.deps, "100", await pendingButton(h, column));
+    reviewRow.version++;
+    await expect(registrationStep(h.deps, "100", "Данные изменились"))
+      .rejects.toMatchObject({ code: "CONCURRENT_MODIFICATION" });
+    expect(h.audit).toHaveLength(0);
   });
 
   it("отказ без причины — вопрос о причине, отмена сбрасывает диалог", async () => {
@@ -589,6 +662,7 @@ describe("бот: подтверждение анкет собственнико
       profile: true,
       pendingRows: [pendingRow],
       reviewRow: {
+        version: 7,
         id: REG_ID,
         is_test: false,
         premises_id: "p1",
