@@ -96,9 +96,12 @@
 - `.agents/skills/` — проектные навыки-процессы для агентов (см. «Навыки»)
 - `source/` — код, монорепозиторий npm workspaces:
   - `source/core/` — общие модули бота и кабинета: `config/env`, `errors/api`, `pdp`, `auth`, `db`, `bot/registry`, `domains/*` (порты, SQL-репозитории, сервисы с аудитом; in-memory фейки в `testing/`)
+    - Общие функции импортируйте напрямую из `core/src/validation.ts` и `core/src/db/idempotency.ts`, запись уведомлений из `domains/notifications/outbox.ts`, поиск получателя из `domains/notifications/recipient.ts`, журнал заданий из `domains/tasks/log.ts`. Циклы статических импортов проверяет `core/src/dependencies.test.ts`.
+    - В доменах обращений, регистраций и заданий `service.ts` сохраняет прежние точки входа. Запросы на чтение находятся в `queries.ts`. Обработчики `bot/registration-*.ts` используют состояние и транзакцию шага из `bot/registration.ts`.
   - `source/ui/` — общая библиотека shadcn/ui с ReUI (Radix) и темой tweakcn (ADR-023); токены — `source/ui/src/theme/tweakcn.css`
   - `source/admin/` — SPA кабинета (Vite + React + Refine v4 + shadcn/ui), см. `source/admin/README.md`
   - `source/functions/` — Supabase Edge Functions: `api`, `bot-webhook`, `jobs` (`deno.json` — check/lint/test)
+    - В `functions/jobs/index.ts` каждая независимая операция регистрируется отдельным этапом. Последовательное выполнение, сроки и учёт частичных результатов обоих режимов задаёт `functions/jobs/stages.ts`.
   - `source/db/` — миграции `migrations/`, `rls.sql`, сиды `seed/`
   - `source/supabase/` — `config.toml` (verify_jwt по функциям)
   - `source/tools/scripts/` — служебные скрипты (в т.ч. проверка сборки на секреты)
