@@ -587,6 +587,7 @@ def serve(status, jobs_secret, config, s3_env, stack):
         start_new_session=True,
         env={
             **CLEAN,
+            "ADMIN_LOCAL_GUIDE_PREVIEW": "1",
             "VITE_SUPABASE_URL": gateway,
             "VITE_SUPABASE_PUBLISHABLE_KEY": status["PUBLISHABLE_KEY"],
             "VITE_SUPABASE_FUNCTION_REGION": "",

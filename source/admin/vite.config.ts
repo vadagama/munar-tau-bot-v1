@@ -30,7 +30,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     resolve: { dedupe: ["react-router"] },
     plugins: [react(), tailwind(), ...(previewOrigin ? [staffGuidePreview(previewOrigin)] : [])],
     define: {
-      "import.meta.env.VITE_LOCAL_GUIDE_PREVIEW": JSON.stringify(Boolean(previewOrigin)),
+      "import.meta.env.VITE_LOCAL_GUIDE_PREVIEW": JSON.stringify(previewOrigin ? "true" : "false"),
       "import.meta.env.VITE_LOCAL_API_PROXY": JSON.stringify(command === "serve" && !isPreview && upstream ? "true" : "false"),
     },
     server: {
