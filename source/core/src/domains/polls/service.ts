@@ -2,7 +2,8 @@ import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { can } from "../../pdp/evaluate.ts";
 import type { DbExecutor } from "../../db/client.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import { invalid, type Row } from "../registry/validation.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
@@ -11,7 +12,7 @@ import { audienceContinuous, audienceContinuousBefore, loadAudienceIntervals } f
 import { pollInput, answerInput } from "./input.ts";
 import { pollCard, pollResource, pollRow, requirePoll, serverClock, type PollRow } from "./access.ts";
 import { pollRecipientsAt } from "./notices.ts";
-import { enqueueNoticeBatch } from "../notifications/service.ts";
+import { enqueueNoticeBatch } from "../notifications/outbox.ts";
 import { fmtDate } from "../../bot/text.ts";
 
 async function enqueuePollInvitations(

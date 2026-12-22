@@ -2,7 +2,8 @@ import type { Actor } from "../../pdp/types.ts";
 import { ApiError } from "../../errors/api.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { checkVersion } from "../requests/fsm.ts";
 import {
   buildingInput,

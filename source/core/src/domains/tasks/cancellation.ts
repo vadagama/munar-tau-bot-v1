@@ -2,7 +2,7 @@ import type { DbExecutor } from "../../db/client.ts";
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { TASK_SELECT, type TaskRow } from "./access.ts";
-import { taskLog } from "./service.ts";
+import { taskLog } from "./log.ts";
 /** Вызывает уже авторизованный переход родителя после согласования остановки.
  * Общая работа и локальные задания имеют разные родители: отмена обращения не затрагивает чужой общий объём.
  */

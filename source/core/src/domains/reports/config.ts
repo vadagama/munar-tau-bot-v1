@@ -4,7 +4,7 @@ import { ApiError } from "../../errors/api.ts";
 import { resolveExportActor } from "./export-actor.ts";
 import { dateParts } from "./calendar.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { recordAudit,type RegistryDeps } from "../registry/service.ts";
 import { invalid,type Row } from "../registry/validation.ts";
 export async function configureReportLaunch(deps:RegistryDeps,actor:Actor,input:Row,key:unknown){

@@ -1,3 +1,4 @@
+import { runStages } from "./stages.ts";
 import { processReportExports } from "../../core/src/domains/reports/jobs.ts";
 import { expireDemoTechAdmins } from "../../core/src/domains/admin/demo-tech-admin.ts";
 import { sweepGateReactions } from "../../core/src/domains/access-applications/gate-reaction.ts";
@@ -184,47 +185,6 @@ function health(): Response {
   );
 }
 
-type Stage = () => number | Promise<number>;
-
-/** Этапы используют свои транзакции. Внешняя транзакция только удерживает
- * блокировку запуска. Ошибка одного этапа не отменяет готовую доставку. */
-async function runStages(
-  background: Record<string, Stage>,
-  backgroundDeadline: number,
-  preparation: Record<string, Stage>,
-  preparationDeadline: number,
-  deliver: Stage,
-) {
-  const failed: string[] = [];
-  async function run(name: string, stage: Stage) {
-    const started = Date.now();
-    try {
-      return await stage();
-    } catch {
-      failed.push(name);
-      // Исключения могут содержать SQL, адреса и данные получателя.
-      console.error("jobs.stage_failed", { stage: name, elapsed_ms: Date.now() - started });
-      return null;
-    }
-  }
-
-  let processed = 0;
-  for (const [stages, deadline] of [
-    [background, backgroundDeadline],
-    [preparation, preparationDeadline],
-  ] as const) {
-    for (const [name, stage] of Object.entries(stages)) {
-      if (Date.now() >= deadline) break;
-      processed += (await run(name, stage)) ?? 0;
-    }
-  }
-  const sent = await run("delivery", deliver);
-  if (failed.length) {
-    throw new ApiError("INTERNAL", undefined, { failed_stages: failed, processed, sent });
-  }
-  return { status: "ok", processed, sent };
-}
-
 // Ограниченный бюджет одного запуска; необработанные записи остаются в БД.
 export async function handle(
   request: Request,
@@ -279,15 +239,13 @@ export async function handle(
             "select pg_try_advisory_xact_lock(hashtextextended('jobs:access-applications',0)) as acquired",
           );
           if (!lock?.acquired) return { status: "ok", processed: 0, sent: 0, busy: true };
-          const deadline = Date.now() + 10000;
-          return runStages(
-            { gateReactions: () => sweepGateReactions(actual, deadline - 5000) },
-            deadline - 5000,
-            { outbox: () => dispatchNotices(actual, deadline - 3000, true) },
-            deadline - 3000,
-            () => sendNotifications(actual, send, deadline, undefined, undefined, true,
+          return runStages({
+            lane: "access-applications",
+            background: { gateReactions: until => sweepGateReactions(actual, until) },
+            preparation: { outbox: until => dispatchNotices(actual, until, true) },
+            deliver: until => sendNotifications(actual, send, until, undefined, undefined, true,
               residentMiniAppUrl, workerMiniAppOrigin, residentMiniAppBot),
-          );
+          });
         });
         return new Response(JSON.stringify(result), { headers: JSON_HEADERS });
       }
@@ -301,66 +259,68 @@ export async function handle(
             { headers: JSON_HEADERS },
           );
         }
-        const deadline = Date.now() + 45000;
-        const backgroundDeadline = deadline - 15000;
-        const preparationDeadline = deadline - 10000;
         let storage: ReturnType<typeof createFileStorage>;
         const result = await runStages({
-          ...(isFrankfurtDemo(env) && { demoRoles: () => expireDemoTechAdmins(actual) }),
-          gateReactions: () => sweepGateReactions(actual, backgroundDeadline),
-          storage: () => {
-            storage = createFileStorage(env);
-            return 0;
+          lane: "general",
+          background: {
+            ...(isFrankfurtDemo(env) && { demoRoles: () => expireDemoTechAdmins(actual) }),
+            gateReactions: until => sweepGateReactions(actual, until),
+            storage: () => {
+              storage = createFileStorage(env);
+              return 0;
+            },
+            uploads: until => {
+              // file_id привязан к принявшему боту. Нужны оба токена.
+              const resident = env("TELEGRAM_BOT_TOKEN"), worker = env("TELEGRAM_WORKER_BOT_TOKEN");
+              if (!storage || !resident || !worker) return 0;
+              return processRequestUploads(actual, storage, { resident, worker }, until);
+            },
+            emergencies: until => sweepEmergencies(actual, new Date(), until),
+            polls: until => closeDuePolls(actual, until),
+            pollReconciliation: until => reconcileOpenPolls(actual, until),
+            initiatives: until => reconcileInitiativeSupport(actual, until),
+            reports: until => captureReportKpi(actual.db, until),
+            reportExports: until => storage ? processReportExports(actual, storage, until) : 0,
+            financial: until => reopenFinancialObligations(actual, until),
+            financialReminders: until => sweepFinancialObligations(actual, until),
+            publications: until => publishScheduled(actual, until),
+            registrations: until => sweepRegistrations(actual, new Date(), until),
+            imports: until => processImportBatches(actual, until),
+            requests: until => sweepRequests(actual, until),
+            applicationReminders: until => sweepApplicationReminders(actual, until),
+            taskTimers: until => sweepTaskTimers(actual, new Date(), until),
+            schedules: until => enqueueSchedules(actual, new Date(), until),
+            scheduledJobs: until => processScheduledJobs(actual, until),
+            confirmations: until => sweepConfirmationTimers(actual, new Date(), until),
+            broadcasts: until => fanoutBroadcasts(actual, until),
           },
-          uploads: () => {
-            // file_id привязан к принявшему боту. Нужны оба токена.
-            const resident = env("TELEGRAM_BOT_TOKEN"), worker = env("TELEGRAM_WORKER_BOT_TOKEN");
-            if (!storage || !resident || !worker) return 0;
-            return processRequestUploads(actual, storage, { resident, worker }, backgroundDeadline);
+          preparation: {
+            outbox: until => dispatchNotices(actual, until),
+            digests: until => sweepDigests(actual, new Date(), until),
           },
-          emergencies: () => sweepEmergencies(actual, new Date(), backgroundDeadline),
-          polls: async () => await closeDuePolls(actual, backgroundDeadline) +
-            await reconcileOpenPolls(actual, backgroundDeadline),
-          initiatives: () => reconcileInitiativeSupport(actual, backgroundDeadline),
-          reports: async () => await captureReportKpi(actual.db, backgroundDeadline) +
-            (storage ? await processReportExports(actual, storage, backgroundDeadline) : 0),
-          financial: async () => await reopenFinancialObligations(actual, backgroundDeadline) +
-            await sweepFinancialObligations(actual, backgroundDeadline),
-          publications: () => publishScheduled(actual, backgroundDeadline),
-          registrations: () => sweepRegistrations(actual, new Date(), backgroundDeadline),
-          imports: () => processImportBatches(actual, backgroundDeadline),
-          requests: () => sweepRequests(actual, backgroundDeadline),
-          applicationReminders: () => sweepApplicationReminders(actual, backgroundDeadline),
-          taskTimers: () => sweepTaskTimers(actual, new Date(), backgroundDeadline),
-          schedules: async () => await enqueueSchedules(actual, new Date(), backgroundDeadline) +
-            await processScheduledJobs(actual, backgroundDeadline),
-          confirmations: () => sweepConfirmationTimers(actual, new Date(), backgroundDeadline),
-          broadcasts: () => fanoutBroadcasts(actual, backgroundDeadline),
-        }, backgroundDeadline, {
-          outbox: () => dispatchNotices(actual, preparationDeadline),
-          digests: () => sweepDigests(actual, new Date(), preparationDeadline),
-        }, preparationDeadline, () => sendNotifications(
-          actual,
-          send,
-          deadline,
-          // Токен читается без requireEnv: без него доставка продолжается,
-          // только синхронизация меню чата не выполняется.
-          syncCommands ??
-            (deps
-              ? undefined
-              : (() => {
-                const token = env(botTokenEnv("resident"));
-                return token ? residentMenuSync(token) : undefined;
-              })()),
-          storage ? {
-            storage,
-            send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
-          } : undefined,
-          false,
-          residentMiniAppUrl,
-          workerMiniAppOrigin,
-          residentMiniAppBot,
-        ));
+          deliver: deadline => sendNotifications(
+            actual,
+            send,
+            deadline,
+            // Токен читается без requireEnv: без него доставка продолжается,
+            // только синхронизация меню чата не выполняется.
+            syncCommands ??
+              (deps
+                ? undefined
+                : (() => {
+                  const token = env(botTokenEnv("resident"));
+                  return token ? residentMenuSync(token) : undefined;
+                })()),
+            storage ? {
+              storage,
+              send: (chatId, bot, file) => telegramSendPublicationFile(requireEnv(env, botTokenEnv(bot)), chatId, file),
+            } : undefined,
+            false,
+            residentMiniAppUrl,
+            workerMiniAppOrigin,
+            residentMiniAppBot,
+          ),
+        });
         return new Response(JSON.stringify(result), {
           status: 200,
           headers: JSON_HEADERS,

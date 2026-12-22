@@ -7,13 +7,9 @@ import type { RegistryDeps } from "../registry/service.ts";
 import { recordAudit } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
 import { isManager, requireRequest } from "./access.ts";
-import {
-  content,
-  idempotent,
-  inform,
-  informManagers,
-  transitionRequest,
-} from "./service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
+import { inform, informManagers, transitionRequest } from "./service.ts";
 
 export async function addMessage(
   deps: RegistryDeps,

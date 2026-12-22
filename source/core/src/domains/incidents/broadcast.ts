@@ -3,7 +3,7 @@ import { esc } from "../../bot/text.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { jsonValue } from "../registry/validation.ts";
-import { enqueueNotice } from "../notifications/service.ts";
+import { enqueueNotice } from "../notifications/outbox.ts";
 import type { AudienceScope } from "./audience.ts";
 
 export async function broadcastBuildingCodes(exec: DbExecutor, scope: readonly AudienceScope[]) {

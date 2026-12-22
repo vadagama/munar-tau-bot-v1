@@ -5,7 +5,7 @@ import { can } from "../../pdp/evaluate.ts";
 import type { Actor } from "../../pdp/types.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, text, type Row } from "../registry/validation.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { barrierCoordinates, parseBarrierCoordinates } from "./barrier-coordinates.ts";
 import { parseGateId } from "./gate-input.ts";
 import { BARRIER_KINDS, barrierNeedsBuilding, type ApplicationVariant, type BarrierKind } from "./settings-catalog.ts";

@@ -1,7 +1,8 @@
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { requireRequest } from "../requests/access.ts";
 import { checkVersion, CLOSED_STATES } from "../requests/fsm.ts";
 import { requireCommon } from "../tasks/common.ts";

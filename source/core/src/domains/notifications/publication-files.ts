@@ -5,7 +5,7 @@ import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { fileUrl, type FileStorage } from "../requests/files.ts";
 import type { EventType } from "./policy.ts";
-import type { NoticeOptions } from "./service.ts";
+import type { NoticeOptions } from "./outbox.ts";
 
 interface FileSource {
   id: string;

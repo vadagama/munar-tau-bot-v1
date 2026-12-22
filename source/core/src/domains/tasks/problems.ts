@@ -1,9 +1,10 @@
 import type { Actor } from "../../pdp/types.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { requireTask, type TaskRow } from "./access.ts";
-import { taskLog } from "./service.ts";
+import { taskLog } from "./log.ts";
 /** JOB-04: заявление исполнителя не создаёт назначение без решения администратора. */
 export async function reportProblem(
   deps: RegistryDeps,

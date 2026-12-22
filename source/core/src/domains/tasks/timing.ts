@@ -9,7 +9,8 @@ import {
   type RuleParams,
 } from "../registry/time.ts";
 import { jsonValue } from "../registry/validation.ts";
-import { enqueueNotice, recipientActor } from "../notifications/service.ts";
+import { enqueueNotice } from "../notifications/outbox.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { can } from "../../pdp/evaluate.ts";
 import { TASK_SELECT, taskResource, type TaskRow } from "./access.ts";
 

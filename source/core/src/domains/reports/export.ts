@@ -1,7 +1,7 @@
 import type { DbExecutor } from "../../db/client.ts";
 import { recordAudit,type RegistryDeps } from "../registry/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import type { FileStorage } from "../requests/files.ts";
 import { reportInput } from "./service.ts";
 import { reportScope,requestReportAccess,type ReportScope } from "./queries.ts";

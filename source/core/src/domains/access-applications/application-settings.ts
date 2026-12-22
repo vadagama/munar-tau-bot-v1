@@ -1,6 +1,6 @@
 import { sortAddressRows } from "../../locales/registry.ts";
 import type { Actor } from "../../pdp/types.ts";
-import { recipientActor } from "../notifications/service.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { invalid, text, type Row } from "../registry/validation.ts";

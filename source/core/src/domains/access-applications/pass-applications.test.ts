@@ -2,12 +2,12 @@ import { expect, it, vi } from "vitest";
 import type { Actor } from "../../pdp/types.ts";
 import type { DbClient } from "../../db/client.ts";
 import { prepareFile } from "../requests/files.ts";
-import { recipientActor } from "../notifications/service.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { MemoryAuditRepo } from "../../testing/memory.ts";
 import { createPassDraft, listPassRecipients, submitPassDraft } from "./pass-applications.ts";
 
-vi.mock("../notifications/service.ts", async importOriginal => ({
-  ...await importOriginal<typeof import("../notifications/service.ts")>(),
+vi.mock("../notifications/recipient.ts", async importOriginal => ({
+  ...await importOriginal<typeof import("../notifications/recipient.ts")>(),
   recipientActor: vi.fn(),
 }));
 

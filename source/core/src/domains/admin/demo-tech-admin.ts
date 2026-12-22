@@ -3,7 +3,8 @@ import { can } from "../../pdp/evaluate.ts";
 import type { Actor, ResourceRef } from "../../pdp/types.ts";
 import { buildAuditInput } from "../audit/entry.ts";
 import type { RegistryDeps } from "../registry/service.ts";
-import { content, idempotent } from "../requests/service.ts";
+import { content } from "../../validation.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { buildActorForProfile } from "./actor-service.ts";
 import { notifyRoleChange } from "./staff-notice.ts";
 import {

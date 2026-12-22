@@ -4,7 +4,7 @@ import { can } from "../../pdp/evaluate.ts";
 import { canManageStaff } from "../../pdp/roles.ts";
 import { ApiError } from "../../errors/api.ts";
 import type { DbExecutor } from "../../db/client.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { registryScope } from "../registry/access.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { jsonValue, type Row, text } from "../registry/validation.ts";

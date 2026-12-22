@@ -1,4 +1,4 @@
-import { content } from "../requests/service.ts";
+import { content } from "../../validation.ts";
 import { invalid, type Row } from "../registry/validation.ts";
 import { DOCUMENT_KINDS } from "../documents/types.ts";
 type DocumentKind = typeof DOCUMENT_KINDS[number];

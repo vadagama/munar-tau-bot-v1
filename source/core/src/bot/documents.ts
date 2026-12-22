@@ -1,7 +1,7 @@
 import { ApiError } from "../errors/api.ts";
 import type { Actor } from "../pdp/types.ts";
 import type { RegistryDeps } from "../domains/registry/service.ts";
-import { content } from "../domains/requests/service.ts";
+import { content } from "../validation.ts";
 import type { Row } from "../domains/registry/validation.ts";
 import { addDocumentVersion, getDocument, listDocuments, transitionDocumentVersion } from "../domains/documents/service.ts";
 import { prepareFile, fileUrl } from "../domains/requests/files.ts";

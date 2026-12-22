@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_FILE_BYTES, validateFile } from "./files.ts";
-import { canonical } from "./service.ts";
+import { canonical } from "../../db/idempotency.ts";
 describe("VS-3 FIL-01 и REQ-05", () => {
   it.each([["тест.jpg", "image/jpeg"], ["Видео.mov", "video/quicktime"], [
     "акт.docx",

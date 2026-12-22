@@ -5,8 +5,8 @@ import type { Route, RouteContext } from "./handlers.ts";
 import { requireRequest } from "../../core/src/domains/requests/access.ts";
 import { CLOSED_STATES, STATES } from "../../core/src/domains/requests/fsm.ts";
 import { ApiError } from "../../core/src/errors/api.ts";
+import { content } from "../../core/src/validation.ts";
 import {
-  content,
   createRequest,
   deleteDraft,
   editRequest,

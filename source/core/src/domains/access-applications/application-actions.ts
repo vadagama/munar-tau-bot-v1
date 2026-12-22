@@ -1,10 +1,11 @@
 import { ApiError } from "../../errors/api.ts";
 import type { Actor } from "../../pdp/types.ts";
-import { enqueueNoticeBatch, recipientActor } from "../notifications/service.ts";
+import { enqueueNoticeBatch } from "../notifications/outbox.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { recordAudit, type RegistryDeps } from "../registry/service.ts";
 import { startTimer } from "../registry/time.ts";
 import { checkVersion } from "../requests/fsm.ts";
-import { idempotent } from "../requests/service.ts";
+import { idempotent } from "../../db/idempotency.ts";
 import { canHandleGateApplication } from "./gate-access.ts";
 import { canManageGate, requireGateCard, type GateCard } from "./gate-queries.ts";
 import { parseGateDateTime, parseGateId } from "./gate-input.ts";

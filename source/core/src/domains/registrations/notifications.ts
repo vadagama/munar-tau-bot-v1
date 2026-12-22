@@ -1,6 +1,6 @@
 import { renderNotice, type NoticeText } from "../../templates/notice.ts";
 import { loadTemplateStore, type TemplateStore } from "../../templates/store.ts";
-import { enqueueNotice, type NoticeOptions } from "../notifications/service.ts";
+import { enqueueNotice, type NoticeOptions } from "../notifications/outbox.ts";
 import type { DbExecutor } from "../../db/client.ts";
 import type { BotKind } from "../../bot/bots.ts";
 import { langOf } from "../../bot/text.ts";

@@ -5,7 +5,7 @@ import { ApiError } from "../../errors/api.ts";
 import type { RegistryDeps } from "../registry/service.ts";
 import { recordAudit } from "../registry/service.ts";
 import { invalid, jsonValue, type Row } from "../registry/validation.ts";
-import { recipientActor } from "../notifications/service.ts";
+import { recipientActor } from "../notifications/recipient.ts";
 import { createCommonWork, managesArea } from "./common.ts";
 import { createTask } from "./service.ts";
 import { TASK_SELECT, type TaskRow } from "./access.ts";

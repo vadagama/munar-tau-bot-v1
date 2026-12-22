@@ -2,7 +2,7 @@ import type { RegistryDeps } from "../registry/service.ts";
 import { lockAudience } from "../registry/audience-lock.ts";
 import { pollRow,serverClock } from "./access.ts";
 import { aggregatePoll } from "./aggregate.ts";
-import { enqueueNoticeBatch } from "../notifications/service.ts";
+import { enqueueNoticeBatch } from "../notifications/outbox.ts";
 import { templateNotice } from "../../templates/notice.ts";
 import type { DbExecutor } from "../../db/client.ts";
 

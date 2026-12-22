@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canonical } from "./service.ts";
+import { canonical } from "../../db/idempotency.ts";
 import { verifyFileHeader } from "./files.ts";
 it("каноническое тело различает самостоятельные операции и сохраняет вложенные массивы", () => {
   const value = { b: 2, a: [{ z: 3, c: 4 }] };
