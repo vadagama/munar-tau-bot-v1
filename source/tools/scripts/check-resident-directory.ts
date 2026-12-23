@@ -9,18 +9,26 @@ import type { Actor } from "../../core/src/pdp/types.ts";
 const b1 = "00000000-0000-0000-0000-000000000001",
   b2 = "00000000-0000-0000-0000-000000000002";
 const prefix = `with person as (
- select '10000000-0000-0000-0000-000000000001'::uuid id,'Первый'::text full_name,true is_test
- union all select '10000000-0000-0000-0000-000000000002','Второй',true
+ select '10000000-0000-0000-0000-000000000001'::uuid id,'Первый'::text full_name,true is_test,'active'::text status,'initial_excel'::text data_source
+ union all select '10000000-0000-0000-0000-000000000002','Второй',true,'active',null
+ union all select '10000000-0000-0000-0000-000000000003','Третий',true,'active','initial_excel'
+ union all select '10000000-0000-0000-0000-000000000004','Четвёртый',true,'active','initial_excel'
+), profile as (
+ select id, id as person_id, is_test, null::text telegram_username, null::timestamptz archived_at
+ from person where id='10000000-0000-0000-0000-000000000004'
 ), building as (select '${b1}'::uuid id,'А'::text code,'Адрес А'::text name union all select '${b2}','Б','Адрес Б'),
 premises as (select '20000000-0000-0000-0000-000000000001'::uuid id,'${b1}'::uuid building_id,'apartment'::text kind,'1'::text number,true is_test
  union all select '20000000-0000-0000-0000-000000000002','${b2}','storage','2',true),
 connection as (select '10000000-0000-0000-0000-000000000001'::uuid person_id,'20000000-0000-0000-0000-000000000001'::uuid premises_id,'active'::text status,'owner'::text role
  union all select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','active','owner'
  union all select '10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','revoked','tenant'),
-registration as (
+applications as (
  select '30000000-0000-0000-0000-000000000001'::uuid id,'10000000-0000-0000-0000-000000000001'::uuid person_id,null::uuid premises_id,'pending_review'::text state,'2026-10-20Z'::timestamptz created_at,true is_test,null::uuid superseded_by
  union all select '30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','approved','2026-10-21Z',true,null
  union all select '30000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',null,'withdrawn','2026-10-22Z',true,'30000000-0000-0000-0000-000000000001'
+ union all select '30000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000004',null,'approved','2026-10-23Z',true,null
+), registration as (
+ select applications.*, 1 as version, null::jsonb as confirmed_draft from applications
 ), staff_assignment as (select null::uuid person_id,null::text role,null::text status,null::timestamptz valid_from,null::timestamptz valid_until where false) `;
 const actor: Actor = {
   profile: { id: "p", personId: "n", language: "ru", isTest: true },
@@ -52,10 +60,12 @@ try {
       String(a.id).localeCompare(String(b.id))
     );
     if (
-      all.length !== 2 || all[0]!.registration_state !== "pending_review" ||
+      all.length !== 4 || all[0]!.registration_state !== "pending_review" ||
       (all[0]!.linked_premises as unknown[]).length !== 2 ||
       (all[1]!.linked_premises as unknown[]).length !== 0 ||
-      all[1]!.registration_state !== null
+      all[1]!.registration_state !== null ||
+      all[2]!.registration_state !== "registry_only" || all[2]!.registered_at !== null ||
+      all[3]!.registration_state !== "approved" || !all[3]!.registered_at
     ) throw Error("Ошибка общих данных");
     const scopedUnsorted = await listRegistry(deps, {
       ...actor,

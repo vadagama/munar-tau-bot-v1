@@ -269,6 +269,7 @@ async function renderResidentDirectory() {
       linked_premises: [{ id: "p1", building_id: "b1", building_code: "107-1", building_name: "Улица Мира, 107/1", kind: "apartment", number: "4", role: "owner" }] },
     { id: "r2", full_name: "Борис Петров", registration_state: "pending_review", registered_at: "2026-10-19T08:00:00Z", linked_premises: [] },
     { id: "r3", full_name: "Вера Иванова", registration_state: null, registered_at: null, linked_premises: [] },
+    { id: "r4", full_name: "Павел Орлов", registration_state: "registry_only", registered_at: null, linked_premises: [] },
   ] : path.endsWith("/building-options") ? [{ id: "b1", code: "107-1", name: "Улица Мира, 107/1" }] : [] }));
   render(<MemoryRouter initialEntries={[window.location.pathname + window.location.search]}><RegistryPage users="residents" /></MemoryRouter>);
   expect(await screen.findByText("Анна Соколова")).toBeInTheDocument();
@@ -282,6 +283,28 @@ it("жители: статус основной анкеты и адрес в п
   expect(screen.getByText("Улица Мира, 107/1, квартира 4")).toBeInTheDocument();
   expect(screen.getByText("Собственник")).toBeInTheDocument();
   expect(screen.getByText("Нет анкеты")).toBeInTheDocument();
+});
+
+it("жители: фильтр разделяет внесённых в реестр и зарегистрированных", async () => {
+  await renderResidentDirectory();
+  expect(within(screen.getByText("Павел Орлов").closest("tr")!).getByText("Внесён в реестр")).toBeInTheDocument();
+  expect(within(screen.getByText("Анна Соколова").closest("tr")!).getByText("Зарегистрирован")).toBeInTheDocument();
+  for (const [status, name] of [["Внесён в реестр", "Павел Орлов"], ["Зарегистрирован", "Анна Соколова"]] as const) {
+    fireEvent.mouseDown(screen.getByLabelText("Статус регистрации", { selector: "input" }));
+    fireEvent.click(await screen.findByText(status, { selector: ".field-select-item-option-content" }));
+    expect(screen.getByText(name)).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+  }
+});
+
+it("жители: мобильная карточка различает реестр и регистрацию", async () => {
+  const media = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...media(query), matches: query === "(max-width: 767px)",
+  }));
+  await renderResidentDirectory();
+  expect(screen.getByText("Павел Орлов").closest(".mobile-summary")).toHaveTextContent("Внесён в реестр");
+  expect(screen.getByText("Анна Соколова").closest(".mobile-summary")).toHaveTextContent("Зарегистрирован");
 });
 
 it("жители: показывает неподтверждённую привязку с адресом, скрывает отозванную связь", async () => {
@@ -329,6 +352,7 @@ it("жители: период регистрации включает весь 
   fireEvent.change(screen.getByLabelText("Период регистрации с"), { target: { value: "2026-10-21" } });
   fireEvent.change(screen.getByLabelText("Период регистрации по"), { target: { value: "2026-10-21" } });
   expect(screen.getByText("Анна Соколова")).toBeInTheDocument();
+  expect(screen.queryByText("Павел Орлов")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Период регистрации с"), { target: { value: "2026-10-22" } });
   expect(screen.queryByText("Анна Соколова")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Применить" })).not.toBeInTheDocument();

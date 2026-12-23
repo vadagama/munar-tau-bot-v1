@@ -102,21 +102,26 @@ export async function listRegistry(
         [...params, actor.person.isTest],
       );
     case "persons": {
-      const rows = await deps.db.query<Row & { linked_premises: Row[] }>(
+      const rows = await deps.db.query<Row & {
+        linked_premises: Row[];
+        has_profile: boolean;
+        has_confirmed_draft: boolean;
+      }>(
         `select n.*,
           array(select distinct a.role::text from staff_assignment a where a.person_id=n.id and a.status='active' and (a.valid_from is null or a.valid_from<=now()) and (a.valid_until is null or a.valid_until>now())) as staff_roles,
-          (select pr.telegram_username from profile pr where pr.person_id=n.id and pr.archived_at is null order by pr.id desc limit 1) as telegram_username,
+          pr.telegram_username, pr.id is not null as has_profile,
           registration.id as registration_id, registration.version as registration_version,
-          coalesce(registration.state, case when n.data_source = 'initial_excel' then 'approved' end) as registration_state,
-          coalesce(registration.created_at, case when n.data_source = 'initial_excel' then n.created_at end) as registered_at,
+          registration.state as registration_state, registration.created_at as registered_at,
+          registration.confirmed_draft is not null as has_confirmed_draft,
           coalesce((select jsonb_agg(jsonb_build_object(
             'id',p.id,'building_id',b.id,'building_code',b.code,'building_name',b.name,
             'kind',p.kind,'number',p.number,'role',c.role) order by b.code,p.kind,p.number)
             from connection c join premises p on p.id=c.premises_id join building b on b.id=p.building_id
             where c.person_id=n.id and c.status='active' and p.is_test=$2 and ${filter}), '[]'::jsonb) as linked_premises
         from person n
+        left join profile pr on pr.person_id=n.id and pr.archived_at is null and pr.is_test=$2
         left join lateral (
-          select r.id,r.version,r.state,r.created_at from registration r
+          select r.id,r.version,r.state,r.created_at,r.confirmed_draft from registration r
           where r.person_id=n.id and r.is_test=$2 and r.superseded_by is null
           order by (r.premises_id is null) desc,(r.state<>'withdrawn') desc,r.created_at desc,r.id desc limit 1
         ) registration on true
@@ -129,14 +134,25 @@ export async function listRegistry(
       // Флаг подсказки для кабинета (кнопка удаления): PDP всё равно
       // перепроверяет регистрацию на сервере (registration.manage).
       const mayManage = can(actor, "registration.manage").allow;
-      return rows.map((row) => ({
-        ...row,
-        linked_premises: sortAddressRows(row.linked_premises, "building_code", "kind", "number"),
-        can_manage: Boolean(
-          mayManage && row.status === "active" && row.registration_id &&
-            row.registration_state !== "withdrawn",
-        ),
-      }));
+      return rows.map(({ has_profile, has_confirmed_draft, ...row }) => {
+        // REG-02a: пока ОСИ проверяет исправления, прежнее подтверждение действует.
+        let state = row.registration_state;
+        if (state === "approved" || (has_confirmed_draft && state !== "withdrawn")) {
+          state = has_profile && row.status === "active" ? "approved" : "registry_only";
+        } else if (state == null && row.data_source) {
+          state = "registry_only";
+        }
+        return {
+          ...row,
+          registration_state: state,
+          registered_at: state === "registry_only" ? null : row.registered_at,
+          linked_premises: sortAddressRows(row.linked_premises, "building_code", "kind", "number"),
+          can_manage: Boolean(
+            mayManage && row.status === "active" && row.registration_id &&
+              row.registration_state !== "withdrawn",
+          ),
+        };
+      });
     }
   }
 }

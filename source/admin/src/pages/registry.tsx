@@ -1,6 +1,6 @@
 import { loadAudienceBuildings, sortBuildingOptions } from "../lib/building-options";
 import type { ConstructionPhase } from "../../../core/src/domains/registry/construction-phases";
-import { formatBuildingAddress, formatPremisesAddress, roleLabels } from "../../../core/src/locales/registry";
+import { formatBuildingAddress, formatPremisesAddress, roleLabels, stateLabels } from "../../../core/src/locales/registry";
 import { Alert, List, Space, Tag, Typography } from "../display-ui";
 import { FilterDate } from "../components/filter-date";
 import { mapBuildings, resolveMapBuilding } from "./estate-map/buildings";
@@ -85,6 +85,7 @@ const STATUS: Record<string, string> = {
   needs_clarification: "Уточнение",
 };
 const REGISTRATION_STATES: Record<string, string> = {
+  registry_only: stateLabels.registry_only!.ru,
   approved: "Зарегистрирован", pending_review: "Ожидает проверки", need_clarification: "Нужны уточнения",
   rejected: "Отказано", disputed: "Спор", withdrawn: "Отозвана", none: "Нет анкеты",
 };
