@@ -25,6 +25,7 @@ export const roleLabels: Record<string, Loc> = {
   other: { ru: "Родственник", kk: "Туыс" },
 };
 export const stateLabels: Record<string, Loc> = {
+  registry_only: { ru: "Внесён в реестр", kk: "Тізілімге енгізілген" },
   pending_review: { ru: "Ожидает проверки", kk: "Тексеруді күтуде" },
   need_clarification: { ru: "Нужны уточнения", kk: "Нақтылау қажет" },
   approved: { ru: "Доступ подтверждён", kk: "Қолжетімділік расталды" },
