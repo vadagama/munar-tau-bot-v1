@@ -19,7 +19,7 @@ export function TelegramCta({ href, placement }: { href: string; placement: Plac
       variant={variant}
       size={header ? "sm" : "lg"}
       className={header
-        ? "h-auto gap-2.5 rounded-none border-b border-primary px-0 py-1.5"
+        ? "h-auto gap-2.5 rounded-none px-0 py-1.5 no-underline"
         : "h-auto min-h-14 gap-3 px-[22px] py-3.5 text-[15px] has-[>svg]:px-[22px] motion-reduce:transition-none" +
           (placement === "registration" ? " text-primary" : "")}
     >
