@@ -20,7 +20,6 @@ import {
   canSeeTemplates,
   useCabinetIdentity,
 } from "../lib/identity";
-import { isAndroidStaff } from "@munar/client/env";
 import { CabinetSidebar } from "../components/cabinet-appearance/sidebar";
 import { cabinetSection, cabinetSections, CabinetSectionContext } from "../components/cabinet-appearance/section-icon";
 import { CabinetAppearanceContext, useCabinetAppearance } from "../lib/cabinet-appearance";
@@ -83,7 +82,6 @@ export function AppLayout() {
   ];
   const items = [
     { key: "/", label: cabinetSections["/"].label },
-    ...(isAndroidStaff && canSeeTasks(roles) ? [{ key: "/work", label: cabinetSections["/work"].label }] : []),
     ...(roles.some(role => ["chairman", "administrator", "deputy", "executor", "duty"].includes(role))
       ? [{ key: "/access-applications", label: cabinetSections["/access-applications"].label }] : []),
     { key: "/requests", label: cabinetSections["/requests"].label },

@@ -2,7 +2,7 @@ import { createContext } from "react";
 import {
   BookOpen, Bell, BellOff, Blocks, Building2, CalendarClock, ChartNoAxesCombined, ClipboardCheck,
   ClipboardList, ContactRound, DoorOpen, FileStack, Files, Fingerprint, House,
-  Import, Link2, ListChecks, MailPlus, Map, Megaphone, MessagesSquare, Palette,
+  Import, Link2, MailPlus, Map, Megaphone, MessagesSquare, Palette,
   PanelsTopLeft, Settings, ShieldAlert, Sparkles, UserRoundCog, UsersRound, Vote,
   Wrench, type LucideIcon,
 } from "lucide-react";
@@ -12,7 +12,6 @@ export const CabinetSectionContext = createContext<string | null>(null);
 export const cabinetSections = {
   "/guide": { label: "Руководство", icon: BookOpen },
   "/": { label: "Главная", icon: House },
-  "/work": { label: "Мои задания", icon: ListChecks },
   "/access-applications": { label: "Заявки", icon: DoorOpen },
   "/requests": { label: "Обращения", icon: MessagesSquare },
   "/tasks": { label: "Задания", icon: ClipboardCheck },

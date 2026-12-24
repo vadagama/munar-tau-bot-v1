@@ -65,7 +65,7 @@ modernization:
   target_repository: null
   source_stack: [React, Vite, Supabase, Telegram]
   target_stack: [React, Vite, Wails v3, Supabase, Telegram]
-  scope: Два отдельных клиента на macOS, Android и в вебе с общим Supabase API и Telegram OIDC
+  scope: Два отдельных клиента macOS и Telegram Mini App на общем Supabase API
   assessment: docs/hld/modernization-assessment.md
   initiative: docs/initiatives/INIT-0001-local-clients.md
   stage_specs: [docs/specs/SPEC-0001-local-clients]

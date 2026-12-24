@@ -20,8 +20,6 @@ interface AppEnv {
 const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const rawKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 const rawAssistantWs = import.meta.env.VITE_ASSISTANT_WS_URL as string | undefined;
-export const isAndroidStaff = import.meta.env.VITE_NATIVE_SCHEME === "kz.munartau.staff" &&
-  !!import.meta.env.VITE_ANDROID_RETURN_URL;
 
 const supabaseUrl = rawUrl?.trim() ? rawUrl.trim().replace(/\/$/, "") : null;
 const supabaseKey = rawKey?.trim() ? rawKey.trim() : null;

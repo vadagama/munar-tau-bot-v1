@@ -183,8 +183,8 @@
 | Проверка направлений импортов между приложениями и общими модулями | `npm run test:architecture` |
 | Тайпчек по workspaces | `npm run typecheck` |
 | Тесты ядра, кабинета, исполнителя, ассистента и статических страниц | `npm test` |
-| Ссылки собранного лендинга и страница возврата Android | `npm run test:static` |
-| Возврат OIDC в нативную оболочку (Go, из `source/native`) | `go test ./shell/internal/authcallback` |
+| Ссылки собранного лендинга | `npm run test:static` |
+| Возврат OIDC в оболочку macOS (Go, из `source/native`) | `go test ./shell/internal/authcallback` |
 | Интеграционные тесты (только по явному запросу) | `RUN_INTEGRATION_TESTS=1 npm run test:integration` |
 | Сборка кабинета | `npm run build -w admin` (артефакт `admin/dist`) |
 | Сборка и просмотр лендинга | `npm run build -w landing` / `npm run preview -w landing` (порт 4174) |
@@ -269,7 +269,7 @@ CI (`.github/workflows/ci.yml`) запускается на PR с изменен
 
 - Таблицы кабинета — через общий `ConfigurableTable` с авто-подгрузкой строк при прокрутке, настройкой колонок и сортировкой; кнопок «Обновить» нет, данные обновляет общий `usePageRefresh`. Подробные правила мобильной иерархии, главной, лендинга и клиентов — в [`docs/guides/domain-invariants.md`](docs/guides/domain-invariants.md) и `tasks/plan-*.md`.
 - `source/landing` — публичный статический лендинг жителей без Auth/API и клиентского JS (ADR-007); публиковать в отдельный Cloudflare Pages-проект `munar-tau-residents`, не в `osi-admin`.
-- Клиенты жителя и сотрудника: веб — `source/resident`, нативные — `source/native` (ADR-022); прототипы — `prototypes/`. На демонстрационном стенде операции авторизует Supabase Frankfurt; в режиме локального стенда (ADR-030) все три кабинета используют локальные Supabase Auth и API с локальным publishable key. Контур задаёт `environment.mode` (ADR-033, `docs/guides/environments.md`).
+- Клиенты: веб-админка — `source/admin`, Telegram Mini App жителя и сотрудника — `source/resident` и `source/worker`, сборки macOS — `source/native` (ADR-035). Прототипы — `prototypes/`. На демонстрационном стенде операции авторизует Supabase Frankfurt; в режиме локального стенда (ADR-030) все три кабинета используют локальные Supabase Auth и API с локальным publishable key. Контур задаёт `environment.mode` (ADR-033, `docs/guides/environments.md`).
 - Главная кабинета (ADR-028): `/v1/dashboard` возвращает только доступные очереди, полный счётчик и до 20 записей; графики используют период из шапки, календарь Алматы и диапазон `[from,to)` по событию created/closed. AI пока отключён сервером для всех — не выдавать локальную демонстрацию за подключённый AI и не делать платных запросов при открытии главной.
 
 <!-- GPP:BEGIN -->

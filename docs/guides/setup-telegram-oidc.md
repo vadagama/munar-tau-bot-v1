@@ -50,7 +50,7 @@ custom-провайдера проверяется при настройке с�
 8. **Authentication → URL Configuration**:
    - Site URL: `https://osi-admin.pages.dev`
    - Redirect URLs: `https://osi-admin.pages.dev/**`, `https://osi-worker.pages.dev/**`, `https://osi-resident.pages.dev/**`, `http://localhost:5173/**`, `http://localhost:5174/**`, `http://localhost:5188/**` (клиенты делают `redirectTo: window.location.origin`, адрес должен быть в allow-list).
-   - Для нативных приложений добавьте `kz.munartau.resident://auth/callback`, `kz.munartau.staff://auth/callback`, `https://android-return.osi-admin.pages.dev/resident` и `https://android-return.osi-admin.pages.dev/staff`.
+   - Для приложений macOS добавьте `kz.munartau.resident://auth/callback` и `kz.munartau.staff://auth/callback`.
 
 Примечания:
 
@@ -60,7 +60,7 @@ custom-провайдера проверяется при настройке с�
 - `skip_nonce_check` не включать; если вход упадёт на проверке nonce — это точка проверки R3,
   вернуться к разбору формы провайдера.
 - Облачный free-план допускает до 3 custom-провайдеров на проект.
-- Секрет Edge Functions `CABINET_ORIGIN` перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, `https://wails.localhost` (Android) и `wails://localhost` (macOS/iOS): CORS API проверяет список.
+- Секрет Edge Functions `CABINET_ORIGIN` перечисляет через запятую разрешённые origin веб-клиентов и `wails://localhost` для macOS. API сверяет origin запроса с этим списком.
 
 Запасной вариант: если discovery не принимается (ошибка на шаге 7), создать провайдер того же
 identifier, но типом **Manual configuration (OAuth2)** с ручными URL Telegram; форму уточнить

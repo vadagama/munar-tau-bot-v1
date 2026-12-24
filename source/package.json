@@ -29,7 +29,7 @@
     "build": "npm run build --workspaces --if-present",
     "storybook": "npm run storybook -w @munar/ui",
     "build-storybook": "npm run build-storybook -w @munar/ui",
-    "test:static": "npm run build -w landing && node --test landing/static.test.mjs native/tests/android-return.test.mjs",
+    "test:static": "npm run build -w landing && node --test landing/static.test.mjs",
     "test:architecture": "node --test tools/scripts/architecture.test.mjs"
   },
   "devDependencies": {

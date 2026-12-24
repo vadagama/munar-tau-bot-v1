@@ -12,7 +12,7 @@ export function corsHeaders(request: Request, cabinetOrigin: string | undefined)
   if (origin === null) return {};
   // Dev-удобство: без CABINET_ORIGIN разрешаем localhost (план VS-1, CORS).
   const allowed = cabinetOrigin !== undefined ? cabinetOrigin.split(",").some(value => value.trim() === origin)
-    : isLocalhost(origin) || origin === "https://wails.localhost";
+    : isLocalhost(origin);
   if (!allowed) return {};
   return {
     "access-control-allow-origin": origin,
