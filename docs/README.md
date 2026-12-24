@@ -16,6 +16,7 @@
 - [Настройка Telegram OIDC](guides/setup-telegram-oidc.md) — BotFather, провайдер `custom:telegram` в Supabase, привязка профиля и проверка входа (ADR-001).
 - [Облачный и локальный режим (переключатель среды)](guides/environments.md) — `environment.mode`, Supabase Cloud/Cloudflare и локальный стенд OrbStack/localhost, порядок переключения.
 - [Резервные копии и восстановление (OPS-03)](ops/backups/README.md) — реестр копий в Git, правила ведения и шаблон пробного восстановления.
+- [Журнал выпусков](ops/releases.md) — изменения на стендах и результаты проверок после публикации.
 - [Проектные исключения платформы](guides/agent-policy.md).
 - [Доменные инварианты и заметки](guides/domain-invariants.md) — подробные правила по доменам, вынесенные из `AGENTS.md`; читать перед изменением соответствующего домена.
 
