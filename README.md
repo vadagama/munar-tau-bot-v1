@@ -2,7 +2,7 @@
 
 Репозиторий `munar-tau-bot-v1`: система управления ОСИ жилого комплекса «Мунар Тау» — около 45 трёхэтажных домов, около 600 квартир, коммерческие помещения, паркинги и кладовки.
 
-Система заменяет процесс «всё через WhatsApp» на управляемый: у каждого обращения есть номер, состояние, срок и ответственный; полномочия проверяет серверный PDP при каждом запросе; действия и переходы состояний фиксируются в журнале. В репозитории — два Telegram-бота (`@munar_tau_user_bot` — жители, `@munar_tau_worker_bot` — сотрудники), веб-кабинет ОСИ, веб-клиенты жителя и сотрудника (включая Telegram Mini App), нативные приложения для macOS, iOS и Android, публичный лендинг жителей и AI-ассистент кабинета.
+Система заменяет процесс «всё через WhatsApp» на управляемый: у каждого обращения есть номер, состояние, срок и ответственный; полномочия проверяет серверный PDP при каждом запросе; действия и переходы состояний фиксируются в журнале. В репозитории — два Telegram-бота (`@munar_tau_user_bot` — жители, `@munar_tau_worker_bot` — сотрудники), веб-кабинет ОСИ, Telegram Mini App жителя и сотрудника, приложения для macOS, публичный лендинг жителей и AI-ассистент кабинета.
 
 ## Возможности
 
@@ -20,7 +20,7 @@
 
 ## Архитектура
 
-- **Клиенты.** `source/admin` — кабинет ОСИ на Vite + React 18 + Refine v4 + shadcn/ui; `source/resident` — кабинет жителя для telegram; `source/worker` — кабинет сотрудника для telegram; `source/native` — оболочки Wails 3.1 для macOS, iOS и Android; `source/landing` — статический лендинг жителей. Общая библиотека компонентов и тема — `source/ui` (shadcn/ui, Radix/ReUI, Tailwind CSS v4, Storybook).
+- **Клиенты.** `source/admin` — кабинет ОСИ на Vite + React 18 + Refine v4 + shadcn/ui; `source/resident` — Mini App жителя в Telegram; `source/worker` — Mini App сотрудника в Telegram; `source/native` — оболочки Wails 3.1 для macOS; `source/landing` — статический лендинг жителей. Общая библиотека компонентов и тема — `source/ui` (shadcn/ui, Radix/ReUI, Tailwind CSS v4, Storybook).
 - **Сервер.** Supabase Edge Functions. Бизнес-правила общие для ботов и кабинета и живут в `source/core` — домены requests, tasks, incidents, documents, publications, polls, initiatives, reports, registrations, registry, access-applications, notifications, timing, audit, emulation и другие.
 - **Данные.** PostgreSQL (Supabase) и S3 Bucket.
 - **Размещение.** Статика клиентов и лендинга — Cloudflare Pages, API и данные — Supabase.
@@ -48,7 +48,7 @@
 
 - Node.js 22+ (`source/.nvmrc`) и npm;
 - Deno 2 — для Edge Functions;
-- Python 3, Go 1.26+, Wails CLI 3.1.0, Xcode и Android SDK 36 — только для нативных приложений.
+- Для сборок macOS нужны Python 3, Go 1.26.12 или новее и Xcode.
 
 ### Установка и веб-клиенты
 
@@ -110,7 +110,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) запускается
 - **Демонстрационный стенд** — облачный Supabase во Франкфурте (`eu-central-1`), [кабинет сотрудника](https://osi-worker.pages.dev/). Вход — через Telegram (OIDC и Telegram Mini App).
 - **Рабочая среда** — self-hosted Supabase в Казахстане;
 - **Клиенты жителя.** Веб-клиент `source/resident` и Telegram Mini App (целевой адрес `osi-resident.pages.dev`). Лендинг — отдельная статика для Cloudflare Pages-проекта `munar-tau-residents`.
-- **Нативные приложения** — отдельные сборки для жителя и сотрудника: macOS, iOS (TestFlight), Android (Google Play).
+- **macOS** — отдельные сборки для жителя и сотрудника на Wails v3. [Команды сборки](MANUAL.md#macos) · [ADR-035](docs/decisions/035-client-platforms.md)
 - **AI-ассистент** — выключен сервером по умолчанию; пилот read-only.
 
 ## Безопасность

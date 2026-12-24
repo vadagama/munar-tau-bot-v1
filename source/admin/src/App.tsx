@@ -5,15 +5,13 @@ import { Toaster } from "sonner";
 import { Suspense } from "react";
 import { lazyPage } from "@munar/client/lazy-page";
 
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { authProvider } from "./lib/auth-provider";
 import { initiativesEnabled } from "./lib/cabinet-features";
 import "./styles/cabinet.css";
 import { AppLayout } from "./layouts/app-layout";
 import { LoginPage } from "./pages/login";
-import { useCabinetIdentity } from "./lib/identity";
-import { isAndroidStaff } from "@munar/client/env";
 
 const ReportsPage = lazyPage(() => import("./pages/reports").then(m => m.ReportsPage));
 const InitiativesPage = initiativesEnabled
@@ -50,16 +48,6 @@ const ThemePreviewPage = import.meta.env.DEV
   : null;
 const WorkerPage = lazyPage(() => import("./worker/page").then(m => m.default));
 
-function AndroidLanding() {
-  const { pathname } = useLocation();
-  const { identity, roles, isLoading } = useCabinetIdentity();
-  if (pathname === "/" && isLoading) return <LoadingPlaceholder />;
-  if (pathname === "/" && identity && roles.length === 1 && roles.includes("executor")) {
-    return <Navigate to="/work" replace />;
-  }
-  return <AppLayout />;
-}
-
 // VS-1: Telegram-вход (AUTH-01, ADR-001), authProvider на /v1/meta/me,
 // серверная проверка прав — PDP в функции api при каждом запросе.
 export default function App() {
@@ -84,7 +72,7 @@ export default function App() {
                   redirectOnFail="/login"
                   loading={<LoadingPlaceholder />}
                 >
-                  {isAndroidStaff ? <AndroidLanding /> : <AppLayout />}
+                  <AppLayout />
                 </Authenticated>
               }
             >

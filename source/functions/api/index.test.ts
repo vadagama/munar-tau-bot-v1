@@ -458,29 +458,31 @@ Deno.test("администратор выдаёт спецправа — 403 (R
 
 // ── Эмуляция (HLD 10.8) — критерий среза ───────────────────────────────────
 
-Deno.test("preflight OPTIONS — 204 с CORS-заголовками для localhost (без CABINET_ORIGIN)", async () => {
+Deno.test("preflight OPTIONS без CABINET_ORIGIN разрешает localhost", async () => {
   const { deps } = makeDeps();
-  const response = await handleWithDeps(
-    new Request("https://example.functions/v1/meta/me", {
-      method: "OPTIONS",
-      headers: { origin: "http://localhost:5173" },
-    }),
-    deps,
-  );
-  assertEquals(response.status, 204);
-  assertEquals(response.headers.get("access-control-allow-origin"), "http://localhost:5173");
+  for (const [origin, allowed] of [
+    ["http://localhost:5173", true],
+    ["https://wails.localhost", false],
+  ] as const) {
+    const response = await handleWithDeps(
+      new Request("https://example.functions/v1/meta/me", { method: "OPTIONS", headers: { origin } }),
+      deps,
+    );
+    assertEquals(response.status, 204);
+    assertEquals(response.headers.get("access-control-allow-origin"), allowed ? origin : null);
+  }
 });
 
 Deno.test("облачный API разрешает точные origin клиентских приложений вместе с кабинетом", async () => {
   const { deps } = makeDeps();
-  const origins = ["https://osi-admin.pages.dev", "wails://localhost", "https://wails.localhost", "http://localhost:5173", "http://localhost:5174"];
+  const origins = ["https://osi-admin.pages.dev", "wails://localhost", "http://localhost:5173", "http://localhost:5174", "http://localhost:5188"];
   const cabinetOrigin = origins.join(",");
-  for (const origin of [...origins, "http://localhost:5175"]) {
+  for (const origin of [...origins, "http://localhost:5175", "https://wails.localhost"]) {
     const response = await handleWithDeps(
       new Request("https://example.functions/v1/meta/me", { method: "OPTIONS", headers: { origin } }),
       { ...deps, cabinetOrigin },
     );
-    assertEquals(response.headers.get("access-control-allow-origin"), origin.endsWith(":5175") ? null : origin);
+    assertEquals(response.headers.get("access-control-allow-origin"), origins.includes(origin) ? origin : null);
   }
 });
 

@@ -48,7 +48,7 @@ npm run env:check                 # проверить согласованно�
 | AI-ассистент | Cloudflare Worker `munar-assistant` | `wrangler dev` на `127.0.0.1:8787`; `VITE_ASSISTANT_WS_URL=ws://127.0.0.1:8787` |
 | Тестовая БД | Sydney `fuwsmewtmxmzttwkbdex` (session pooler 5432) в `TEST_DATABASE_URL` | локальная БД `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 | Telegram | облачные webhook'и ботов и OIDC-провайдер Supabase | локальные/тестовые сценарии и канал `simulator`; реальные webhook'и не регистрируются |
-| Нативные сборки | `source/native/build.py` собирает клиенты на облачный HTTPS-origin | не собираются: сборка требует HTTPS-origin |
+| Сборки macOS | `source/native/build.py` собирает клиенты на облачный HTTPS-origin | не собираются: сборка требует HTTPS-origin |
 
 ## Режим cloud
 

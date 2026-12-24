@@ -18,9 +18,10 @@
 npm ci --prefix source
 npm run dev --prefix source -w admin -- --strictPort
 npm run dev --prefix source -w resident
+npm run dev --prefix source -w worker
 ```
 
-Кабинет сотрудника доступен на http://localhost:5173, жителя на http://localhost:5174.
+Веб-админка доступна на http://localhost:5173. Интерфейсы Mini App жителя и сотрудника можно разрабатывать в браузере на http://localhost:5174 и http://localhost:5188 соответственно.
 
 ## Storybook
 
@@ -30,74 +31,26 @@ npm run dev --prefix source -w resident
 
 Для компонентов ReUI используется реестр `@reui` в `source/ui/components.json` со стилем Radix Vega. Просматривайте исходники командой `npx shadcn@latest view @reui/<компонент>` из `source/ui`. Адаптированные компоненты хранятся в `source/ui/src/components/ui`. [Реестр ReUI](https://reui.io/docs/registry)
 
-## macOS и Android
+## macOS
 
-Нужны Node.js 22+, Python 3, Go не ниже 1.26.12, Xcode и Wails CLI 3.1.0. Для Android ARM64 используются Android SDK 36, build-tools 36.0.0, NDK 29.0.14206865 и JDK Android Studio. Для воспроизведения сборок на Go 1.26.12 задайте `GOTOOLCHAIN=go1.26.12` перед командами сборки.
+Для сборки нужны Node.js 22+, Python 3, Go не ниже 1.26.12 и Xcode. Версия Wails v3.1.0 закреплена в `source/native/go.mod`. Чтобы воспроизвести сборку на Go 1.26.12, задайте `GOTOOLCHAIN=go1.26.12`.
 
 ```sh
 python3 source/native/build.py resident macos
 python3 source/native/build.py staff macos
 open 'source/native/bin/Мунар Тау — Житель.app'
 open 'source/native/bin/Мунар Тау — Сотрудник.app'
-
-python3 source/native/build.py resident android
-python3 source/native/build.py staff android
-adb install -r source/native/bin/resident.apk
-adb install -r source/native/bin/staff.apk
 ```
 
-Для нескольких устройств укажите adb -s SERIAL. Оба APK подписаны локальным отладочным ключом, устанавливаются рядом и напрямую подключаются к облаку по HTTPS.
-
-Проверяйте версию компилятора в самом Go-бинарнике командой `go version -m <файл>`, затем запускайте `govulncheck -mode=binary <файл>`. В macOS бинарник находится в `Contents/MacOS/` пакета `.app`. Для Android извлеките `lib/arm64-v8a/libwails.so` из APK. Для iOS проверьте исполняемый файл в `.xcarchive/Products/Applications/<приложение>.app/`. Если формат или метаданные файла не поддерживаются сканером, отдельно зафиксируйте результат проверки исходников или промежуточной сборки для той же платформы.
-В Android-приложении сотрудника роль «Исполнитель» открывает «Мои задания».
-Если у сотрудника есть другие роли, этот раздел доступен из меню кабинета.
-Список с адресами, историей и статистикой загружается из `GET /v1/tasks/mine/workspace`.
-Операции используют действующие API заданий, визитов, файлов и Telegram OIDC.
-Проверка APK на тестовой учётной записи и развёртывание API выполняются отдельно.
-
-## Тестовые сборки для iPhone и Android
-
-Для жителя используется `kz.munartau.resident`, для сотрудника — `kz.munartau.staff`. Оба клиента работают с облаком Frankfurt. Для тестирования используйте выделенные профили. Перед каждой следующей загрузкой увеличивайте номер сборки соответствующего приложения.
-
-### iPhone и TestFlight
-
-Войдите в Xcode → Settings → Accounts с доступом к команде Apple Developer. Команды с `--team` разрешают Xcode зарегистрировать идентификатор и создать профиль подписи. Без этого параметра получается только локальный архив с суффиксом `-unsigned`.
-
-```sh
-python3 source/native/build.py resident ios --build-number 1 --team 8URK32RQDL
-python3 source/native/build.py staff ios --build-number 1 --team 8URK32RQDL
-```
-
-В [App Store Connect](https://appstoreconnect.apple.com/apps) создайте отдельную карточку для каждого Bundle ID. Откройте подписанный архив `source/native/bin/<приложение>-<номер>.xcarchive` в Xcode Organizer. Выберите Distribute App → App Store Connect и загрузите сборку. После обработки проверьте сведения об экспортном контроле и добавьте сборку в группу [внутреннего тестирования TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/). Для жителей без роли App Store Connect используйте внешнее тестирование с Beta App Review. Не выдавайте им служебный доступ.
-
-### Android и Google Play
-
-```sh
-python3 source/native/build.py resident play --build-number 1
-python3 source/native/build.py staff play --build-number 1
-```
-
-Сборка читает ключ загрузки из `~/Library/Application Support/MunarTau/upload/<идентификатор>.p12` и пароль из связки ключей macOS (служба `<идентификатор>.play-upload`, учётная запись `upload`). Храните защищённую резервную копию ключей и паролей отдельно. На другой машине можно задать все четыре переменные `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` через хранилище секретов.
-
-В [Google Play Console](https://play.google.com/console/) создайте две карточки. Для каждой откройте «Внутреннее тестирование», выберите список тестировщиков, создайте выпуск и загрузите соответствующий `source/native/bin/<приложение>-<номер>.aab`. При первой загрузке настройте Play App Signing. После выпуска во внутреннем канале проверьте ссылку подключения с разрешённого аккаунта. [Инструкция Google](https://support.google.com/googleplay/android-developer/answer/9845334?hl=ru)
-
-На обеих платформах проверьте одновременную установку, вход через Telegram, возврат в нужное приложение и разделение сеансов. При проблеме остановите раздачу в соответствующей группе и загрузите исправление с новым номером.
+Оба пакета подписываются локально и устанавливаются рядом. Для проверки компилятора и зависимостей укажите бинарник из `Contents/MacOS/` пакета `.app` в командах `go version -m <файл>` и `govulncheck -mode=binary <файл>`.
 
 ## Telegram
 
 Обе кнопки входа используют действующий облачный провайдер custom:telegram и PKCE. Подтверждение личности и полномочия профиля описаны в ADR-001 и ADR-004. Боты жителя и сотрудника используют отдельные токены для webhook и уведомлений. Токены ботов и OIDC Client Secret хранятся на сервере.
 
-Callback, зарегистрированный у провайдера, — https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback. В Supabase Auth → URL Configuration разрешены оба локальных веб-адреса и точные нативные адреса kz.munartau.resident://auth/callback и kz.munartau.staff://auth/callback. После подтверждения Telegram возвращает пользователя через Supabase в исходное приложение.
+Callback, зарегистрированный у провайдера, — https://ohpjqsudibkcymjjuedy.supabase.co/auth/v1/callback. В Supabase Auth → URL Configuration разрешены адреса веб-клиентов и точные адреса macOS kz.munartau.resident://auth/callback и kz.munartau.staff://auth/callback. После подтверждения Telegram возвращает пользователя через Supabase в исходное приложение.
 
-На Android Supabase возвращает Chrome на отдельную HTTPS-страницу. Адреса https://android-return.osi-admin.pages.dev/resident и https://android-return.osi-admin.pages.dev/staff разрешены по отдельности в URL Configuration. Нажатие кнопки запускает соответствующий пакет Android и передаёт одноразовый PKCE-код. После одобрения на телефоне продолжайте в Chrome эмулятора. При просроченном или повторном callback Supabase может вернуть браузер на Site URL проекта (кабинет ОСИ). Новую попытку начинайте из исходного приложения.
-
-Страница возврата находится в source/native/android-return. Публикация на постоянный адрес ветки Pages выполняется из корня репозитория:
-
-```sh
-npx wrangler@4 pages deploy source/native/android-return --project-name osi-admin --branch android-return
-```
-
-В Frankfurt секрет Edge Function CABINET_ORIGIN перечисляет через запятую origin кабинета Pages, обоих локальных веб-клиентов, https://wails.localhost для Android и wails://localhost для macOS и iOS.
+В Frankfurt секрет Edge Function `CABINET_ORIGIN` перечисляет через запятую origin кабинета Pages, веб-клиентов и `wails://localhost` для macOS.
 
 [Настройка облачного Telegram OIDC](docs/guides/setup-telegram-oidc.md) · [Результаты проверок](docs/specs/SPEC-0001-local-clients/verification.md)
 

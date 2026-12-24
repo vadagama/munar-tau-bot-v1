@@ -55,13 +55,14 @@
 - [ADR-032. Прикладная роль Root Admin](decisions/032-root-admin-system-role.md)
 - [ADR-033. Переключатель облачного и локального режимов](decisions/033-cloud-local-mode-switch.md)
 - [ADR-034. Общая библиотека веб-клиентов](decisions/034-shared-client.md)
+- [ADR-035. Поддерживаемые клиентские платформы](decisions/035-client-platforms.md)
 
 ## Спецификации
 
 ### Клиентские приложения
 
 - [SPEC-0001. Первый локальный срез](specs/SPEC-0001-local-clients/requirements.md) — [устройство](specs/SPEC-0001-local-clients/design.md), [план](specs/SPEC-0001-local-clients/plan.md), [приёмка](specs/SPEC-0001-local-clients/tasks.md), [проверки](specs/SPEC-0001-local-clients/verification.md), [ревью](specs/SPEC-0001-local-clients/review.md).
-- [SPEC-0002. Функциональное соответствие APK боту жителя](specs/SPEC-0002-resident-apk-parity/capability-map.md) — [требования: регистрация и профиль в APK](specs/SPEC-0002-resident-apk-parity/requirements.md).
+- [SPEC-0002. Функциональное соответствие APK боту жителя (архив)](specs/SPEC-0002-resident-apk-parity/capability-map.md) — [требования: регистрация и профиль в APK](specs/SPEC-0002-resident-apk-parity/requirements.md).
 - [SPEC-0003. Кабинет жителя в браузере и Telegram](specs/SPEC-0003-resident-web-telegram/requirements.md) — [карта выпуска](specs/SPEC-0003-resident-web-telegram/capability-map.md), [техническое решение](specs/SPEC-0003-resident-web-telegram/design.md), [план](specs/SPEC-0003-resident-web-telegram/plan.md), [задачи](specs/SPEC-0003-resident-web-telegram/tasks.md), [матрица покрытия и сквозные сценарии](specs/SPEC-0003-resident-web-telegram/verification.md).
 - [SPEC-0004. Сообщения бота жителя](specs/SPEC-0004-resident-bot-messages/capability-map.md) — [требования](specs/SPEC-0004-resident-bot-messages/requirements.md), [проверка](specs/SPEC-0004-resident-bot-messages/verification.md).
 - [SPEC-0005. Кабинет сотрудника в Telegram](specs/SPEC-0005-worker-web-telegram/capability-map.md) — [требования](specs/SPEC-0005-worker-web-telegram/requirements.md), [проверка](specs/SPEC-0005-worker-web-telegram/verification.md).
